@@ -1,0 +1,12 @@
+<view class="safe-page"><view class="top"><view><view class="eyebrow">全年学习旅程</view><h1>课程</h1></view><view class="growthchip">🌱 {{score}}</view></view>
+<view wx:if="{{!bound}}" class="card hero"><h2>登录后开始学习</h2><button class="primary full" bindtap="login">微信登录</button></view>
+<block wx:else>
+<view class="card hero" style="margin:14px"><view class="eyebrow">{{monthEyebrow}}</view><h2>{{monthTitle}}</h2><p class="muted">{{monthDescription}}</p><view class="bar"><i style="width:{{progressPercent}}%"></i></view><small>已完成 {{doneCount}} / {{courses.length}}</small></view>
+<view class="tabs" style="overflow:auto"><button class="active">全部课程</button></view>
+<view wx:for="{{courses}}" wx:key="id" class="card" data-id="{{item.id}}" bindtap="openCourse">
+  <view class="row between"><view class="grow"><view class="eyebrow">{{item.month}} 月 · 第 {{index+1}} 课</view><h2 style="margin-top:4px">{{item.title}}</h2></view><text wx:if="{{doneMap[item.id]}}" class="pill">已学</text></view>
+  <p class="muted" style="margin-top:8px">{{item.description}}</p>
+  <view class="row between" style="margin-top:12px"><text class="tag">学习任务：{{item.assignment||'记录本节真实思考'}}</text><text class="link">进入学习 ›</text></view>
+</view>
+<view wx:if="{{!courses.length}}" class="empty">本月课程正在筹备中。</view>
+</block></view>

@@ -1,0 +1,1 @@
+<view><button class="secondary full" bindtap="choose">{{busy?'上传中…':(path?'更换图片':'添加一张图片')}}</button><image wx:if="{{preview}}" src="{{preview}}" mode="aspectFit" class="upload-preview" bindtap="choose"/><button wx:if="{{path}}" class="link" bindtap="remove">移除图片</button></view>

@@ -1,0 +1,159 @@
+package com.growthclub.auth;
+
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.growthclub.common.ApiException;
+import com.growthclub.common.JsonSupport;
+import com.growthclub.mapper.AdminMapper;
+import com.growthclub.mapper.IdentityMapper;
+import com.growthclub.security.AuthPrincipal;
+import com.growthclub.security.JwtService;
+import com.growthclub.service.NotificationService;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+@Service
+public class AuthService {
+  private final WeChatClient wechatClient;
+  private final IdentityMapper identityMapper;
+  private final AdminMapper adminMapper;
+  private final JwtService jwtService;
+  private final PasswordEncoder passwordEncoder;
+  private final NotificationService notificationService;
+  private final JsonSupport json;
+
+  public AuthService(WeChatClient wechatClient, IdentityMapper identityMapper, AdminMapper adminMapper,
+                     JwtService jwtService, PasswordEncoder passwordEncoder,
+                     NotificationService notificationService, JsonSupport json) {
+    this.wechatClient = wechatClient; this.identityMapper = identityMapper; this.adminMapper = adminMapper;
+    this.jwtService = jwtService; this.passwordEncoder = passwordEncoder;
+    this.notificationService = notificationService; this.json = json;
+  }
+
+  @Transactional
+  public Map<String,Object> wechatLogin(String code) {
+    WeChatClient.Session session = wechatClient.exchangeCode(code);
+    String openid = session.openid();
+    identityMapper.upsertWechatIdentity(openid, session.unionid());
+    Map<String,Object> identity = identityMapper.findWechatIdentity(openid);
+    String userId = identity == null ? null : String.valueOf(identity.getOrDefault("userId", ""));
+    if (userId != null && !userId.isBlank() && !"null".equals(userId)) {
+      return buildBoundLogin(userId, openid);
+    }
+    String pending = jwtService.issue(new AuthPrincipal(openid, "wechat_pending", "pending", "微信用户"));
+    Map<String,Object> out = new LinkedHashMap<>();
+    out.put("requiresPhone", true);
+    out.put("pendingToken", pending);
+    out.put("openid", openid);
+    return out;
+  }
+
+  @Transactional
+  public Map<String,Object> bindPhone(String pendingToken, String phoneCode) {
+    AuthPrincipal pending;
+    try { pending = jwtService.parse(pendingToken); }
+    catch (Exception e) { throw ApiException.unauthorized("invalid_input", "微信登录已过期，请重新登录。"); }
+    if (!"wechat_pending".equals(pending.userType())) throw ApiException.unauthorized("invalid_input", "微信登录状态无效，请重新登录。");
+    String openid = pending.id();
+    Map<String,Object> identity = identityMapper.findWechatIdentity(openid);
+    if (identity == null) throw ApiException.unauthorized("invalid_input", "微信身份不存在，请重新登录。");
+    Object bound = identity.get("userId");
+    if (bound != null && !String.valueOf(bound).isBlank() && !"null".equals(String.valueOf(bound))) {
+      return buildBoundLogin(String.valueOf(bound), openid);
+    }
+    String phone = wechatClient.getPhoneNumber(phoneCode);
+    if (phone == null || !phone.matches("^1[0-9]{10}$")) {
+      throw ApiException.badRequest("invalid_contact_phone", "请填写正确的 11 位手机号。");
+    }
+    Map<String,Object> existing = identityMapper.findProfileByContact(phone);
+    if (existing != null) {
+      throw ApiException.badRequest("contact_mismatch", "该手机号已绑定其他微信账号，请联系运营。");
+    }
+    Map<String,Object> invite = identityMapper.findPendingInviteByContact(phone);
+    if (invite == null) throw ApiException.badRequest("not_registered", "找不到用户信息，请联系运营确认手机号是否已导入名册。");
+    LocalDate today = LocalDate.now();
+    if (invite.get("validFrom") != null && ((java.sql.Date)invite.get("validFrom")).toLocalDate().isAfter(today)) {
+      throw ApiException.badRequest("invite_expired", "会员名册尚未生效，请联系运营。");
+    }
+    if (invite.get("validUntil") != null && ((java.sql.Date)invite.get("validUntil")).toLocalDate().isBefore(today)) {
+      throw ApiException.badRequest("invite_expired", "会员名册已过期，请联系运营。");
+    }
+    String userId = "wx_" + sha256Hex(openid).substring(0, 30);
+    long inviteId = ((Number)invite.get("id")).longValue();
+    String memberNo = invite.get("memberNo") == null ? String.format("GCW-%d-%04d", LocalDate.now().getYear(), inviteId) : String.valueOf(invite.get("memberNo"));
+    Integer groupNo = invite.get("groupNo") == null ? null : ((Number)invite.get("groupNo")).intValue();
+    LocalDate validFrom = invite.get("validFrom") == null ? today : ((java.sql.Date)invite.get("validFrom")).toLocalDate();
+    LocalDate validUntil = invite.get("validUntil") == null ? null : ((java.sql.Date)invite.get("validUntil")).toLocalDate();
+    identityMapper.insertProfile(userId, memberNo, String.valueOf(invite.get("displayName")), String.valueOf(invite.get("role")),
+      validFrom, validUntil, groupNo, LocalDate.now().getYear(), invite.get("rights") == null ? null : String.valueOf(invite.get("rights")), phone);
+    identityMapper.bindInvite(inviteId, userId);
+    identityMapper.bindWechatIdentity(openid, userId);
+    notificationService.send(userId, "已识别你的会员身份", "欢迎加入成长会，会员编号 " + memberNo, "identity", "member", memberNo);
+    return buildBoundLogin(userId, openid);
+  }
+
+  public Map<String,Object> adminLogin(String username, String password) {
+    Map<String,Object> row = adminMapper.findByUsername(username == null ? "" : username.trim());
+    if (row == null || !"active".equals(String.valueOf(row.get("status")))) {
+      throw ApiException.unauthorized("login_failed", "用户名或密码错误。");
+    }
+    if (!passwordEncoder.matches(password == null ? "" : password, String.valueOf(row.get("passwordHash")))) {
+      throw ApiException.unauthorized("login_failed", "用户名或密码错误。");
+    }
+    long id = ((Number)row.get("id")).longValue();
+    adminMapper.touchLogin(id);
+    AuthPrincipal principal = new AuthPrincipal(String.valueOf(id), "admin", String.valueOf(row.get("role")), String.valueOf(row.get("displayName")));
+    String token = jwtService.issue(principal);
+    Map<String,Object> out = new LinkedHashMap<>();
+    out.put("token", token);
+    out.put("tokenType", "Bearer");
+    out.put("admin", Map.of("id", id, "username", row.get("username"), "displayName", row.get("displayName"), "role", row.get("role")));
+    return out;
+  }
+
+  public Map<String,Object> currentIdentity() {
+    AuthPrincipal p = com.growthclub.security.SecurityUtils.current();
+    Map<String,Object> out = new LinkedHashMap<>();
+    out.put("id", p.id()); out.put("userType", p.userType()); out.put("role", p.role()); out.put("displayName", p.displayName());
+    if (p.isMemberAccount()) {
+      Map<String,Object> profile = identityMapper.findProfileByUserId(p.id());
+      out.put("profile", profile);
+    }
+    return out;
+  }
+
+  private Map<String,Object> buildBoundLogin(String userId, String openid) {
+    Map<String,Object> profile = identityMapper.findProfileByUserId(userId);
+    if (profile == null) throw ApiException.forbidden("membership_required", "找不到用户信息，请联系运营确认手机号是否已导入名册。");
+    String status = String.valueOf(profile.get("status"));
+    if (!"active".equals(status) || identityMapper.countActiveProfile(userId) == 0) {
+      throw ApiException.forbidden("membership_required", "账号已停用或过期，请联系运营。");
+    }
+    String role = String.valueOf(profile.get("role"));
+    String name = String.valueOf(profile.get("displayName"));
+    String token = jwtService.issue(new AuthPrincipal(userId, "member", role, name));
+    Map<String,Object> out = new LinkedHashMap<>();
+    out.put("token", token);
+    out.put("tokenType", "Bearer");
+    out.put("requiresPhone", false);
+    out.put("openid", openid);
+    out.put("profile", profile);
+    return out;
+  }
+
+  private static String sha256Hex(String s) {
+    try {
+      byte[] b = MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8));
+      StringBuilder sb = new StringBuilder();
+      for (byte x : b) sb.append(String.format("%02x", x));
+      return sb.toString();
+    } catch (Exception e) { throw new IllegalStateException(e); }
+  }
+}

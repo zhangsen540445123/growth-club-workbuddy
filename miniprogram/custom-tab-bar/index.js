@@ -1,0 +1,4 @@
+Component({
+  data:{selected:'home',list:[{key:'home',text:'成长会',icon:'⌂',url:'/pages/index/index'},{key:'courses',text:'课程',icon:'▤',url:'/pages/courses/courses'},{key:'plus',text:'',icon:'＋'},{key:'qa',text:'答疑',icon:'◌',url:'/pages/qa/qa'},{key:'mine',text:'我的',icon:'◉',url:'/pages/mine/mine'}]},
+  methods:{onTap:function(e){const key=e.currentTarget.dataset.key;if(key==='plus'){const pages=getCurrentPages();const cur=pages[pages.length-1];if(cur&&typeof cur.openPlus==='function'){cur.openPlus();}else{getApp().globalData.openPlusOnShow=true;wx.switchTab({url:'/pages/index/index'});}return;}const item=this.data.list.find(function(x){return x.key===key;});if(item)wx.switchTab({url:item.url});}}
+});

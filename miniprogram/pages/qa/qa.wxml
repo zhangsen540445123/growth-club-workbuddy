@@ -1,0 +1,15 @@
+<view class="safe-page"><view class="top"><view><view class="eyebrow">把问题交给成长会</view><h1>答疑</h1></view><button class="growthchip" bindtap="ask">＋ 提问</button></view>
+<view wx:if="{{!bound}}" class="card hero"><h2>登录后查看答疑</h2><button class="primary full" bindtap="login">微信登录</button></view>
+<block wx:else>
+<view class="tabs"><button wx:for="{{tabs}}" wx:key="*this" class="{{tab===item?'active':''}}" data-tab="{{item}}" bindtap="changeTab">{{item}}</button></view>
+<view wx:for="{{questions}}" wx:key="id" class="card">
+ <view class="row between"><small>{{item.name}} · {{item.public?'会员公开':'仅答疑团队可见'}}</small><text class="tag">{{item.status}}</text></view>
+ <h2 style="margin-top:10px">{{item.body}}</h2>
+ <view wx:for="{{item.answers}}" wx:for-item="a" wx:key="index" class="reply"><b>{{a.team?'成长会团队':a.name}}：</b>{{a.text}}</view>
+ <view class="row" style="margin-top:10px"><button class="secondary" data-id="{{item.id}}" bindtap="answer">写回答</button></view>
+</view>
+<view wx:if="{{!questions.length}}" class="empty">这一栏还没有问题。把你的真实困惑写下来吧。</view>
+</block>
+<feedback-sheet show="{{askShow}}" mode="question" title="提问答疑" bind:close="closeAsk" bind:done="done"></feedback-sheet>
+<feedback-sheet show="{{answerShow}}" mode="answer" title="写回答" question-id="{{answerId}}" bind:close="closeAnswer" bind:done="done"></feedback-sheet>
+</view>

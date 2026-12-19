@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "答疑",
+  "usingComponents": {
+    "feedback-sheet": "/components/feedback-sheet/index"
+  }
+}

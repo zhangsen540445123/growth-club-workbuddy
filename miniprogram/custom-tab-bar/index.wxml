@@ -1,0 +1,9 @@
+<view class="tabbar">
+  <view wx:for="{{list}}" wx:key="key" class="tab {{item.key==='plus'?'tab-plus':''}} {{item.key===selected?'active':''}}" data-key="{{item.key}}" bindtap="onTap">
+    <view wx:if="{{item.key==='plus'}}" class="plus">＋</view>
+    <block wx:else>
+      <view class="icon">{{item.icon}}</view>
+      <text>{{item.text}}</text>
+    </block>
+  </view>
+</view>

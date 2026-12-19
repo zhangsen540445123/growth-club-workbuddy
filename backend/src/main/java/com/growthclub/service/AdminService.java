@@ -1,0 +1,430 @@
+package com.growthclub.service;
+
+import com.fasterxml.jackson.core.type.TypeReference;
+import com.growthclub.common.*;
+import com.growthclub.config.AppProperties;
+import com.growthclub.mapper.*;
+import com.growthclub.security.*;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import java.time.*;
+import java.time.format.DateTimeFormatter;
+import java.util.*;
+
+@Service
+public class AdminService {
+  private final MemberMapper mapper;
+  private final IdentityMapper identityMapper;
+  private final AdminMapper adminMapper;
+  private final MemberService member;
+  private final NotificationService notificationService;
+  private final AuditService audit;
+  private final JsonSupport json;
+  private final JdbcTemplate jdbc;
+  private final AppProperties props;
+
+  public AdminService(MemberMapper mapper, IdentityMapper identityMapper, AdminMapper adminMapper,
+                      MemberService member, NotificationService notificationService, AuditService audit,
+                      JsonSupport json, JdbcTemplate jdbc, AppProperties props) {
+    this.mapper=mapper; this.identityMapper=identityMapper; this.adminMapper=adminMapper; this.member=member;
+    this.notificationService=notificationService; this.audit=audit; this.json=json; this.jdbc=jdbc; this.props=props;
+  }
+  private AuthPrincipal actor() { return SecurityUtils.current(); }
+  private String actorName() { return actor().displayName(); }
+  private int currentYear() {
+    int cy=LocalDate.now(ZoneId.of("Asia/Shanghai")).getYear(); Integer y=mapper.currentYear();
+    if (y!=null&&y==cy) return y; Integer m=mapper.maxActiveYear(); return m==null?cy:m;
+  }
+
+  public Map<String,Object> state() {
+    member.requireStaff(); AuthPrincipal p=actor(); String role=p.isAdminAccount()?"admin":p.role();
+    boolean assistant="assistant".equals(role);
+    Map<String,Object> out=new LinkedHashMap<>();
+    out.put("profile",Maps.camelMap(identityMapper.findProfileByUserId(p.id())));
+    out.put("role",role); out.put("members",Maps.camelList(identityMapper.listProfiles()));
+    out.put("invites",assistant?List.of():Maps.camelList(identityMapper.listInvites(null)));
+    out.put("groups",Maps.camelList(identityMapper.listGroups()));
+    out.put("courses",courses(assistant));
+    out.put("templates",Maps.camelList(mapper.listActiveTemplates()));
+    out.put("monthThemes",Maps.camelList(mapper.listMonthThemes(currentYear())));
+    out.put("posts",adminPostProjection(200,assistant));
+    out.put("postsTotal",assistant?mapper.countAssignments():mapper.countPosts());
+    out.put("questions",allQuestions());
+    out.put("notices",assistant?List.of():Maps.camelList(mapper.listAllAnnouncements()));
+    out.put("reviewQuestions",Maps.camelList(mapper.listReviewQuestionsFull()));
+    out.put("feedback",assistant?List.of():Maps.camelList(mapper.listAllFeedback()));
+    out.put("rules",assistant?List.of():Maps.camelList(mapper.listRules()));
+    out.put("badges",assistant?List.of():Maps.camelList(mapper.listAllBadges()));
+    out.put("ledger",List.of()); out.put("config",configMap());
+    out.put("stats",stats());
+    out.put("logs",assistant?List.of():Maps.camelList(mapper.listRecentAudit()));
+    out.put("enums",member.enums());
+    out.put("fingerprint",fingerprint());
+    out.put("meta",Maps.map("role",role,"scope",assistant?"assistant":"full","currentYear",currentYear(),"currentMonth",LocalDate.now(ZoneId.of("Asia/Shanghai")).getMonthValue()));
+    return out;
+  }
+
+  private List<Map<String,Object>> courses(boolean assistant) {
+    List<Map<String,Object>> out=new ArrayList<>();
+    for (Map<String,Object> c: assistant?mapper.listPublishedCourses():allCourses()) { Map<String,Object> x=Maps.camelMap(c); x.put("url",c.get("videoUrl")); x.put("sort_order",c.get("sortOrder")); out.add(x); }
+    return out;
+  }
+  private List<Map<String,Object>> allCourses() { return jdbc.queryForList("SELECT id,year,month,title,description,assignment,video_url,sort_order,published,published_at,created_by,created_at,updated_at FROM gcw_courses ORDER BY year,month,sort_order,id"); }
+  private List<Map<String,Object>> allQuestions() {
+    List<Map<String,Object>> out=new ArrayList<>();
+    for (Map<String,Object> q: mapper.listAllQuestions()) out.add(Maps.map("id",q.get("id"),"name",Maps.keep(q.get("authorName"),"会员"),"body",q.get("body"),"public","public".equals(q.get("visibility")),"status",q.get("status"),"answers",answers(Maps.longValue(q.get("id"))),"createdAt",Maps.dateValue(q.get("createdAt"))));
+    return out;
+  }
+  private List<Map<String,Object>> answers(long qid) { List<Map<String,Object>> out=new ArrayList<>(); for (Map<String,Object> a: mapper.listAnswers(qid)) out.add(Maps.map("name",Maps.keep(a.get("authorName"),"伙伴"),"text",a.get("body"),"team",Maps.flag(a.get("isTeam")))); return out; }
+  private Map<String,Object> configMap() {
+    Map<String,Object> out=new LinkedHashMap<>();
+    for (Map<String,Object> c: mapper.listConfig()) out.put(String.valueOf(c.get("key")),parseJson(c.get("value"),c.get("value")));
+    return out;
+  }
+  public Map<String,Object> stats() {
+    return Maps.map("members",mapper.countMembers(),"activeMembers",mapper.countActiveMembers(),"pendingInvites",mapper.countPendingInvites(),
+      "pendingFeedback",mapper.countPendingFeedback(),"draftCourses",mapper.countDraftCourses(),"expiringMembers",mapper.countExpiringMembers(),
+      "publishedCourses",mapper.countPublishedCourses(),"courses",mapper.countCourses(),"assignments",mapper.countAssignments(),
+      "posts",mapper.countPosts(),"hiddenPosts",mapper.countHiddenPosts(),"featuredPosts",mapper.countFeaturedPosts(),
+      "pendingQuestions",mapper.countPendingQuestions(),"questions",mapper.countQuestions(),"completions",mapper.countCompletions(),
+      "reviews",mapper.countReviews(),"pointsIssued",mapper.sumPointsIssued(),"badgesAwarded",mapper.countBadgesAwarded(),
+      "boxesPending",mapper.countBoxesPending(),"notifications",mapper.countNotifications(),"announcements",mapper.countAnnouncements(),
+      "feedbackPublished",mapper.countFeedbackPublished(),"auditLogs",mapper.countAudit());
+  }
+  private String fingerprint() { return String.valueOf(stats().hashCode()); }
+  private List<Map<String,Object>> answersFor(long qid) { return answers(qid); }
+
+  public Map<String,Object> postsPage(int page,int size,String kind,String search,String scope,Integer year) {
+    member.requireScopedStaff();
+    int sz=Math.min(Math.max(size,1),200),pg=Math.max(page,1),off=(pg-1)*sz;
+    String k="assistant".equals(actor().role())?"assignment":(kind==null||kind.isBlank()?null:kind);
+    int total=mapper.countAdminPosts(k,search,scope);
+    if (k==null) total=mapper.countAllAdminPosts(search,scope);
+    List<Map<String,Object>> items=adminPostProjectionRows(mapper.listAdminPosts(k,search,scope,sz,off),200);
+    return Maps.map("page",pg,"size",sz,"total",total,"pages",(int)Math.ceil(total/(double)sz),"items",items);
+  }
+
+  public List<Map<String,Object>> adminPostProjection(int limit,boolean assistantOnly) {
+    List<Map<String,Object>> rows=mapper.listAdminPosts(assistantOnly?"assignment":null,null,null,Math.min(Math.max(limit,1),1000),0);
+    return adminPostProjectionRows(rows,limit);
+  }
+  private List<Map<String,Object>> adminPostProjectionRows(List<Map<String,Object>> rows,int limit) {
+    List<Map<String,Object>> out=new ArrayList<>();
+    for (Map<String,Object> p: rows) {
+      long pid=Maps.longValue(p.get("id")); Map<String,Object> x=new LinkedHashMap<>();
+      x.put("id",pid); x.put("name",Maps.keep(p.get("ownerName"),"会员")); x.put("user_id",p.get("userId")); x.put("tag",p.get("tag"));
+      x.put("title",p.get("title")); x.put("body",p.get("body")); x.put("private","private".equals(p.get("visibility"))); x.put("visibility",p.get("visibility"));
+      x.put("kind",p.get("kind")); x.put("featured",Maps.flag(p.get("featured"))); x.put("pinned",Maps.flag(p.get("pinned"))); x.put("hidden",Maps.flag(p.get("hidden")));
+      x.put("task",p.get("courseId")); x.put("image_path",p.get("imagePath")); x.put("feedback",p.get("feedback"));
+      x.put("feedbackName",Maps.text(p.get("feedback")).isBlank()?null:Maps.keep(displayNameByUserId(Maps.text(p.get("feedbackBy"))),"成长会团队"));
+      x.put("feedbackAt",Maps.dateValue(p.get("feedbackAt"))); x.put("feedbackBy",p.get("feedbackBy")); x.put("likes",mapper.countLikesByPost(pid));
+      List<Map<String,Object>> replies=new ArrayList<>();
+      for (Map<String,Object> c: mapper.listCommentsByPost(pid)) replies.add(Maps.map("id",c.get("id"),"name",Maps.keep(c.get("authorName"),"伙伴"),"text",c.get("body")));
+      x.put("replies",replies); x.put("createdAt",Maps.dateValue(p.get("createdAt"))); out.add(x);
+    }
+    return out;
+  }
+  private String displayNameByUserId(String uid) { return uid==null?null:identityMapper.findDisplayName(uid); }
+  private Object parseJson(Object raw,Object fallback) { if (raw==null) return fallback; try { return json.mapper().readValue(String.valueOf(raw),Object.class); } catch(Exception e){ return fallback; } }
+
+  @Transactional public Map<String,Object> saveCourse(Map<String,Object> p) {
+    member.requirePermission("manage_courses"); String title=trim(p.get("title"));
+    if (title.isEmpty()) throw ApiException.badRequest("invalid_input",ErrorMessages.of("invalid_input"));
+    String url=trim(p.get("url")!=null?p.get("url"):p.get("video_url")!=null?p.get("video_url"):p.get("videoUrl"));
+    if (!url.isEmpty()&&!url.matches("(?i)^https?://.*")) throw ApiException.badRequest("invalid_input","请输入有效的 HTTP/HTTPS 链接");
+    Integer id=Maps.nullableInt(p.get("id")); int year=Maps.integer(p.get("year"),currentYear()), month=Maps.integer(p.get("month"),1);
+    boolean published=Maps.flag(p.get("published"));
+    Map<String,Object> row=Maps.map("id",id,"year",year,"month",month,"title",title,"description",trim(p.get("description")),"assignment",trim(p.get("assignment")),
+      "videoUrl",url,"sortOrder",Maps.integer(p.get("sort_order")!=null?p.get("sort_order"):p.get("sortOrder"),0),"published",Maps.boolInt(published),"createdBy",actor().id());
+    long saved;
+    if (id!=null) { if (mapper.updateCourse(row)==0) throw ApiException.notFound("not_found",ErrorMessages.of("not_found")); saved=id; }
+    else { mapper.insertCourse(row); saved=((Number)row.get("id")).longValue(); }
+    audit.log(actor().id(),actorName(),"save_course","gcw_courses",String.valueOf(saved),row);
+    return Maps.map("ok",true,"id",saved);
+  }
+  @Transactional public Map<String,Object> publishCourse(long id,boolean published) {
+    member.requirePermission("manage_courses"); int n=jdbc.update("UPDATE gcw_courses SET published=?,published_at=CASE WHEN ?=1 AND published_at IS NULL THEN NOW(3) ELSE published_at END,updated_at=NOW(3) WHERE id=?",published?1:0,published?1:0,id);
+    if (n==0) throw ApiException.notFound("not_found",ErrorMessages.of("not_found"));
+    audit.log(actor().id(),actorName(),"publish_course","gcw_courses",String.valueOf(id),Maps.map("published",published));
+    return Maps.map("ok",true);
+  }
+  @Transactional public Map<String,Object> saveMonth(int year,int month,String title,boolean published) {
+    member.requirePermission("manage_courses");
+    jdbc.update("INSERT INTO gcw_month_themes(year,month,title,published) VALUES(?,?,?,?) ON DUPLICATE KEY UPDATE title=VALUES(title),published=VALUES(published),updated_at=NOW(3)",year,month,title==null?"":title.trim(),published?1:0);
+    audit.log(actor().id(),actorName(),"save_month","gcw_month_themes",year+"-"+month,Maps.map("title",title,"published",published));
+    return Maps.map("ok",true);
+  }
+  @Transactional public Map<String,Object> saveConfig(String key,Object value) {
+    member.requirePermission("manage_years");
+    mapper.upsertConfig(key,json.write(value),actor().id());
+    audit.log(actor().id(),actorName(),"set_config","gcw_app_config",key,Maps.map("value",value));
+    return Maps.map("ok",true);
+  }
+  @Transactional public Map<String,Object> saveTemplate(Map<String,Object> p) {
+    member.requirePermission("manage_courses"); Integer id=Maps.nullableInt(p.get("id"));
+    long cid=Maps.longValue(p.get("course_id")!=null?p.get("course_id"):p.get("courseId"))==null?0:Maps.longValue(p.get("course_id")!=null?p.get("course_id"):p.get("courseId"));
+    String title=trim(p.get("title")); if (title.isEmpty()) throw ApiException.badRequest("invalid_input",ErrorMessages.of("invalid_input"));
+    int active=Maps.flag(p.get("active"))?1:0, sort=Maps.integer(p.get("sort_order")!=null?p.get("sort_order"):p.get("sortOrder"),0);
+    long saved;
+    if (id!=null) { int n=jdbc.update("UPDATE gcw_assignment_templates SET course_id=?,title=?,prompt=?,active=?,sort_order=? WHERE id=?",cid,title,trim(p.get("prompt")),active,sort,id); if (n==0) throw ApiException.notFound("not_found",ErrorMessages.of("not_found")); saved=id; }
+    else { var k=new org.springframework.jdbc.support.GeneratedKeyHolder(); jdbc.update(con->{var ps=con.prepareStatement("INSERT INTO gcw_assignment_templates(course_id,title,prompt,active,sort_order) VALUES(?,?,?,?,?)",java.sql.Statement.RETURN_GENERATED_KEYS);ps.setLong(1,cid);ps.setString(2,title);ps.setString(3,trim(p.get("prompt")));ps.setInt(4,active);ps.setInt(5,sort);return ps;},k); saved=Objects.requireNonNull(k.getKey()).longValue(); }
+    audit.log(actor().id(),actorName(),"save_template","gcw_assignment_templates",String.valueOf(saved),p); return Maps.map("ok",true,"id",saved);
+  }
+  @Transactional public Map<String,Object> saveReviewQuestion(Map<String,Object> p) {
+    member.requirePermission("manage_review_template"); String text=trim(p.get("question_text")!=null?p.get("question_text"):p.get("questionText"));
+    if (text.isEmpty()) throw ApiException.badRequest("invalid_input",ErrorMessages.of("invalid_input"));
+    Integer id=Maps.nullableInt(p.get("id")); int sort=Maps.integer(p.get("sort_order")!=null?p.get("sort_order"):p.get("sortOrder"),0); boolean active=!p.containsKey("active")||Maps.flag(p.get("active"));
+    Map<String,Object> r=Maps.map("id",id,"questionText",text,"sortOrder",sort,"active",active?1:0);
+    long saved; if (id!=null) { mapper.updateReviewQuestion(r); saved=id; } else { mapper.insertReviewQuestion(r); saved=((Number)r.get("id")).longValue(); }
+    audit.log(actor().id(),actorName(),"save_review_question","gcw_review_questions",String.valueOf(saved),r); return Maps.map("ok",true,"id",saved);
+  }
+  @Transactional public Map<String,Object> deleteReviewQuestion(long id) {
+    member.requirePermission("manage_review_template"); mapper.deactivateReviewQuestion(id);
+    audit.log(actor().id(),actorName(),"deactivate_review_question","gcw_review_questions",String.valueOf(id),null); return Maps.map("ok",true);
+  }
+  @Transactional public Map<String,Object> saveTag(Map<String,Object> p) {
+    member.requirePermission("manage_tags"); String key=trim(p.get("key")), label=trim(p.get("label"));
+    if (key.isEmpty()) key=label; if (key.isEmpty()||label.isEmpty()) throw ApiException.badRequest("invalid_input",ErrorMessages.of("invalid_input"));
+    Map<String,Object> old=mapper.findTag(key); String oldLabel=old==null?null:Maps.text(old.get("label")); boolean official="官方标签".equals(trim(p.get("category")));
+    Map<String,Object> r=Maps.map("key",key,"label",label,"category",trim(p.get("category")).isEmpty()?"广场分类":trim(p.get("category")),"sortOrder",Maps.integer(p.get("sort_order")!=null?p.get("sort_order"):p.get("sortOrder"),50),"enabled",(!p.containsKey("enabled")||Maps.flag(p.get("enabled")))?1:0,"official",official?1:0,"note",trim(p.get("note")));
+    mapper.upsertTag(r); int renamed=0; if (oldLabel!=null&&!oldLabel.equals(label)) renamed=mapper.renamePostTag(oldLabel,label);
+    audit.log(actor().id(),actorName(),"save_tag","gcw_tags",key,Maps.map("renamedPosts",renamed)); return Maps.map("ok",true,"key",key,"renamedPosts",renamed);
+  }
+  @Transactional public Map<String,Object> deleteTag(String key) {
+    member.requirePermission("manage_tags"); if ("all".equals(key)) throw ApiException.badRequest("protected_tag",ErrorMessages.of("protected_tag"));
+    Map<String,Object> t=mapper.findTag(key); if (t==null) throw ApiException.notFound("not_found",ErrorMessages.of("not_found"));
+    int affected=mapper.countPostsWithTag(Maps.text(t.get("label"))); mapper.deleteTag(key);
+    audit.log(actor().id(),actorName(),"delete_tag","gcw_tags",key,Maps.map("affectedPosts",affected)); return Maps.map("ok",true,"affectedPosts",affected,"label",t.get("label"));
+  }
+  @Transactional public Map<String,Object> createInvite(Map<String,Object> p) {
+    member.requirePermission("manage_invites"); String role=trim(p.get("role")); if (role.isEmpty()) role="member";
+    if (!List.of("admin","operator","assistant","member").contains(role)) throw ApiException.badRequest("invalid_role",ErrorMessages.of("invalid_role"));
+    String contact=trim(p.get("contact")); if (!contact.isEmpty()&&!contact.matches("^1[0-9]{10}$")) throw ApiException.badRequest("invalid_contact_phone",ErrorMessages.of("invalid_contact_phone"));
+    LocalDate validUntil=p.get("valid_until")==null||trim(p.get("valid_until")).isEmpty()?LocalDate.now().plusYears(1):LocalDate.parse(trim(p.get("valid_until")));
+    String no="TMP", code="GCW-INVITE"; int id=(int)(System.currentTimeMillis()%1000000); no=String.format("GCW-%d-%04d",currentYear(),id); code="GCW-"+UUID.randomUUID().toString().replace("-","").substring(0,8).toUpperCase();
+    Map<String,Object> invite=Maps.map("code",code,"memberNo",no,"displayName",trim(p.get("display_name")).isEmpty()?"测试会员":trim(p.get("display_name")),"role",role,"groupNo",Maps.nullableInt(p.get("group_no")),"rights",trim(p.get("rights")).isEmpty()?null:trim(p.get("rights")),"validFrom",LocalDate.now(),"validUntil",validUntil,"contact",contact.isEmpty()?null:contact);
+    identityMapper.insertInvite(invite);
+    audit.log(actor().id(),actorName(),"create_invite","gcw_member_invites",String.valueOf(invite.get("id")),Maps.map("code",code,"member_no",no,"role",role,"contact",contact));
+    return Maps.map("ok",true,"id",invite.get("id"),"code",code,"member_no",no,"role",role,"contact",contact);
+  }
+  @Transactional public Map<String,Object> deleteInvite(long id,boolean force) {
+    member.requirePermission("manage_invites"); Map<String,Object> inv=identityMapper.findInviteById(id); if (inv==null) throw ApiException.notFound("not_found",ErrorMessages.of("not_found"));
+    if (!force && "bound".equals(inv.get("status"))) throw ApiException.badRequest("bound_requires_force",ErrorMessages.of("bound_requires_force"));
+    boolean deactivated=false; if (force&&inv.get("boundUserId")!=null) { deactivated=jdbc.update("UPDATE gcw_profiles SET status='paused',updated_at=NOW(3) WHERE user_id=?",inv.get("boundUserId"))>0; }
+    identityMapper.deleteInvite(id); audit.log(actor().id(),actorName(),"delete_invite","gcw_member_invites",String.valueOf(id),Maps.map("force",force,"deactivated",deactivated));
+    return Maps.map("ok",true,"deactivated",deactivated);
+  }
+  @Transactional public Map<String,Object> importMembers(List<Map<String,Object>> members) {
+    member.requirePermission("manage_invites"); member.requirePermission("manage_members"); if (members==null||members.size()>200) throw ApiException.badRequest("too_many_members",ErrorMessages.of("too_many_members"));
+    int created=0; List<Map<String,Object>> items=new ArrayList<>(), skipped=new ArrayList<>();
+    for (Map<String,Object> m: members) {
+      String nm=trim(m.get("display_name")); if (nm.isEmpty()) nm="测试会员"; String ct=trim(m.get("contact")); String rl=trim(m.get("role")); if (rl.isEmpty()) rl="member";
+      if (!ct.matches("^1[0-9]{10}$")) { skipped.add(Maps.map("contact",ct,"reason","请填 11 位手机号，本系统只用手机号登录")); continue; }
+      if (!List.of("admin","operator","assistant","member").contains(rl)) { skipped.add(Maps.map("contact",ct,"reason","角色不在允许范围")); continue; }
+      if ("admin".equals(rl)){ try{member.requirePermission("manage_roles");}catch(Exception e){skipped.add(Maps.map("contact",ct,"reason","当前角色无权发放管理员邀请码"));continue;} }
+      Integer dup=jdbc.queryForObject("SELECT (SELECT COUNT(*) FROM gcw_member_invites WHERE contact=?) + (SELECT COUNT(*) FROM gcw_profiles WHERE contact=?)",Integer.class,ct,ct);
+      if (dup!=null&&dup>0) { skipped.add(Maps.map("contact",ct,"reason","手机号已登记，跳过避免重复")); continue; }
+      String vu=trim(m.get("valid_until")); int gn=Maps.integer(m.get("group_no"),0); String rights=trim(m.get("rights"));
+      Map<String,Object> r=createInviteInternal(nm,rl,vu.isEmpty()?null:vu,gn==0?null:gn,rights.isEmpty()?null:rights,ct);
+      items.add(Maps.map("code",r.get("code"),"member_no",r.get("member_no"),"display_name",nm,"contact",ct,"role",rl,"valid_until",vu.isEmpty()?null:vu,"group_no",gn==0?null:gn,"rights",rights.isEmpty()?null:rights)); created++;
+    }
+    audit.log(actor().id(),actorName(),"import_members","gcw_member_invites",String.valueOf(created),Maps.map("created",created,"skipped",skipped));
+    return Maps.map("ok",true,"created",created,"items",items,"skipped",skipped);
+  }
+  private Map<String,Object> createInviteInternal(String nm,String role,String validUntil,Integer groupNo,String rights,String contact) {
+    int tmp=(int)(System.currentTimeMillis()%1000000); String no=String.format("GCW-%d-%04d",currentYear(),tmp); String code="GCW-"+UUID.randomUUID().toString().replace("-","").substring(0,8).toUpperCase();
+    Map<String,Object> inv=Maps.map("code",code,"memberNo",no,"displayName",nm,"role",role,"groupNo",groupNo,"rights",rights,"validFrom",LocalDate.now(),"validUntil",validUntil==null?LocalDate.now().plusYears(1):LocalDate.parse(validUntil),"contact",contact);
+    identityMapper.insertInvite(inv); return Maps.map("code",code,"member_no",no,"id",inv.get("id"));
+  }
+  @Transactional public Map<String,Object> saveMember(Map<String,Object> p) {
+    member.requirePermission("manage_members"); String uid=trim(p.get("user_id")); String ct=trim(p.get("contact")); if (!ct.isEmpty()&&!ct.matches("^1[0-9]{10}$")) throw ApiException.badRequest("invalid_contact_phone",ErrorMessages.of("invalid_contact_phone"));
+    if (uid.isEmpty()) return createInvite(p);
+    Map<String,Object> cur=identityMapper.findProfileByUserId(uid); if (cur==null) throw ApiException.notFound("not_found",ErrorMessages.of("not_found"));
+    Object nameObj=p.containsKey("displayName")?p.get("displayName"):p.get("display_name"); String nm=nameObj==null?Maps.text(cur.get("displayName")):trim(nameObj);
+    int n=jdbc.update("UPDATE gcw_profiles SET display_name=?,status=?,valid_from=COALESCE(?,valid_from),valid_until=COALESCE(?,valid_until),group_no=COALESCE(?,group_no),rights=COALESCE(?,rights),contact=COALESCE(?,contact),updated_at=NOW(3) WHERE user_id=?",
+      nm,p.get("status")==null?cur.get("status"):p.get("status"),p.get("valid_from")==null||trim(p.get("valid_from")).isEmpty()?null:java.sql.Date.valueOf(trim(p.get("valid_from"))),p.get("valid_until")==null||trim(p.get("valid_until")).isEmpty()?null:java.sql.Date.valueOf(trim(p.containsKey("validUntil")?p.get("validUntil"):p.get("valid_until"))),Maps.nullableInt(p.get("group_no")),p.get("rights")==null?cur.get("rights"):p.get("rights"),ct.isEmpty()?null:ct,uid);
+    if (n==0) throw ApiException.notFound("not_found",ErrorMessages.of("not_found")); int synced=mapper.syncPostDisplayNames(uid,nm)+mapper.syncCommentDisplayNames(uid,nm);
+    audit.log(actor().id(),actorName(),"save_member","gcw_profiles",uid,Maps.map("synced",synced)); return Maps.map("ok",true,"user_id",uid,"synced",synced);
+  }
+  @Transactional public Map<String,Object> setRole(String userId,String role) {
+    member.requirePermission("manage_roles"); if (!List.of("admin","operator","assistant","member").contains(role)) throw ApiException.badRequest("invalid_role",ErrorMessages.of("invalid_role"));
+    int n=jdbc.update("UPDATE gcw_profiles SET role=?,updated_at=NOW(3) WHERE user_id=?",role,userId); if (n==0) throw ApiException.notFound("not_found",ErrorMessages.of("not_found"));
+    audit.log(actor().id(),actorName(),"set_role","gcw_profiles",userId,Maps.map("role",role)); return Maps.map("ok",true);
+  }
+  @Transactional public Map<String,Object> setPost(long id,Map<String,Object> patch) {
+    member.requireStaff(); boolean canPin=hasPerm("pin_post"),canFeat=hasPerm("feature_post"),canMod=hasPerm("moderate_post");
+    if (patch.containsKey("pinned")&&!canPin) throw ApiException.forbidden("forbidden_pin",ErrorMessages.of("forbidden_pin"));
+    if (patch.containsKey("featured")&&!canFeat) throw ApiException.forbidden("forbidden_feature",ErrorMessages.of("forbidden_feature"));
+    boolean mod=patch.keySet().stream().anyMatch(k->List.of("hidden","visibility","tag","title","body").contains(k)); if (mod&&!canMod) throw ApiException.forbidden("forbidden_moderate",ErrorMessages.of("forbidden_moderate"));
+    Map<String,Object> p=mapper.findPost(id); if (p==null) throw ApiException.notFound("not_found",ErrorMessages.of("not_found"));
+    String tag=patch.containsKey("tag")?trim(patch.get("tag")):Maps.text(p.get("tag")); if (patch.containsKey("tag")&&!Maps.flag(Optional.ofNullable(mapper.findTagByLabel(tag)).map(x->x.get("enabled")).orElse(0))) throw ApiException.badRequest("invalid_tag",ErrorMessages.of("invalid_tag"));
+    jdbc.update("UPDATE gcw_posts SET featured=?,pinned=?,hidden=?,tag=?,title=?,body=?,visibility=?,updated_at=NOW(3) WHERE id=?",
+      patch.containsKey("featured")?(Maps.flag(patch.get("featured"))?1:0):(Maps.flag(p.get("featured"))?1:0),patch.containsKey("pinned")?(Maps.flag(patch.get("pinned"))?1:0):(Maps.flag(p.get("pinned"))?1:0),patch.containsKey("hidden")?(Maps.flag(patch.get("hidden"))?1:0):(Maps.flag(p.get("hidden"))?1:0),tag,patch.containsKey("title")?trim(patch.get("title")):p.get("title"),patch.containsKey("body")?trim(patch.get("body")):p.get("body"),patch.containsKey("visibility")?trim(patch.get("visibility")):p.get("visibility"),id);
+    audit.log(actor().id(),actorName(),"set_post","gcw_posts",String.valueOf(id),patch); return Maps.map("ok",true);
+  }
+  @Transactional public Map<String,Object> commentPost(long postId,String body) {
+    member.requirePermission("comment_assignment"); if (body==null||body.trim().isEmpty()) throw ApiException.badRequest("empty_body",ErrorMessages.of("empty_body"));
+    Map<String,Object> p=mapper.findPost(postId); if (p==null) throw ApiException.notFound("not_found",ErrorMessages.of("not_found"));
+    mapper.setPostFeedback(postId,body.trim(),actor().id()); notificationService.send(Maps.text(p.get("userId")),"成长会团队点评了你的作业",truncate(body.trim(),120),"feedback","post",String.valueOf(postId));
+    audit.log(actor().id(),actorName(),"comment_assignment","gcw_posts",String.valueOf(postId),Maps.map("body",body.trim())); return Maps.map("ok",true,"notified",true);
+  }
+  @Transactional public Map<String,Object> teamPost(String title,String body,boolean pinned) {
+    member.requirePermission("publish_team_post"); if (title==null||title.trim().isEmpty()||body==null||body.trim().isEmpty()) throw ApiException.badRequest("title_and_body_required",ErrorMessages.of("title_and_body_required"));
+    String official="强哥思考笔记"; var k=new org.springframework.jdbc.support.GeneratedKeyHolder();
+    jdbc.update(con->{var ps=con.prepareStatement("INSERT INTO gcw_posts(user_id,owner_name,tag,title,body,visibility,kind,pinned) VALUES('official_team','邹小强',?,?,?,'public','official',?)",java.sql.Statement.RETURN_GENERATED_KEYS);ps.setString(1,official);ps.setString(2,title.trim());ps.setString(3,body.trim());ps.setInt(4,pinned?1:0);return ps;},k);
+    long id=Objects.requireNonNull(k.getKey()).longValue(); audit.log(actor().id(),actorName(),"publish_team_post","gcw_posts",String.valueOf(id),Maps.map("title",title)); return Maps.map("ok",true,"id",id);
+  }
+  @Transactional public Map<String,Object> setQuestionStatus(long id,String status) {
+    member.requirePermission("manage_questions"); if (!List.of("已提交","待筛选","已入选","暂缓","已回答").contains(status)) throw ApiException.badRequest("invalid_status",ErrorMessages.of("invalid_status"));
+    mapper.setQuestionStatus(id,status); audit.log(actor().id(),actorName(),"set_question","gcw_questions",String.valueOf(id),Maps.map("status",status)); return Maps.map("ok",true);
+  }
+  public Map<String,Object> logs(int page,int size,String action,String actorSearch) {
+    member.requirePermission("view_logs"); int sz=Math.min(Math.max(size,1),200),pg=Math.max(page,1),off=(pg-1)*sz;
+    String where=" WHERE 1=1"; List<Object> args=new ArrayList<>();
+    if (action!=null&&!action.isBlank()) { where+=" AND action=?"; args.add(action); }
+    if (actorSearch!=null&&!actorSearch.isBlank()) { where+=" AND (actor_name LIKE ? OR target_id LIKE ?)"; args.add("%"+actorSearch+"%"); args.add("%"+actorSearch+"%"); }
+    int total=Objects.requireNonNull(jdbc.queryForObject("SELECT COUNT(*) FROM gcw_audit_logs"+where,Integer.class,args.toArray())).intValue();
+    List<Map<String,Object>> rows=Maps.camelList(jdbc.queryForList("SELECT id,actor_id,actor_name,action,target_table,target_id,detail,created_at FROM gcw_audit_logs"+where+" ORDER BY created_at DESC LIMIT "+sz+" OFFSET "+off,args.toArray()));
+    return Maps.map("page",pg,"size",sz,"total",total,"pages",(int)Math.ceil(total/(double)sz),"items",rows);
+  }
+  @Transactional public Map<String,Object> saveRule(String kind,int points,int dailyCap,boolean enabled) {
+    member.requirePermission("manage_rules"); int n=jdbc.update("UPDATE gcw_growth_rules SET points=?,daily_cap=?,enabled=?,updated_at=NOW(3) WHERE kind=?",points,dailyCap,enabled?1:0,kind);
+    if (n==0) throw ApiException.notFound("not_found",ErrorMessages.of("not_found")); audit.log(actor().id(),actorName(),"save_rule","gcw_growth_rules",kind,Maps.map("points",points,"dailyCap",dailyCap,"enabled",enabled)); return Maps.map("ok",true);
+  }
+  @Transactional public Map<String,Object> saveBadge(Map<String,Object> p) {
+    member.requirePermission("manage_rules"); String key=trim(p.get("key")),name=trim(p.get("name")); if (key.isEmpty()||name.isEmpty()) throw ApiException.badRequest("invalid_input",ErrorMessages.of("invalid_input"));
+    int hidden=Maps.flag(p.get("hidden"))?1:0,enabled=!p.containsKey("enabled")||Maps.flag(p.get("enabled"))?1:0;
+    Map<String,Object> row=Maps.map("key",key,"name",name,"description",trim(p.get("description")),"icon",trim(p.get("icon")).isEmpty()?"spark":trim(p.get("icon")),"hidden",hidden,"conditionKind",trim(p.get("condition_kind")),"conditionValue",Maps.integer(p.get("condition_value"),1),"sortOrder",Maps.integer(p.get("sort_order"),0),"enabled",enabled);
+    mapper.saveBadge(row); audit.log(actor().id(),actorName(),"save_badge","gcw_badges",key,row); return Maps.map("ok",true);
+  }
+  @Transactional public Map<String,Object> savePermission(String role,String key,boolean enabled) {
+    member.requirePermission("manage_roles"); if ("admin".equals(role)) throw ApiException.forbidden("forbidden","管理员固定拥有全部权限");
+    mapper.upsertPermission(role,key,enabled?1:0); audit.log(actor().id(),actorName(),"save_permission","gcw_role_permissions",role+":"+key,Maps.map("enabled",enabled)); return Maps.map("ok",true);
+  }
+  @Transactional public Map<String,Object> saveAnnouncement(Map<String,Object> p) {
+    member.requirePermission("publish_announcement"); String title=trim(p.get("title")),body=trim(p.get("body")),aud=trim(p.get("audience")); if (aud.isEmpty()) aud="all"; String ref=trim(p.containsKey("audienceRef")?p.get("audienceRef"):p.get("audience_ref"));
+    if (title.isEmpty()) throw ApiException.badRequest("title_required",ErrorMessages.of("title_required")); if (!List.of("all","group","role","member").contains(aud)) throw ApiException.badRequest("invalid_input",ErrorMessages.of("invalid_input"));
+    if (!"all".equals(aud)&&ref.isEmpty()) throw ApiException.badRequest("invalid_input",ErrorMessages.of("invalid_input"));
+    boolean pub=Maps.flag(p.get("published")); Integer id=Maps.nullableInt(p.get("id")); long saved;
+    if (id!=null) { Map<String,Object> row=Maps.map("id",id,"title",title,"body",body,"audience",aud,"audienceRef","all".equals(aud)?null:ref,"published",pub?1:0); if (mapper.updateAnnouncement(row)==0) throw ApiException.notFound("not_found",ErrorMessages.of("not_found")); saved=id; }
+    else { Map<String,Object> row=Maps.map("title",title,"body",body,"audience",aud,"audienceRef","all".equals(aud)?null:ref,"published",pub?1:0,"publishedAt",pub?LocalDateTime.now():null,"createdBy",actor().id()); mapper.insertAnnouncement(row); saved=((Number)row.get("id")).longValue(); }
+    int targets=0; if (pub) { List<String> ids=mapper.listAudienceUserIds(aud,"all".equals(aud)?null:ref); for (String u: ids) { jdbc.update("INSERT IGNORE INTO gcw_notifications(user_id,title,body,kind,target_type,target_id) VALUES(?,?,?,'announcement','announcement',?)",u,title,body,String.valueOf(saved)); } targets=ids.size(); }
+    audit.log(actor().id(),actorName(),"save_announcement","gcw_announcements",String.valueOf(saved),Maps.map("targets",targets)); return Maps.map("ok",true,"id",saved,"targets",targets,"authorName",actorName());
+  }
+  @Transactional public Map<String,Object> publishAnnouncement(long id,boolean published) {
+    member.requirePermission("publish_announcement"); if (mapper.setAnnouncementPublished(id,published?1:0)==0) throw ApiException.notFound("not_found",ErrorMessages.of("not_found"));
+    int targets=0; Map<String,Object> a=mapper.findAnnouncement(id);
+    if (published&&a!=null) { String aud=Maps.keep(a.get("audience"),"all"); String ref=a.get("audienceRef")==null?null:String.valueOf(a.get("audienceRef")); List<String> ids=mapper.listAudienceUserIds(aud,"all".equals(aud)?null:ref); for(String u:ids) jdbc.update("INSERT IGNORE INTO gcw_notifications(user_id,title,body,kind,target_type,target_id) VALUES(?,?,?,'announcement','announcement',?)",u,a.get("title"),a.get("body"),String.valueOf(id)); targets=ids.size(); }
+    audit.log(actor().id(),actorName(),"publish_announcement","gcw_announcements",String.valueOf(id),Maps.map("published",published,"targets",targets)); return Maps.map("ok",true,"targets",targets);
+  }
+  @Transactional public Map<String,Object> saveFeedback(Map<String,Object> p) {
+    member.requirePermission("manage_feedback"); String uid=trim(p.get("user_id")),body=trim(p.get("body")); if (uid.isEmpty()||body.isEmpty()) throw ApiException.badRequest("invalid_input",ErrorMessages.of("invalid_input"));
+    String source=trim(p.get("source")); if (source.isEmpty()) source="人工编辑"; if (source.toLowerCase().contains("ai")) throw ApiException.badRequest("source_must_be_human",ErrorMessages.of("source_must_be_human"));
+    Integer id=Maps.nullableInt(p.get("id")); Map<String,Object> row=Maps.map("id",id,"userId",uid,"title",trim(p.get("title")).isEmpty()?"我的成长反馈":trim(p.get("title")),"body",body,"source",source,"status",trim(p.get("status")).isEmpty()?"draft":trim(p.get("status")),"authorId",actor().id());
+    long saved; if (id!=null) { if (mapper.updateFeedback(row)==0) throw ApiException.notFound("not_found",ErrorMessages.of("not_found")); saved=id; } else { mapper.insertFeedback(row); saved=((Number)row.get("id")).longValue(); }
+    audit.log(actor().id(),actorName(),"save_feedback","gcw_growth_feedback",String.valueOf(saved),Maps.map("user_id",uid)); return Maps.map("ok",true,"id",saved);
+  }
+  @Transactional public Map<String,Object> publishFeedback(long id) {
+    member.requirePermission("manage_feedback"); Map<String,Object> f=mapper.findFeedback(id); if (f==null) throw ApiException.notFound("not_found",ErrorMessages.of("not_found"));
+    mapper.publishFeedback(id); notificationService.send(Maps.text(f.get("userId")),"你的成长反馈已发布",Maps.keep(f.get("title"),"我的成长反馈"),"feedback","growth_feedback",String.valueOf(id));
+    audit.log(actor().id(),actorName(),"publish_feedback","gcw_growth_feedback",String.valueOf(id),null); return Maps.map("ok",true);
+  }
+  @Transactional public Map<String,Object> answerQuestion(long id,String body) { return member.answerQuestion(id,body); }
+  private boolean hasPerm(String key) { AuthPrincipal p=actor(); return p.isAdminAccount()||"admin".equals(p.role())||mapper.listEnabledPermissions(p.role()).contains(key); }
+  private static String trim(Object v){return v==null?"":String.valueOf(v).trim();}
+  private static String truncate(String s,int n){return s==null?"":(s.length()<=n?s:s.substring(0,n));}
+
+  @Transactional public Map<String,Object> saveYear(int year,String theme,boolean active) {
+    member.requirePermission("manage_years");
+    jdbc.update("INSERT INTO gcw_years(year,annual_theme,status) VALUES(?,?,?) ON DUPLICATE KEY UPDATE annual_theme=VALUES(annual_theme),status=VALUES(status)",year,theme==null?"定好年目标，过好小日子":theme,active?"active":"archived");
+    audit.log(actor().id(),actorName(),"save_year","gcw_years",String.valueOf(year),Maps.map("annualTheme",theme)); return Maps.map("ok",true);
+  }
+  @Transactional public Map<String,Object> setActiveYear(int year) {
+    member.requirePermission("manage_years"); jdbc.update("UPDATE gcw_years SET status='active' WHERE year=?",year);
+    audit.log(actor().id(),actorName(),"set_active_year","gcw_years",String.valueOf(year),null); return Maps.map("ok",true);
+  }
+  public Map<String,Object> courseStats() {
+    member.requirePermission("view_course_stats");
+    long viewUsers=Objects.requireNonNull(jdbc.queryForObject("SELECT COUNT(DISTINCT user_id) FROM gcw_course_views",Long.class)).longValue();
+    long viewTimes=Objects.requireNonNull(jdbc.queryForObject("SELECT COUNT(*) FROM gcw_course_view_events",Long.class)).longValue();
+    long videoCompleted=Objects.requireNonNull(jdbc.queryForObject("SELECT COUNT(*) FROM gcw_course_views WHERE completed=1",Long.class)).longValue();
+    java.math.BigDecimal watched=Objects.requireNonNull(jdbc.queryForObject("SELECT COALESCE(SUM(watched_seconds),0) FROM gcw_course_views",java.math.BigDecimal.class));
+    Map<String,Object> overall=Maps.map("courseCount",mapper.countCourses(),"publishedCount",mapper.countPublishedCourses(),"viewUsers",viewUsers,"viewTimes",viewTimes,"completedCount",mapper.countCompletions(),"videoCompletedCount",videoCompleted,"watchedSeconds",watched,"assignmentCount",mapper.countAssignments(),"commentedCount",mapper.countAssignments()-mapper.countPendingFeedback(),"featuredCount",mapper.countFeaturedPosts());
+    return Maps.map("overall",overall,"courses",Maps.camelList(mapper.courseStats()),"daily",dailyStats(),"recent",recentStats());
+  }
+
+  private List<Map<String,Object>> dailyStats() {
+    List<Map<String,Object>> out=new ArrayList<>();
+    java.time.LocalDate today=LocalDate.now(ZoneId.of("Asia/Shanghai"));
+    for (int i=6;i>=0;i--) {
+      java.time.LocalDate d=today.minusDays(i);
+      Integer pv=Objects.requireNonNull(jdbc.queryForObject("SELECT COUNT(*) FROM gcw_course_view_events WHERE DATE(created_at)=?",Integer.class,d));
+      Integer uv=Objects.requireNonNull(jdbc.queryForObject("SELECT COUNT(DISTINCT user_id) FROM gcw_course_view_events WHERE DATE(created_at)=?",Integer.class,d));
+      out.add(Maps.map("day",d.toString(),"pv",pv,"uv",uv));
+    }
+    return out;
+  }
+  private List<Map<String,Object>> recentStats() {
+    return Maps.camelList(jdbc.queryForList("SELECT COALESCE(p.display_name,v.user_id) AS name,c.title,v.view_count AS viewCount,COALESCE(v.watched_seconds,0) AS watchedSeconds,v.completed,v.last_viewed_at AS lastViewedAt FROM gcw_course_views v LEFT JOIN gcw_courses c ON c.id=v.course_id LEFT JOIN gcw_profiles p ON p.user_id=v.user_id ORDER BY v.last_viewed_at DESC LIMIT 20"));
+  }
+
+  public Map<String,Object> exportCsv(String kind) {
+    member.requirePermission("export_csv"); StringBuilder csv=new StringBuilder("\ufeff");
+    if ("members".equals(kind)) {
+      csv.append("会员编号,昵称,角色,联系方式,状态,有效期至,小组,权益说明\n");
+      for (Map<String,Object> row: identityMapper.listProfiles()) csv.append(csvRow(row.get("memberNo"),row.get("displayName"),row.get("role"),row.get("contact"),row.get("status"),row.get("validUntil"),row.get("groupNo"),row.get("rights"))).append("\n");
+    } else if ("courses".equals(kind)) {
+      csv.append("课程ID,年度,月份,课程名称,已发布,排序,学习人数,打开次数,自报完成,真实完播,作业提交,已点评,精选\n");
+      for (Map<String,Object> c: mapper.courseStats()) csv.append(csvRow(c.get("id"),c.get("year"),c.get("month"),c.get("title"),c.get("published"),c.get("sortOrder"),c.get("viewUsers"),c.get("viewTimes"),c.get("completions"),c.get("videoCompletions"),c.get("assignments"),c.get("commentedAssignments"),c.get("featuredAssignments"))).append("\n");
+    } else if ("assignments".equals(kind)) {
+      csv.append("作业ID,会员,课程,标签,可见范围,精选,团队点评,点评人,提交时间\n");
+      for (Map<String,Object> p: mapper.listAdminPosts("assignment",null,null,10000,0)) csv.append(csvRow(p.get("id"),p.get("ownerName"),p.get("courseId"),p.get("tag"),p.get("visibility"),p.get("featured"),p.get("feedback"),displayNameByUserId(Maps.text(p.get("feedbackBy"))),Maps.dateValue(p.get("createdAt")))).append("\n");
+    } else throw ApiException.badRequest("invalid_input",ErrorMessages.of("invalid_input"));
+    String date=LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE);
+    return Maps.map("ok",true,"kind",kind,"rows",Math.max(0,csv.toString().split("\n").length-1),"csv",csv.toString(),"filename","growth-club-"+kind+"-"+date+".csv");
+  }
+  private String csvRow(Object... values){StringBuilder b=new StringBuilder();for(int i=0;i<values.length;i++){if(i>0)b.append(',');String v=values[i]==null?"":String.valueOf(values[i]);b.append('"').append(v.replace("\"","\"\"")).append('"');}return b.toString();}
+  private static final List<String> BACKUP_TABLES=List.of("gcw_years","gcw_member_groups","gcw_profiles","gcw_member_invites","gcw_month_themes","gcw_courses","gcw_assignment_templates","gcw_growth_rules","gcw_badges","gcw_posts","gcw_learning_progress","gcw_weekly_reviews","gcw_questions","gcw_answers","gcw_post_likes","gcw_post_comments","gcw_post_bookmarks","gcw_review_questions","gcw_announcements","gcw_notifications","gcw_growth_feedback","gcw_points_ledger","gcw_user_badges","gcw_badge_boxes","gcw_activity_log","gcw_audit_logs","gcw_app_config","gcw_role_permissions","gcw_tags","gcw_course_views","gcw_course_view_events");
+  public Map<String,Object> exportBackup() {
+    member.requirePermission("export_backup"); Map<String,Object> tables=new LinkedHashMap<>(),counts=new LinkedHashMap<>();
+    for (String t: BACKUP_TABLES) { try { List<Map<String,Object>> rows=jdbc.queryForList("SELECT * FROM "+t); tables.put(t,Maps.jsonList(rows)); counts.put(t,rows.size()); } catch (Exception ignored) {} }
+    return Maps.map("exportedAt",LocalDateTime.now().toString(),"application","growth-club-workbuddy","schemaVersion","2.0","counts",counts,"tables",tables);
+  }
+  public Map<String,Object> restorePreview(Map<String,Object> backup) {
+    member.requirePermission("export_backup"); Map<String,Object> expected=backup.get("counts") instanceof Map<?,?> m?castMap(m):Map.of(); Map<String,Object> current=new LinkedHashMap<>(); List<Map<String,Object>> tables=new ArrayList<>();
+    for (String k: BACKUP_TABLES) { int cur=tableCount(k); current.put(k,cur); int exp=Maps.integer(expected.get(k),0); tables.add(Maps.map("table",k,"backup",exp,"current",cur,"diff",exp-cur)); }
+    return Maps.map("schemaVersion",backup.get("schemaVersion"),"exportedAt",backup.get("exportedAt"),"application",backup.get("application"),"tables",tables,"currentCounts",current,"expectedCounts",expected);
+  }
+  @Transactional public Map<String,Object> restoreBackup(Map<String,Object> backup) {
+    member.requirePermission("export_backup"); String ver=String.valueOf(backup.get("schemaVersion"));
+    if (!List.of("1.1.0","1.2.0","2.0").contains(ver)) throw ApiException.badRequest("unsupported_schema_version",ErrorMessages.of("unsupported_schema_version"));
+    if (!(backup.get("tables") instanceof Map<?,?> raw)) throw ApiException.badRequest("missing_tables",ErrorMessages.of("missing_tables"));
+    Map<String,Object> tables=castMap(raw), before=exportCounts();
+    jdbc.execute("SET FOREIGN_KEY_CHECKS=0");
+    try {
+      for (String t: List.of("gcw_course_view_events","gcw_course_views","gcw_post_bookmarks","gcw_post_likes","gcw_post_comments","gcw_answers","gcw_weekly_reviews","gcw_notifications","gcw_points_ledger","gcw_user_badges","gcw_badge_boxes","gcw_activity_log","gcw_growth_feedback","gcw_audit_logs","gcw_app_config","gcw_growth_rules","gcw_badges","gcw_learning_progress","gcw_assignment_templates","gcw_posts","gcw_questions","gcw_announcements","gcw_review_questions","gcw_courses","gcw_month_themes","gcw_member_invites","gcw_profiles","gcw_member_groups","gcw_years","gcw_role_permissions","gcw_tags")) { if (tables.containsKey(t)) jdbc.update("DELETE FROM "+t); }
+      for (String t: BACKUP_TABLES) if (tables.get(t) instanceof List<?> list) for (Object obj: list) if (obj instanceof Map<?,?> mm) insertBackupRow(t,castMap(mm));
+    } finally { jdbc.execute("SET FOREIGN_KEY_CHECKS=1"); }
+    Map<String,Object> counts=exportCounts(); audit.log(actor().id(),actorName(),"import_backup","gcw_app_config",ver,Maps.map("beforeCounts",before,"expectedCounts",backup.get("counts")));
+    return Maps.map("ok",true,"schemaVersion",ver,"counts",counts,"beforeCounts",before,"expectedCounts",backup.get("counts"));
+  }
+  private Map<String,Object> exportCounts(){Map<String,Object> c=new LinkedHashMap<>();for(String t:BACKUP_TABLES)c.put(t,tableCount(t));return c;}
+  private int tableCount(String table){try{Integer n=jdbc.queryForObject("SELECT COUNT(*) FROM "+table,Integer.class);return n==null?0:n;}catch(Exception e){return 0;}}
+  private void insertBackupRow(String table,Map<String,Object> row){
+    if(row.isEmpty())return;
+    Map<String,Object> clean=new LinkedHashMap<>();
+    for (var e: row.entrySet()) {
+      if ("pending_phone_key".equals(e.getKey()) || "announcement_notify_key".equals(e.getKey())) continue;
+      clean.put(e.getKey(),e.getValue());
+    }
+    if(clean.isEmpty())return;
+    String cols=String.join(",",clean.keySet().stream().map(c->"`"+c.replace("`","")+"`").toList());
+    String marks=String.join(",",Collections.nCopies(clean.size(),"?"));
+    Object[] args=clean.values().stream().map(v->v instanceof Map<?,?>||v instanceof List<?>?json.write(v):v).toArray();
+    try { jdbc.update("INSERT INTO `"+table.replace("`","")+"`("+cols+") VALUES("+marks+")",args); }
+    catch (Exception e) { throw new IllegalStateException("恢复数据失败: "+table,e); }
+  }
+  @SuppressWarnings("unchecked") private Map<String,Object> castMap(Map<?,?> m){Map<String,Object> o=new LinkedHashMap<>();for(var e:m.entrySet())o.put(String.valueOf(e.getKey()),e.getValue());return o;}
+
+}

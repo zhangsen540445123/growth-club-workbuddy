@@ -1,0 +1,15 @@
+<view class="safe-page"><view class="top"><view><view class="eyebrow">只管去做 · {{year}}</view><h1>我的</h1></view><button class="growthchip" bindtap="growth">🌱 {{score}}</button></view>
+<view wx:if="{{!bound}}" class="card hero" style="margin-top:14px"><h2>登录后查看你的成长足迹</h2><button class="primary full" bindtap="login">微信登录</button></view>
+<block wx:else>
+<view class="card" style="margin-top:14px"><view class="row"><view class="avatar" bindtap="editAvatar">{{profile.displayName?profile.displayName[0]:'会'}}</view><view class="grow"><h2>{{profile.displayName||'会员'}}</h2><small>{{memberNo}} · {{roleLabel}}</small></view><button class="link" bindtap="goProfile">资料 ›</button></view>
+ <view class="row" style="margin-top:14px;gap:8px"><button class="secondary grow" bindtap="goProfile">成长档案</button><button class="secondary grow" bindtap="openNotifications">消息通知</button></view>
+</view>
+<view class="card growth-summary"><small>我的成长反馈</small><p style="margin-top:6px">{{feedback||'暂时还没有新的成长反馈。'}}</p><button wx:if="{{feedbackHistory.length}}" class="link" bindtap="feedbackHistory">查看历史反馈 ›</button></view>
+<view class="card"><view class="row between"><h2>我的记录</h2><button class="link" bindtap="growth">成长收藏馆 ›</button></view>
+ <view class="growthline" bindtap="feedbackHistory"><text>我的成长反馈</text><text>{{feedbackHistory.length}} 条 ›</text></view>
+ <view class="growthline" bindtap="goProfile"><text>我的周复盘</text><text>{{reviewCount}} 篇 ›</text></view>
+ <view class="growthline" bindtap="goProfile"><text>未来档案</text><text>信件 / 愿景 / 年度目标 ›</text></view>
+</view>
+<view class="card"><h2>我的动态</h2><post-card wx:for="{{posts}}" wx:key="id" post="{{item}}" self-id="{{userId}}"></post-card><p wx:if="{{!posts.length}}" class="empty">还没有发布动态。</p></view>
+<button class="secondary" style="margin:0 14px 18px;width:calc(100% - 28px)" bindtap="logout">退出登录 / 切换账号</button>
+</block><growth-center show="{{growthShow}}" state="{{state}}" bind:close="closeGrowth" bind:opened="onBoxOpened"></growth-center><notice-sheet show="{{notifyShow}}" notifications="{{notifications}}" notices="{{notices}}" bind:close="closeNotifications"></notice-sheet></view>

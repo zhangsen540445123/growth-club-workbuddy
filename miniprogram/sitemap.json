@@ -1,0 +1,9 @@
+{
+  "desc": "Growth Club WorkBuddy miniprogram",
+  "rules": [
+    {
+      "action": "allow",
+      "page": "*"
+    }
+  ]
+}

@@ -1,0 +1,12 @@
+<view class="safe-page" style="padding-bottom:28px"><view class="top"><view><view class="eyebrow">学习与成长</view><h1>{{course.title||'课程详情'}}</h1></view></view>
+<view wx:if="{{!course.id}}" class="empty">课程不存在或尚未发布。</view>
+<block wx:else>
+<view class="card hero" style="margin-top:14px"><view class="eyebrow">{{course.month}} 月 · 学习单元</view><h2>{{course.title}}</h2><p class="muted">{{course.description}}</p></view>
+<view class="card"><h2>课程视频</h2><view class="lessonvideo" bindtap="playVideo"><button wx:if="{{course.url}}">▶ 播放课程视频</button><text wx:else>视频链接待配置</text></view><p wx:if="{{position}}" class="muted" style="margin-top:8px">上次看到 {{positionText}}，点击继续播放。</p><button class="secondary full" bindtap="toggleDone">{{done?'撤销学习完成':'标记为已学'}}</button></view>
+<view class="card"><h2>课后作业</h2><p class="muted" style="margin-top:8px">{{course.assignment||'记录本节课的真实思考与行动。'}}</p>
+  <label>我的作业</label><textarea placeholder="从一句话开始就好" value="{{body}}" bindinput="inputBody" maxlength="4000"></textarea>
+  <image-uploader path="{{imagePath}}" bind:change="imageChanged"></image-uploader>
+  <label>可见范围</label><picker range="{{visibilityLabels}}" value="{{visibilityIndex}}" bindchange="changeVisibility"><view class="secondary full">{{visibilityLabels[visibilityIndex]}}</view></picker>
+  <button class="primary full" bindtap="submit">{{myPostId?'更新作业':'提交作业'}}</button>
+  <p wx:if="{{myPostId}}" class="muted" style="margin-top:8px">同一门课的作业可以随时编辑，不会重复计入生长值。</p>
+</view></block></view>

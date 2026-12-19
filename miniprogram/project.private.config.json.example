@@ -1,0 +1,8 @@
+{
+  "description": "复制为 project.private.config.json 并填入真实 AppID（不要提交）",
+  "appid": "wx0000000000000000",
+  "compileType": "miniprogram",
+  "setting": {
+    "urlCheck": false
+  }
+}

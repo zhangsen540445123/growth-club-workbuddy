@@ -1,0 +1,7 @@
+const {request}=require('../../services/request');const {readable}=require('../../utils/errorMap');const {dateTime}=require('../../utils/date');
+Component({
+  properties:{show:{type:Boolean,value:false},notifications:{type:Array,value:[]},notices:{type:Array,value:[]}},
+  data:{tabs:['全部','公告','点评','答疑','成长'],tab:'全部',items:[],notices:[]},
+  observers:{'show,notifications,notices,tab':function(show,ns,nc,tab){if(!show)return;const cat=function(n){const k=n.kind||'';if(k==='announcement')return '公告';if(k==='feedback')return '点评';if(k==='answer')return '答疑';if(k==='growth_feedback')return '成长';return '全部';};const items=(ns||[]).filter(function(n){return tab==='全部'||cat(n)===tab;}).map(function(n){return Object.assign({},n,{dateText:dateTime(n.createdAt)});});const visible=tab==='全部'||tab==='公告'?(nc||[]):[];this.setData({items:items,notices:visible});}},
+  methods:{noop:function(){},close:function(){this.triggerEvent('close');},tabChange:function(e){this.setData({tab:e.currentTarget.dataset.tab});},readAll:function(){const that=this;request('/member/notifications/read-all',{method:'POST'}).then(function(){that.triggerEvent('readall');});},open:function(e){const n=e.currentTarget.dataset.item;const that=this;request('/member/notifications/'+n.id+'/read',{method:'POST'}).then(function(){that.triggerEvent('open',{notification:n});}).catch(function(){});},openNotice:function(e){this.triggerEvent('notice',{notice:e.currentTarget.dataset.notice});}}
+});

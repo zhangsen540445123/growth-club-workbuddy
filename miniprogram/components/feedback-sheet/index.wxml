@@ -1,0 +1,17 @@
+<view wx:if="{{show}}" class="sheet-mask" catchtap="close"><view class="sheet" catchtap="noop"><view class="handle"></view>
+<view class="row between"><h2>{{title}}</h2><button class="link" bindtap="close">关闭</button></view>
+<block wx:if="{{mode==='question'}}">
+<textarea placeholder="把真实困惑写下来…" value="{{body}}" bindinput="bodyInput" maxlength="1000"></textarea>
+<label>可见范围</label><picker range="{{visLabels}}" value="{{visIndex}}" bindchange="visChange"><view class="secondary full">{{visLabels[visIndex]}}</view></picker>
+<button class="primary full" bindtap="submitQuestion">提交问题</button>
+</block>
+<block wx:elif="{{mode==='answer'}}"><textarea placeholder="写下回答或建议…" value="{{body}}" bindinput="bodyInput"></textarea><button class="primary full" bindtap="submitAnswer">发布回答</button></block>
+<block wx:elif="{{mode==='review'}}">
+<label>选择周次（周一日期）</label><picker mode="date" value="{{week}}" bindchange="weekChange"><view class="secondary full">{{week}}</view></picker>
+<view class="card hero compact"><h3>帮你回忆这一周</h3><p wx:for="{{activity}}" wx:key="index" class="muted">{{item}}</p><p wx:if="{{!activity.length}}" class="muted">本周暂时没有可回顾的平台参与记录。也可以回忆真实生活中的小事。</p></view>
+<view wx:for="{{questions}}" wx:key="*this" class="reviewfield"><label>{{index+1}} · {{item}}</label><textarea placeholder="选一个想回答的问题就好" value="{{answers[index]}}" data-i="{{index}}" bindinput="answerInput"></textarea></view>
+<label>可见范围</label><picker range="{{revVisLabels}}" value="{{visibility==='public'?1:0}}" bindchange="revVisChange"><view class="secondary full">{{revVisLabels[visibility==='public'?1:0]}}</view></picker>
+<p class="draftstatus">自动保存草稿 · 至少回答一题即可</p>
+<button class="primary full" bindtap="submitReview">完成本周复盘</button>
+</block>
+</view></view>

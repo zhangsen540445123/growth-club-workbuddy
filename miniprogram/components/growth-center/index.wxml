@@ -1,0 +1,7 @@
+<view wx:if="{{show}}" class="sheet-mask" catchtap="close"><view class="sheet" catchtap="noop"><view class="handle"></view>
+<view class="row between"><h2>成长收藏馆</h2><button class="link" bindtap="close">关闭</button></view>
+<view class="card growth-summary"><small>我的生长值</small><h1>🌱 {{score}}</h1><p class="muted">每一分都来自真实发生的学习与行动。</p></view>
+<view wx:if="{{boxes.length}}" class="card"><h2>待开启盲盒</h2><view class="medals"><view wx:for="{{boxes}}" wx:key="key" class="medal hidden-badge" data-key="{{item.key}}" bindtap="openBox"><view class="medal-icon">🎁</view><text>隐藏徽章盲盒</text></view></view></view>
+<view class="card"><h2>我的徽章</h2><view class="medals"><view wx:for="{{badges}}" wx:key="key" class="medal {{item.unlocked?'':'locked'}}"><view class="medal-icon">{{item.icon}}</view><text>{{item.unlocked||!item.hidden?item.name:'？？？'}}</text></view></view></view>
+<view class="card"><h2>最近生长记录</h2><view wx:for="{{ledger}}" wx:key="key" class="growthline"><text>{{item.label}}</text><b>+{{item.points}}</b></view><p wx:if="{{!ledger.length}}" class="empty">还没有生长记录，从一个小行动开始吧。</p></view>
+</view></view>

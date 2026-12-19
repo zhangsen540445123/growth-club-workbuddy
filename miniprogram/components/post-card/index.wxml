@@ -1,0 +1,32 @@
+<view class="card post">
+  <view wx:if="{{post.pinned}}" class="pin">📌 {{post.name}} 置顶</view>
+  <view class="row between">
+    <view class="row"><view class="avatar">{{post.name?post.name[0]:'会'}}</view><view><h3>{{post.title||post.tag}}</h3><small>{{post.name}} · {{post.tag}}</small></view></view>
+    <text wx:if="{{post.featured}}" class="pill">精选</text>
+  </view>
+  <text class="body {{expanded||!long?'':'folded'}}">{{post.body}}</text>
+  <button wx:if="{{long&&!expanded}}" class="link" bindtap="toggleFold">查看全文 ›</button>
+  <button wx:if="{{long&&expanded}}" class="link" bindtap="toggleFold">收起</button>
+  <image wx:if="{{image}}" class="post-img" src="{{image}}" mode="widthFix" bindtap="preview"/>
+  <view class="row" style="margin-top:10px;flex-wrap:wrap">
+    <text class="tag">{{post.tag}}</text><text wx:if="{{post.private}}" class="tag">· 仅自己可见</text>
+  </view>
+  <view class="post-actions">
+    <button class="{{liked?'on':''}}" data-action="like" bindtap="emit">{{liked?'♥':'♡'}} {{post.likes||0}}</button>
+    <button data-action="reply" bindtap="emit">💬 {{post.tag==='我要报喜'?'送一句鼓励':'回应'}} {{post.replies.length||''}}</button>
+    <view class="grow"></view>
+    <button class="{{saved?'on':''}}" data-action="bookmark" bindtap="emit">{{saved?'▮':'▯'}}</button>
+    <button wx:if="{{canEdit}}" data-action="edit" bindtap="emit">编辑</button>
+    <button wx:if="{{canEdit}}" data-action="delete" bindtap="emit">删除</button>
+  </view>
+  <view wx:for="{{post.replies}}" wx:key="id" class="reply">
+    <b>{{item.name}}{{item.to?' 回复 '+item.to:''}}：</b>{{item.text}}
+    <button class="link" data-action="reply-to" data-item="{{item}}" bindtap="emit">回复</button>
+    <button wx:if="{{item.owner===selfId}}" class="link" data-action="delete-reply" data-id="{{item.id}}" bindtap="emit">删除</button>
+  </view>
+  <view wx:if="{{!post.private}}" class="replyline" style="display:flex;gap:6px;margin-top:8px">
+    <input class="grow" placeholder="说一句温暖的话…" value="{{replyDraft}}" bindinput="inputReply"/>
+    <button class="secondary" data-action="send-reply" bindtap="emit">送出</button>
+  </view>
+  <view wx:if="{{post.feedback}}" class="reply"><b>成长会团队：</b>{{post.feedback}}</view>
+</view>

@@ -1,0 +1,46 @@
+# 部署说明
+
+## 测试 / 生产机
+
+- 测试环境：`216.23.122.76`，入口端口 `41000`（已确认空闲）。
+- 生产环境：`8.147.58.203`，入口端口 `41000`。
+- 不修改 `time-manager` 的容器、网络、卷或 Nginx 配置。
+
+## 部署步骤（需用户明确授权后执行）
+
+1. 将 `docker-compose.yml`、`.env` 放到部署目录。
+2. 在 `.env` 配置强密码：
+   - `MYSQL_PASSWORD`、`MYSQL_ROOT_PASSWORD`
+   - `JWT_SECRET`（至少 32 字符）
+   - `ADMIN_USERNAME`、`ADMIN_PASSWORD`
+   - `WX_APPID`、`WX_APP_SECRET`（微信开放后填写）
+   - `APP_BASE_URL` 为外部公网域名
+3. 登录 GHCR（若镜像为私有包）：`docker login ghcr.io`。
+4. 执行 `docker compose pull && docker compose up -d`。
+5. 首次启动 Flyway 自动执行 V1/V2 迁移并创建初始管理员（仅在管理员不存在时）。
+6. 外部网关使用独立域名转发到服务器 `41000`；`/admin/` 由容器内 Nginx 提供，`/api/` 代理由容器内 Nginx 转发到后端。
+
+## 小程序配置
+
+- `miniprogram/config/env.js`：将 `prodBaseUrl` 改为外部 HTTPS 域名 + `/api`。
+- 将 `miniprogram/project.private.config.json.example` 复制为 `project.private.config.json` 并填真实 AppID（该文件已 gitignore）。
+- 微信公众平台配置 request 合法域名，与 `APP_BASE_URL` / `prodBaseUrl` 一致。
+- 真实微信登录需在 `.env` 填入 AppID/Secret，并将 `WX_MOCK_CODE_ENABLED=false`。
+
+## GitHub Actions
+
+- `ci.yml`：backend JDK21 Maven test、admin-web Node22 build、小程序 JSON/JS 静态校验、Compose 校验。
+- `publish-images.yml`：main/master 推送或手动触发，按路径过滤构建 `linux/amd64,linux/arm64` 并推送：
+  - `ghcr.io/zhangsen540445123/growth-club-workbuddy-api`
+  - `ghcr.io/zhangsen540445123/growth-club-workbuddy-admin-web`
+- 镜像 tag：版本号、`latest`、`sha-<7位>`；不自动 SSH 部署。
+
+## 备份与恢复
+
+后台「数据与设置」导出 JSON 2.0 快照；恢复前自动导出当前快照、展示逐表行数差异、二次确认，恢复后逐表对账。文件卷需另行备份（`growth_club_upload_data`）。
+
+## 健康检查
+
+- 后端：`GET /api/actuator/health`
+- Admin 容器：`GET /health`
+- MySQL：`mysqladmin ping`

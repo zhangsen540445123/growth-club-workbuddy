@@ -1,0 +1,90 @@
+services:
+  growth-club-mysql:
+    image: ${MYSQL_IMAGE:-mysql:8.4}
+    container_name: growth-club-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
+      MYSQL_DATABASE: ${MYSQL_DATABASE}
+      MYSQL_USER: ${MYSQL_USER}
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD}
+      TZ: ${TZ:-Asia/Shanghai}
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+      - --default-time-zone=+08:00
+    volumes:
+      - growth_club_mysql_data:/var/lib/mysql
+    networks:
+      - growth-club-network
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -u$${MYSQL_USER} -p$${MYSQL_PASSWORD} --silent"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 20s
+
+  growth-club-backend:
+    image: ${BACKEND_IMAGE:-ghcr.io/zhangsen540445123/growth-club-workbuddy-api:latest}
+    container_name: growth-club-backend
+    restart: unless-stopped
+    environment:
+      SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
+      SPRING_DATASOURCE_URL: jdbc:mysql://growth-club-mysql:3306/${MYSQL_DATABASE}?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
+      SPRING_DATASOURCE_USERNAME: ${MYSQL_USER}
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      JWT_EXPIRATION_HOURS: ${JWT_EXPIRATION_HOURS:-168}
+      WX_APPID: ${WX_APPID:-}
+      WX_APP_SECRET: ${WX_APP_SECRET:-}
+      WX_MOCK_CODE_ENABLED: ${WX_MOCK_CODE_ENABLED:-false}
+      ADMIN_USERNAME: ${ADMIN_USERNAME}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD}
+      ADMIN_DISPLAY_NAME: ${ADMIN_DISPLAY_NAME:-平台管理员}
+      APP_BASE_URL: ${APP_BASE_URL:-}
+      FILE_STORAGE_TYPE: ${FILE_STORAGE_TYPE:-local}
+      FILE_UPLOAD_PATH: ${FILE_UPLOAD_PATH:-/upload}
+      FILE_PUBLIC_BASE_URL: ${FILE_PUBLIC_BASE_URL:-}
+      JAVA_OPTS: ${JAVA_OPTS}
+      TZ: ${TZ:-Asia/Shanghai}
+    volumes:
+      - growth_club_upload_data:/upload
+    depends_on:
+      growth-club-mysql:
+        condition: service_healthy
+    networks:
+      - growth-club-network
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/api/actuator/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+      start_period: 45s
+
+  growth-club-admin-web:
+    image: ${ADMIN_WEB_IMAGE:-ghcr.io/zhangsen540445123/growth-club-workbuddy-admin-web:latest}
+    container_name: growth-club-admin-web
+    restart: unless-stopped
+    depends_on:
+      growth-club-backend:
+        condition: service_healthy
+    ports:
+      - "${ENTRY_PORT:-41000}:80"
+    networks:
+      - growth-club-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://127.0.0.1/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 5
+
+networks:
+  growth-club-network:
+    name: growth-club-network
+    driver: bridge
+
+volumes:
+  growth_club_mysql_data:
+    name: growth_club_mysql_data
+  growth_club_upload_data:
+    name: growth_club_upload_data

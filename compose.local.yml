@@ -1,0 +1,14 @@
+services:
+  growth-club-mysql:
+    ports:
+      - "127.0.0.1:${MYSQL_HOST_PORT:-13307}:3306"
+  growth-club-admin-web:
+    build:
+      context: ./admin-web
+      dockerfile: Dockerfile
+    image: growth-club-workbuddy-admin-web:local
+  growth-club-backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: growth-club-workbuddy-api:local

@@ -1,0 +1,46 @@
+{
+  "pages": [
+    "pages/index/index",
+    "pages/courses/courses",
+    "pages/qa/qa",
+    "pages/mine/mine",
+    "pages/course-detail/course-detail",
+    "pages/profile/profile",
+    "pages/video/video"
+  ],
+  "window": {
+    "navigationBarTitleText": "只管去做成长会",
+    "navigationBarBackgroundColor": "#F8F8F2",
+    "navigationBarTextStyle": "black",
+    "backgroundColor": "#E1E8DC",
+    "backgroundTextStyle": "light"
+  },
+  "tabBar": {
+    "custom": true,
+    "color": "#84917E",
+    "selectedColor": "#3B5436",
+    "backgroundColor": "#FFFFFF",
+    "borderStyle": "white",
+    "list": [
+      {
+        "pagePath": "pages/index/index",
+        "text": "成长会"
+      },
+      {
+        "pagePath": "pages/courses/courses",
+        "text": "课程"
+      },
+      {
+        "pagePath": "pages/qa/qa",
+        "text": "答疑"
+      },
+      {
+        "pagePath": "pages/mine/mine",
+        "text": "我的"
+      }
+    ]
+  },
+  "style": "v2",
+  "sitemapLocation": "sitemap.json",
+  "lazyCodeLoading": "requiredComponents"
+}

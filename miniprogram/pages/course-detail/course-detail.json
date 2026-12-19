@@ -1,0 +1,6 @@
+{
+  "navigationBarTitleText": "学习与成长",
+  "usingComponents": {
+    "image-uploader": "/components/image-uploader/index"
+  }
+}

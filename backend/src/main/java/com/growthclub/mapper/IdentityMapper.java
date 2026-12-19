@@ -1,0 +1,91 @@
+package com.growthclub.mapper;
+
+import org.apache.ibatis.annotations.*;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
+
+@Mapper
+public interface IdentityMapper {
+  @Select("SELECT user_id AS userId, member_no AS memberNo, display_name AS displayName, avatar, avatar_url AS avatarUrl, role, status, valid_from AS validFrom, valid_until AS validUntil, group_no AS groupNo, joined_year AS joinedYear, rights, contact, archive, created_at AS createdAt, updated_at AS updatedAt FROM gcw_profiles WHERE user_id=#{userId}")
+  Map<String,Object> findProfileByUserId(@Param("userId") String userId);
+
+  @Select("SELECT user_id AS userId, member_no AS memberNo, display_name AS displayName, avatar, avatar_url AS avatarUrl, role, status, valid_from AS validFrom, valid_until AS validUntil, group_no AS groupNo, joined_year AS joinedYear, rights, contact, archive, created_at AS createdAt, updated_at AS updatedAt FROM gcw_profiles WHERE contact=#{contact} LIMIT 1")
+  Map<String,Object> findProfileByContact(@Param("contact") String contact);
+
+  @Insert("INSERT INTO gcw_profiles(user_id,member_no,display_name,role,status,valid_from,valid_until,group_no,joined_year,rights,contact,archive) VALUES(#{userId},#{memberNo},#{displayName},#{role},'active',#{validFrom},#{validUntil},#{groupNo},#{joinedYear},#{rights},#{contact},JSON_OBJECT())")
+  int insertProfile(@Param("userId") String userId, @Param("memberNo") String memberNo, @Param("displayName") String displayName,
+    @Param("role") String role, @Param("validFrom") LocalDate validFrom, @Param("validUntil") LocalDate validUntil,
+    @Param("groupNo") Integer groupNo, @Param("joinedYear") Integer joinedYear, @Param("rights") String rights,
+    @Param("contact") String contact);
+
+  @Update("UPDATE gcw_profiles SET display_name=#{displayName}, status=#{status}, valid_from=#{validFrom}, valid_until=#{validUntil}, group_no=#{groupNo}, rights=#{rights}, contact=#{contact}, updated_at=NOW(3) WHERE user_id=#{userId}")
+  int updateProfile(@Param("userId") String userId, @Param("displayName") String displayName, @Param("status") String status,
+    @Param("validFrom") LocalDate validFrom, @Param("validUntil") LocalDate validUntil,
+    @Param("groupNo") Integer groupNo, @Param("rights") String rights, @Param("contact") String contact);
+
+  @Update("UPDATE gcw_profiles SET display_name=#{displayName}, updated_at=NOW(3) WHERE user_id=#{userId}")
+  int updateDisplayName(@Param("userId") String userId, @Param("displayName") String displayName);
+
+  @Update("UPDATE gcw_profiles SET avatar=#{path}, updated_at=NOW(3) WHERE user_id=#{userId}")
+  int updateAvatar(@Param("userId") String userId, @Param("path") String path);
+
+  @Update("UPDATE gcw_profiles SET archive=JSON_MERGE_PATCH(COALESCE(archive,JSON_OBJECT()), JSON_OBJECT(#{kind}, JSON_EXTRACT(#{value}, '$'))), updated_at=NOW(3) WHERE user_id=#{userId}")
+  int updateArchive(@Param("userId") String userId, @Param("kind") String kind, @Param("value") String value);
+
+  @Update("UPDATE gcw_profiles SET archive=JSON_MERGE_PATCH(COALESCE(archive,JSON_OBJECT()), JSON_OBJECT('letter', JSON_EXTRACT(#{value}, '$'))), updated_at=NOW(3) WHERE user_id=#{userId}")
+  int updateArchiveText(@Param("userId") String userId, @Param("value") String value);
+
+  @Update("UPDATE gcw_profiles SET archive=JSON_MERGE_PATCH(COALESCE(archive,JSON_OBJECT()), JSON_OBJECT('vision', JSON_EXTRACT(#{value}, '$'))), updated_at=NOW(3) WHERE user_id=#{userId}")
+  int updateArchiveVision(@Param("userId") String userId, @Param("value") String value);
+
+  @Update("UPDATE gcw_profiles SET archive=JSON_MERGE_PATCH(COALESCE(archive,JSON_OBJECT()), JSON_OBJECT('goals', JSON_EXTRACT(#{value}, '$'))), updated_at=NOW(3) WHERE user_id=#{userId}")
+  int updateArchiveGoals(@Param("userId") String userId, @Param("value") String value);
+
+  @Select("SELECT openid, unionid, user_id AS userId FROM gcw_wechat_identities WHERE openid=#{openid}")
+  Map<String,Object> findWechatIdentity(@Param("openid") String openid);
+
+  @Insert("INSERT INTO gcw_wechat_identities(openid,unionid,user_id) VALUES(#{openid},#{unionid},NULL) ON DUPLICATE KEY UPDATE unionid=COALESCE(VALUES(unionid),unionid)")
+  int upsertWechatIdentity(@Param("openid") String openid, @Param("unionid") String unionid);
+
+  @Update("UPDATE gcw_wechat_identities SET user_id=#{userId}, updated_at=NOW(3) WHERE openid=#{openid}")
+  int bindWechatIdentity(@Param("openid") String openid, @Param("userId") String userId);
+
+  @Select("SELECT id, code, member_no AS memberNo, display_name AS displayName, role, group_no AS groupNo, rights, valid_from AS validFrom, valid_until AS validUntil, contact, status FROM gcw_member_invites WHERE status='pending' AND LOWER(TRIM(COALESCE(contact,''))) = LOWER(#{contact}) ORDER BY id LIMIT 1")
+  Map<String,Object> findPendingInviteByContact(@Param("contact") String contact);
+
+  @Select("SELECT id, code, member_no AS memberNo, display_name AS displayName, role, group_no AS groupNo, rights, valid_from AS validFrom, valid_until AS validUntil, contact, status, bound_user_id AS boundUserId, bound_at AS boundAt, created_at AS createdAt FROM gcw_member_invites WHERE id=#{id}")
+  Map<String,Object> findInviteById(@Param("id") long id);
+
+  @Update("UPDATE gcw_member_invites SET status='bound', bound_user_id=#{userId}, bound_at=NOW(3) WHERE id=#{id} AND status='pending'")
+  int bindInvite(@Param("id") long id, @Param("userId") String userId);
+
+  @Select("SELECT COUNT(*) FROM gcw_profiles WHERE user_id=#{userId}")
+  int countProfile(@Param("userId") String userId);
+
+  @Select("SELECT COUNT(*) FROM gcw_profiles WHERE status='active' AND (valid_from IS NULL OR valid_from<=CURRENT_DATE()) AND (valid_until IS NULL OR valid_until>=CURRENT_DATE()) AND user_id=#{userId}")
+  int countActiveProfile(@Param("userId") String userId);
+
+  @Select("SELECT group_no AS groupNo, name, assistant_user_id AS assistantUserId FROM gcw_member_groups ORDER BY group_no")
+  List<Map<String,Object>> listGroups();
+
+  @Select("SELECT user_id AS userId, member_no AS memberNo, display_name AS displayName, avatar, avatar_url AS avatarUrl, role, status, valid_from AS validFrom, valid_until AS validUntil, group_no AS groupNo, joined_year AS joinedYear, rights, contact, created_at AS createdAt FROM gcw_profiles ORDER BY member_no")
+  List<Map<String,Object>> listProfiles();
+
+  @Select("<script>SELECT id, code, member_no AS memberNo, display_name AS displayName, role, group_no AS groupNo, rights, valid_from AS validFrom, valid_until AS validUntil, contact, status, bound_user_id AS boundUserId, bound_at AS boundAt, created_at AS createdAt FROM gcw_member_invites <where><if test=\"search != null and search != ''\">code LIKE CONCAT('%',#{search},'%') OR display_name LIKE CONCAT('%',#{search},'%') OR contact LIKE CONCAT('%',#{search},'%')</if></where> ORDER BY id DESC</script>")
+  List<Map<String,Object>> listInvites(@Param("search") String search);
+
+  @Insert("INSERT INTO gcw_member_invites(code,member_no,display_name,role,group_no,rights,valid_from,valid_until,contact,status) VALUES(#{code},#{memberNo},#{displayName},#{role},#{groupNo},#{rights},#{validFrom},#{validUntil},#{contact},'pending')")
+  @Options(useGeneratedKeys=true, keyProperty="id")
+  int insertInvite(Map<String,Object> invite);
+
+  @Update("UPDATE gcw_member_invites SET status='revoked' WHERE id=#{id}")
+  int revokeInvite(@Param("id") long id);
+
+  @Delete("DELETE FROM gcw_member_invites WHERE id=#{id}")
+  int deleteInvite(@Param("id") long id);
+
+  @Select("SELECT display_name FROM gcw_profiles WHERE user_id=#{userId}")
+  String findDisplayName(@Param("userId") String userId);
+}

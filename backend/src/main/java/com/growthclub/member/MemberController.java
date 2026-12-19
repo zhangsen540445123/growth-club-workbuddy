@@ -1,0 +1,61 @@
+package com.growthclub.member;
+
+import com.growthclub.common.ApiResponse;
+import com.growthclub.service.MemberService;
+import org.springframework.web.bind.annotation.*;
+import java.util.List;
+import java.util.Map;
+
+@RestController
+@RequestMapping("/member")
+public class MemberController {
+  private final MemberService member;
+  public MemberController(MemberService member) { this.member = member; }
+
+  @GetMapping("/state") public ApiResponse<Map<String,Object>> state() { return ApiResponse.success(member.myState()); }
+  @GetMapping("/enums") public ApiResponse<Map<String,Object>> enums() { return ApiResponse.success(member.enums()); }
+  @GetMapping("/identity") public ApiResponse<Map<String,Object>> identity() { return ApiResponse.success(member.identity()); }
+
+  public record CourseMark(long courseId, boolean completed) {}
+  @PostMapping("/courses/mark") public ApiResponse<Map<String,Object>> mark(@RequestBody CourseMark r) { return ApiResponse.success(member.markCourse(r.courseId(), r.completed())); }
+  @PostMapping("/courses/{id}/view") public ApiResponse<Map<String,Object>> view(@PathVariable long id) { return ApiResponse.success(member.viewCourse(id)); }
+  public record CourseProgress(double position, boolean completed) {}
+  @PostMapping("/courses/{id}/progress") public ApiResponse<Map<String,Object>> progress(@PathVariable long id, @RequestBody CourseProgress r) { return ApiResponse.success(member.courseProgress(id, r.position(), r.completed())); }
+
+  public record PostRequest(Long id, String tag, String title, String body, String visibility, Long courseId, String imagePath, String kind) {}
+  @PostMapping("/posts") public ApiResponse<Map<String,Object>> upsert(@RequestBody PostRequest r) {
+    return ApiResponse.success(member.upsertPost(r.id(), r.tag(), r.title(), r.body(), r.visibility(), r.courseId(), r.imagePath(), r.kind()));
+  }
+  @DeleteMapping("/posts/{id}") public ApiResponse<Map<String,Object>> deletePost(@PathVariable long id) { return ApiResponse.success(member.deletePost(id)); }
+  @GetMapping("/posts") public ApiResponse<Map<String,Object>> posts(@RequestParam(defaultValue="1") int page, @RequestParam(defaultValue="30") int size) { return ApiResponse.success(member.postsPage(page,size)); }
+  public record CommentRequest(long postId, String body, String toName) {}
+  @PostMapping("/comments") public ApiResponse<Map<String,Object>> comment(@RequestBody CommentRequest r) { return ApiResponse.success(member.addComment(r.postId(),r.body(),r.toName())); }
+  @DeleteMapping("/comments/{id}") public ApiResponse<Map<String,Object>> deleteComment(@PathVariable long id) { return ApiResponse.success(member.deleteComment(id)); }
+  @PostMapping("/posts/{id}/like") public ApiResponse<Map<String,Object>> like(@PathVariable long id) { return ApiResponse.success(member.toggleLike(id)); }
+  @PostMapping("/posts/{id}/bookmark") public ApiResponse<Map<String,Object>> bookmark(@PathVariable long id) { return ApiResponse.success(member.toggleBookmark(id)); }
+
+  public record ReviewRequest(String week, List<String> answers, String visibility, boolean draft) {}
+  @PostMapping("/reviews") public ApiResponse<Map<String,Object>> review(@RequestBody ReviewRequest r) { return ApiResponse.success(member.saveReview(r.week(), r.answers(), r.visibility(), r.draft())); }
+  public record QuestionRequest(String body, String visibility) {}
+  @PostMapping("/questions") public ApiResponse<Map<String,Object>> question(@RequestBody QuestionRequest r) { return ApiResponse.success(member.askQuestion(r.body(), r.visibility())); }
+  public record AnswerRequest(String body) {}
+  @PostMapping("/questions/{id}/answers") public ApiResponse<Map<String,Object>> answer(@PathVariable long id, @RequestBody AnswerRequest r) { return ApiResponse.success(member.answerQuestion(id, r.body())); }
+  public record ArchiveRequest(String kind, Object value) {}
+  @PostMapping("/archive") public ApiResponse<Map<String,Object>> archive(@RequestBody ArchiveRequest r) { return ApiResponse.success(member.saveArchive(r.kind(), r.value())); }
+  public record BoxRequest(String badgeKey) {}
+  @PostMapping("/boxes/open") public ApiResponse<Map<String,Object>> box(@RequestBody BoxRequest r) { return ApiResponse.success(member.openBox(r.badgeKey())); }
+  public record AvatarRequest(String path) {}
+  @PostMapping("/profile/avatar") public ApiResponse<Map<String,Object>> avatar(@RequestBody AvatarRequest r) { return ApiResponse.success(member.updateMyAvatar(r.path())); }
+  public record ProfileRequest(String displayName) {}
+  @PostMapping("/profile") public ApiResponse<Map<String,Object>> profile(@RequestBody ProfileRequest r) { return ApiResponse.success(member.updateMyProfile(r.displayName())); }
+
+  @GetMapping("/notifications") public ApiResponse<List<Map<String,Object>>> notifications() {
+    member.requireActiveMember(); return ApiResponse.success(member.myState().get("notifications") instanceof List<?> l ? (List<Map<String,Object>>) l : List.of());
+  }
+  @PostMapping("/notifications/{id}/read") public ApiResponse<Map<String,Object>> read(@PathVariable long id) {
+    member.requireActiveMember(); return ApiResponse.success(member.markNotificationRead(id));
+  }
+  @PostMapping("/notifications/read-all") public ApiResponse<Map<String,Object>> readAll() {
+    member.requireActiveMember(); return ApiResponse.success(member.markAllNotificationsRead());
+  }
+}

@@ -1,0 +1,16 @@
+# Build output
+target/
+dist/
+node_modules/
+*.log
+.DS_Store
+.idea/
+.vscode/
+*.iml
+.env
+.env.local
+.env.test
+.env.prod
+miniprogram/project.private.config.json
+miniprogram/miniprogram_npm/
+backend/target/

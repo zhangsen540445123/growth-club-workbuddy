@@ -1,0 +1,11 @@
+<view wx:if="{{show}}" class="sheet-mask" catchtap="close"><view class="sheet" catchtap="noop"><view class="handle"></view>
+<view class="row between"><h2>消息通知</h2><button class="link" bindtap="close">关闭</button></view>
+<view class="tabs"><button wx:for="{{tabs}}" wx:key="*this" class="{{tab===item?'active':''}}" data-tab="{{item}}" bindtap="tabChange">{{item}}</button></view>
+<button class="link" bindtap="readAll">全部标记已读</button>
+<view wx:for="{{items}}" wx:key="id" class="reply" data-item="{{item}}" bindtap="open">
+  <view class="row between"><b>{{item.title}}</b><text wx:if="{{!item.read}}" style="color:#e88943">●</text></view>
+  <text class="muted">{{item.body}}</text><br/><small>{{item.dateText}}</small>
+</view>
+<view wx:for="{{notices}}" wx:key="id" class="reply" data-notice="{{item}}" bindtap="openNotice"><b>公告 · {{item.title}}</b><br/><text class="muted">{{item.body}}</text></view>
+<view wx:if="{{!items.length&&!notices.length}}" class="empty">暂无这类通知</view>
+</view></view>
