@@ -1,6 +1,6 @@
 const app = () => getApp();
 const { request, upload } = require('../../services/request');
-const { bindPhone } = require('../../services/auth');
+const { bindPhone, handlePhoneAuthFailure } = require('../../services/auth');
 const { toast } = require('../../utils/errorMap');
 const { mediaUrl } = require('../../utils/page');
 
@@ -106,12 +106,7 @@ Page({
     const that = this;
     const detail = e.detail || {};
     if (!detail.code) {
-      wx.showModal({
-        title: '需要授权手机号',
-        content: '会员身份需要手机号完成认领，请点击“授权手机号并认领会员”继续。',
-        showCancel: false,
-        confirmText: '知道了'
-      });
+      handlePhoneAuthFailure(detail);
       return;
     }
     wx.showLoading({ title: '认领会员中...' });
@@ -184,12 +179,7 @@ Page({
   updatePhone: function (e) {
     const detail = e.detail || {};
     if (!detail.code) {
-      wx.showModal({
-        title: '需要授权手机号',
-        content: '请授权微信绑定的手机号后再继续。',
-        showCancel: false,
-        confirmText: '知道了'
-      });
+      handlePhoneAuthFailure(detail, '请授权微信绑定的手机号后再继续。');
       return;
     }
     const that = this;

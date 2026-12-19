@@ -198,6 +198,27 @@ function ensureLogin(force) {
   return Promise.resolve({ requiresLogin: true });
 }
 
+function showPhoneAuthRequiredModal(content) {
+  wx.showModal({
+    title: '需要授权手机号',
+    content: content || '会员身份需要手机号完成认领，请点击“授权手机号并认领会员”继续。',
+    showCancel: false,
+    confirmText: '知道了'
+  });
+}
+
+function handlePhoneAuthFailure(detail, content) {
+  const message = String((detail && detail.errMsg) || '');
+  // 用户主动拒绝/取消时给出明确说明；微信平台自身已弹窗的错误不再重复弹第二个窗口。
+  if (/user\s*deny|user\s*cancel|auth\s*deny|cancel/i.test(message)) {
+    showPhoneAuthRequiredModal(content);
+    return;
+  }
+  if (!message) {
+    wx.showToast({ title: '手机号授权失败，请重试', icon: 'none' });
+  }
+}
+
 function bindPhone(phoneCode) {
   const pending = getPending();
   if (!pending.pendingToken) {
@@ -226,6 +247,7 @@ module.exports = {
   ensureLogin,
   loginByWechat,
   bindPhone,
+  handlePhoneAuthFailure,
   getPending,
   storePending,
   clearPending,
