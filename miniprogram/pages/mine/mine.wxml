@@ -1,5 +1,5 @@
 <view class="safe-page"><view class="top"><view><view class="eyebrow">只管去做 · {{year}}</view><h1>我的</h1></view><button class="growthchip" bindtap="growth">🌱 {{score}}</button></view>
-<view wx:if="{{!bound}}" class="card hero" style="margin-top:14px"><h2>登录后查看你的成长足迹</h2><button class="primary full" bindtap="login">微信登录</button></view>
+<view wx:if="{{!bound}}" class="card hero" style="margin-top:14px"><h2>登录后查看你的成长足迹</h2><button class="primary full" bindtap="login">微信登录</button><button wx:if="{{pending}}" class="primary full" open-type="getPhoneNumber" bindgetphonenumber="getPhone">手机号授权并认领会员</button><p wx:if="{{pending}}" class="muted" style="margin-top:10px">会员身份按运营登记的手机号自动匹配。</p></view>
 <block wx:else>
 <view class="card" style="margin-top:14px"><view class="row"><view class="avatar" bindtap="editAvatar">{{profile.displayName?profile.displayName[0]:'会'}}</view><view class="grow"><h2>{{profile.displayName||'会员'}}</h2><small>{{memberNo}} · {{roleLabel}}</small></view><button class="link" bindtap="goProfile">资料 ›</button></view>
  <view class="row" style="margin-top:14px;gap:8px"><button class="secondary grow" bindtap="goProfile">成长档案</button><button class="secondary grow" bindtap="openNotifications">消息通知</button></view>

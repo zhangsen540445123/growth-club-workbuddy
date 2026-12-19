@@ -3,7 +3,11 @@ view,text,button,input,textarea,select{box-sizing:border-box}
 button{font-size:inherit;line-height:1.4;margin:0;padding:0;background:none;color:inherit;border:0;border-radius:0}
 button::after{border:0}
 .safe-page{max-width:480px;margin:0 auto;min-height:100vh;background:#f8f8f2;box-shadow:0 0 50px #39533a16;padding-bottom:calc(92px + env(safe-area-inset-bottom))}
-.top{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;background:#f8f8f2f5;border-bottom:1px solid #e5e9df}
+.top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px;padding:10px 14px;background:#f8f8f2f5;border-bottom:1px solid #e5e9df}
+.top>view:first-child{min-width:0;flex:1}
+.top .row{flex-shrink:0;gap:6px}
+.top .growthchip{flex-shrink:0}
+.top .iconbtn{flex-shrink:0;min-width:44px;min-height:44px;display:flex;align-items:center;justify-content:center;padding:6px 8px;font-size:18px}
 .eyebrow{font-size:11px;letter-spacing:2px;color:#71866a}
 h1,h2,h3,p{margin:0}
 h1{font-size:23px;letter-spacing:1px;color:#293a2a;font-weight:700}

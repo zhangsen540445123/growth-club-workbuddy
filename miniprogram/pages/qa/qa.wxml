@@ -1,5 +1,5 @@
 <view class="safe-page"><view class="top"><view><view class="eyebrow">把问题交给成长会</view><h1>答疑</h1></view><button class="growthchip" bindtap="ask">＋ 提问</button></view>
-<view wx:if="{{!bound}}" class="card hero"><h2>登录后查看答疑</h2><button class="primary full" bindtap="login">微信登录</button></view>
+<view wx:if="{{!bound}}" class="card hero"><h2>登录后查看答疑</h2><button class="primary full" bindtap="login">微信登录</button><button wx:if="{{pending}}" class="primary full" open-type="getPhoneNumber" bindgetphonenumber="getPhone">手机号授权并认领会员</button><p wx:if="{{pending}}" class="muted" style="margin-top:10px">会员身份按运营登记的手机号自动匹配。</p></view>
 <block wx:else>
 <view class="tabs"><button wx:for="{{tabs}}" wx:key="*this" class="{{tab===item?'active':''}}" data-tab="{{item}}" bindtap="changeTab">{{item}}</button></view>
 <view wx:for="{{questions}}" wx:key="id" class="card">
