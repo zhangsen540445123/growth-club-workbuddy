@@ -58,8 +58,8 @@ services:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/api/actuator/health"]
       interval: 30s
       timeout: 10s
-      retries: 20
-      start_period: 300s
+      retries: 10
+      start_period: 600s
 
   growth-club-admin-web:
     image: ${ADMIN_WEB_IMAGE:-ghcr.io/zhangsen540445123/growth-club-workbuddy-admin-web:latest}
