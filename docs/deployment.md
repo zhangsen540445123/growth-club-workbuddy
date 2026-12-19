@@ -14,7 +14,7 @@
    - `MYSQL_PASSWORD`、`MYSQL_ROOT_PASSWORD`
    - `JWT_SECRET`（至少 32 字符）
    - `ADMIN_USERNAME`、`ADMIN_PASSWORD`
-   - `WX_APPID`、`WX_APP_SECRET`（当前测试环境先沿用 time-manager 运行镜像使用的 AppID/Secret：`wxd3578c75e67172b3`，后续替换为成长会小程序）
+   - `WX_APPID`、`WX_APP_SECRET`（当前测试环境 AppID：`wx12ee2e32f2933ba8`，`WX_APP_SECRET` 必须填写该 AppID 对应的 AppSecret）
    - `APP_BASE_URL` 为外部公网域名
 3. 登录 GHCR（若镜像为私有包）：`docker login ghcr.io`。
 4. 执行 `docker compose pull && docker compose up -d`。

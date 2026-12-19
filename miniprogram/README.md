@@ -15,7 +15,7 @@
 
 登录成功后，个人资料页支持点击头像使用 `chooseAvatar` 更新微信头像、通过 `type="nickname"` 输入微信昵称，并可通过 `getPhoneNumber` 重新授权手机号。
 
-测试环境当前暂时沿用 time-manager 运行镜像使用的 AppID `wxd3578c75e67172b3`；后续拿到成长会独立 AppID 后，同时替换小程序 `project.config.json` 和后端 `.env` 的 AppID/Secret 即可。
+当前测试环境 AppID 为 `wx12ee2e32f2933ba8`；小程序 `project.config.json` 与后端 `.env` 的 `WX_APPID` 必须保持一致，并配置该 AppID 对应的 `WX_APP_SECRET`。
 
 ## 页面
 
