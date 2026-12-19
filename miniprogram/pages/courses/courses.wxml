@@ -1,5 +1,5 @@
 <view class="safe-page"><view class="top"><view><view class="eyebrow">全年学习旅程</view><h1>课程</h1></view><view class="growthchip">🌱 {{score}}</view></view>
-<view wx:if="{{!bound}}" class="card hero"><h2>登录后开始学习</h2><button class="primary full" bindtap="login">微信登录</button><button wx:if="{{pending}}" class="primary full" open-type="getPhoneNumber" bindgetphonenumber="getPhone">手机号授权并认领会员</button><p wx:if="{{pending}}" class="muted" style="margin-top:10px">会员身份按运营登记的手机号自动匹配。</p></view>
+<view wx:if="{{!bound}}" class="card hero"><h2>登录后开始学习</h2><button wx:if="{{!pending}}" class="primary full" bindtap="login" loading="{{loginBusy}}" disabled="{{loginBusy}}">{{loginBusy?'登录中…':'微信登录'}}</button><button wx:if="{{pending}}" class="primary full" open-type="getPhoneNumber" bindgetphonenumber="getPhone">授权手机号并认领会员</button><p wx:if="{{pending}}" class="muted" style="margin-top:10px">微信资料已授权，请继续授权手机号完成会员认领。</p><p class="muted" style="margin-top:10px">会员身份按运营登记的手机号自动匹配。</p></view>
 <block wx:else>
 <view class="card hero" style="margin:14px"><view class="eyebrow">{{monthEyebrow}}</view><h2>{{monthTitle}}</h2><p class="muted">{{monthDescription}}</p><view class="bar"><i style="width:{{progressPercent}}%"></i></view><small>已完成 {{doneCount}} / {{courses.length}}</small></view>
 <view class="tabs" style="overflow:auto"><button class="active">全部课程</button></view>

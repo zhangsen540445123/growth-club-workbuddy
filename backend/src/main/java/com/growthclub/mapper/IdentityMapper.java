@@ -14,11 +14,11 @@ public interface IdentityMapper {
   @Select("SELECT user_id AS userId, member_no AS memberNo, display_name AS displayName, avatar, avatar_url AS avatarUrl, role, status, valid_from AS validFrom, valid_until AS validUntil, group_no AS groupNo, joined_year AS joinedYear, rights, contact, archive, created_at AS createdAt, updated_at AS updatedAt FROM gcw_profiles WHERE contact=#{contact} LIMIT 1")
   Map<String,Object> findProfileByContact(@Param("contact") String contact);
 
-  @Insert("INSERT INTO gcw_profiles(user_id,member_no,display_name,role,status,valid_from,valid_until,group_no,joined_year,rights,contact,archive) VALUES(#{userId},#{memberNo},#{displayName},#{role},'active',#{validFrom},#{validUntil},#{groupNo},#{joinedYear},#{rights},#{contact},JSON_OBJECT())")
+  @Insert("INSERT INTO gcw_profiles(user_id,member_no,display_name,avatar_url,role,status,valid_from,valid_until,group_no,joined_year,rights,contact,archive) VALUES(#{userId},#{memberNo},#{displayName},#{avatarUrl},#{role},'active',#{validFrom},#{validUntil},#{groupNo},#{joinedYear},#{rights},#{contact},JSON_OBJECT())")
   int insertProfile(@Param("userId") String userId, @Param("memberNo") String memberNo, @Param("displayName") String displayName,
-    @Param("role") String role, @Param("validFrom") LocalDate validFrom, @Param("validUntil") LocalDate validUntil,
-    @Param("groupNo") Integer groupNo, @Param("joinedYear") Integer joinedYear, @Param("rights") String rights,
-    @Param("contact") String contact);
+    @Param("avatarUrl") String avatarUrl, @Param("role") String role, @Param("validFrom") LocalDate validFrom,
+    @Param("validUntil") LocalDate validUntil, @Param("groupNo") Integer groupNo, @Param("joinedYear") Integer joinedYear,
+    @Param("rights") String rights, @Param("contact") String contact);
 
   @Update("UPDATE gcw_profiles SET display_name=#{displayName}, status=#{status}, valid_from=#{validFrom}, valid_until=#{validUntil}, group_no=#{groupNo}, rights=#{rights}, contact=#{contact}, updated_at=NOW(3) WHERE user_id=#{userId}")
   int updateProfile(@Param("userId") String userId, @Param("displayName") String displayName, @Param("status") String status,
@@ -28,8 +28,14 @@ public interface IdentityMapper {
   @Update("UPDATE gcw_profiles SET display_name=#{displayName}, updated_at=NOW(3) WHERE user_id=#{userId}")
   int updateDisplayName(@Param("userId") String userId, @Param("displayName") String displayName);
 
-  @Update("UPDATE gcw_profiles SET avatar=#{path}, updated_at=NOW(3) WHERE user_id=#{userId}")
+  @Update("UPDATE gcw_profiles SET avatar=#{path}, avatar_url=NULL, updated_at=NOW(3) WHERE user_id=#{userId}")
   int updateAvatar(@Param("userId") String userId, @Param("path") String path);
+
+  @Update("UPDATE gcw_profiles SET contact=#{contact}, updated_at=NOW(3) WHERE user_id=#{userId}")
+  int updateContact(@Param("userId") String userId, @Param("contact") String contact);
+
+  @Update("UPDATE gcw_profiles SET avatar_url=#{avatarUrl}, updated_at=NOW(3) WHERE user_id=#{userId} AND (avatar IS NULL OR TRIM(avatar)='') AND (avatar_url IS NULL OR TRIM(avatar_url)='')")
+  int updateProfileAvatarIfEmpty(@Param("userId") String userId, @Param("avatarUrl") String avatarUrl);
 
   @Update("UPDATE gcw_profiles SET archive=JSON_MERGE_PATCH(COALESCE(archive,JSON_OBJECT()), JSON_OBJECT(#{kind}, JSON_EXTRACT(#{value}, '$'))), updated_at=NOW(3) WHERE user_id=#{userId}")
   int updateArchive(@Param("userId") String userId, @Param("kind") String kind, @Param("value") String value);
@@ -43,11 +49,12 @@ public interface IdentityMapper {
   @Update("UPDATE gcw_profiles SET archive=JSON_MERGE_PATCH(COALESCE(archive,JSON_OBJECT()), JSON_OBJECT('goals', JSON_EXTRACT(#{value}, '$'))), updated_at=NOW(3) WHERE user_id=#{userId}")
   int updateArchiveGoals(@Param("userId") String userId, @Param("value") String value);
 
-  @Select("SELECT openid, unionid, user_id AS userId FROM gcw_wechat_identities WHERE openid=#{openid}")
+  @Select("SELECT openid, unionid, nickname, avatar_url AS avatarUrl, user_id AS userId FROM gcw_wechat_identities WHERE openid=#{openid}")
   Map<String,Object> findWechatIdentity(@Param("openid") String openid);
 
-  @Insert("INSERT INTO gcw_wechat_identities(openid,unionid,user_id) VALUES(#{openid},#{unionid},NULL) ON DUPLICATE KEY UPDATE unionid=COALESCE(VALUES(unionid),unionid)")
-  int upsertWechatIdentity(@Param("openid") String openid, @Param("unionid") String unionid);
+  @Insert("INSERT INTO gcw_wechat_identities(openid,unionid,nickname,avatar_url,user_id) VALUES(#{openid},#{unionid},#{nickname},#{avatarUrl},NULL) ON DUPLICATE KEY UPDATE unionid=COALESCE(VALUES(unionid),unionid), nickname=COALESCE(VALUES(nickname),nickname), avatar_url=COALESCE(VALUES(avatar_url),avatar_url)")
+  int upsertWechatIdentity(@Param("openid") String openid, @Param("unionid") String unionid,
+    @Param("nickname") String nickname, @Param("avatarUrl") String avatarUrl);
 
   @Update("UPDATE gcw_wechat_identities SET user_id=#{userId}, updated_at=NOW(3) WHERE openid=#{openid}")
   int bindWechatIdentity(@Param("openid") String openid, @Param("userId") String userId);

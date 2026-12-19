@@ -1,6 +1,5 @@
 package com.growthclub.auth;
 
-import com.fasterxml.jackson.core.type.TypeReference;
 import com.growthclub.common.ApiException;
 import com.growthclub.common.JsonSupport;
 import com.growthclub.mapper.AdminMapper;
@@ -15,7 +14,6 @@ import org.springframework.transaction.annotation.Transactional;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
@@ -38,13 +36,16 @@ public class AuthService {
   }
 
   @Transactional
-  public Map<String,Object> wechatLogin(String code) {
+  public Map<String,Object> wechatLogin(String code, String nickName, String avatarUrl) {
     WeChatClient.Session session = wechatClient.exchangeCode(code);
     String openid = session.openid();
-    identityMapper.upsertWechatIdentity(openid, session.unionid());
+    String nickname = clean(nickName, 128);
+    String avatar = clean(avatarUrl, 1024);
+    identityMapper.upsertWechatIdentity(openid, session.unionid(), nickname, avatar);
     Map<String,Object> identity = identityMapper.findWechatIdentity(openid);
-    String userId = identity == null ? null : String.valueOf(identity.getOrDefault("userId", ""));
-    if (userId != null && !userId.isBlank() && !"null".equals(userId)) {
+    String userId = identity == null ? null : value(identity.get("userId"));
+    if (userId != null) {
+      if (avatar != null) identityMapper.updateProfileAvatarIfEmpty(userId, avatar);
       return buildBoundLogin(userId, openid);
     }
     String pending = jwtService.issue(new AuthPrincipal(openid, "wechat_pending", "pending", "微信用户"));
@@ -52,6 +53,8 @@ public class AuthService {
     out.put("requiresPhone", true);
     out.put("pendingToken", pending);
     out.put("openid", openid);
+    if (nickname != null) out.put("nickName", nickname);
+    if (avatar != null) out.put("avatarUrl", avatar);
     return out;
   }
 
@@ -64,9 +67,11 @@ public class AuthService {
     String openid = pending.id();
     Map<String,Object> identity = identityMapper.findWechatIdentity(openid);
     if (identity == null) throw ApiException.unauthorized("invalid_input", "微信身份不存在，请重新登录。");
-    Object bound = identity.get("userId");
-    if (bound != null && !String.valueOf(bound).isBlank() && !"null".equals(String.valueOf(bound))) {
-      return buildBoundLogin(String.valueOf(bound), openid);
+    String avatar = value(identity.get("avatarUrl"));
+    String boundUserId = value(identity.get("userId"));
+    if (boundUserId != null) {
+      if (avatar != null) identityMapper.updateProfileAvatarIfEmpty(boundUserId, avatar);
+      return buildBoundLogin(boundUserId, openid);
     }
     String phone = wechatClient.getPhoneNumber(phoneCode);
     if (phone == null || !phone.matches("^1[0-9]{10}$")) {
@@ -91,8 +96,9 @@ public class AuthService {
     Integer groupNo = invite.get("groupNo") == null ? null : ((Number)invite.get("groupNo")).intValue();
     LocalDate validFrom = invite.get("validFrom") == null ? today : ((java.sql.Date)invite.get("validFrom")).toLocalDate();
     LocalDate validUntil = invite.get("validUntil") == null ? null : ((java.sql.Date)invite.get("validUntil")).toLocalDate();
-    identityMapper.insertProfile(userId, memberNo, String.valueOf(invite.get("displayName")), String.valueOf(invite.get("role")),
-      validFrom, validUntil, groupNo, LocalDate.now().getYear(), invite.get("rights") == null ? null : String.valueOf(invite.get("rights")), phone);
+    identityMapper.insertProfile(userId, memberNo, String.valueOf(invite.get("displayName")), avatar,
+      String.valueOf(invite.get("role")), validFrom, validUntil, groupNo, LocalDate.now().getYear(),
+      invite.get("rights") == null ? null : String.valueOf(invite.get("rights")), phone);
     identityMapper.bindInvite(inviteId, userId);
     identityMapper.bindWechatIdentity(openid, userId);
     notificationService.send(userId, "已识别你的会员身份", "欢迎加入成长会，会员编号 " + memberNo, "identity", "member", memberNo);
@@ -146,6 +152,18 @@ public class AuthService {
     out.put("openid", openid);
     out.put("profile", profile);
     return out;
+  }
+
+  private static String value(Object raw) {
+    if (raw == null) return null;
+    String s = String.valueOf(raw).trim();
+    return s.isEmpty() || "null".equalsIgnoreCase(s) ? null : s;
+  }
+
+  private static String clean(String raw, int maxLength) {
+    String s = value(raw);
+    if (s == null) return null;
+    return s.length() > maxLength ? s.substring(0, maxLength) : s;
   }
 
   private static String sha256Hex(String s) {

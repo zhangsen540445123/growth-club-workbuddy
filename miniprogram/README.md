@@ -11,7 +11,9 @@
 
 ## 登录
 
-首次点击「微信登录」：`wx.login` → 后端 `/auth/wechat/login` 返回 pending token → 点击手机号授权按钮触发 `getPhoneNumber` → 后端按手机号匹配运营名册自动认领会员。
+首次点击「微信登录」：先弹出授权说明并调用 `wx.getUserProfile` 获取微信昵称/头像 → `wx.login` → 后端 `/auth/wechat/login` 保存微信资料并返回 pending token → 点击「授权手机号并认领会员」触发 `getPhoneNumber` → 后端按手机号匹配运营名册自动认领会员。
+
+登录成功后，个人资料页支持点击头像使用 `chooseAvatar` 更新微信头像、通过 `type="nickname"` 输入微信昵称，并可通过 `getPhoneNumber` 重新授权手机号。
 
 测试环境当前暂时沿用 time-manager 运行镜像使用的 AppID `wxd3578c75e67172b3`；后续拿到成长会独立 AppID 后，同时替换小程序 `project.config.json` 和后端 `.env` 的 AppID/Secret 即可。
 

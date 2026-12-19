@@ -5,8 +5,8 @@
 
 ## 认证
 
-- `POST /auth/wechat/login` `{code}` → 已绑定返回 token；未绑定返回 `requiresPhone` + `pendingToken`。
-- `POST /auth/wechat/phone` `{pendingToken, phoneCode}` → 微信手机号 + pendingToken 换取会员 token。
+- `POST /auth/wechat/login` `{code, nickName?, avatarUrl?}` → 已绑定返回 token；未绑定返回 `requiresPhone` + `pendingToken`。登录前先完成微信资料授权。
+- `POST /auth/wechat/phone` `{pendingToken, phoneCode}` → 微信手机号 + pendingToken 换取会员 token；按手机号匹配名册并写入会员头像。
 - `POST /admin/auth/login` `{username,password}` → 管理员 token。
 - `GET /auth/me` → 当前身份摘要。
 
@@ -18,7 +18,7 @@
 - 动态：`GET /member/posts`、`POST /member/posts`、`DELETE /member/posts/{id}`、`POST /member/posts/{id}/like|bookmark`、`POST /member/comments`、`DELETE /member/comments/{id}`。
 - 周复盘：`POST /member/reviews`（draft=true 保存草稿，否则提交并同步动态，同周幂等计分）。
 - 答疑：`POST /member/questions`、`POST /member/questions/{id}/answers`。
-- 档案：`POST /member/archive`（仅 `letter|vision|goals`）、`POST /member/profile`、`POST /member/profile/avatar`。
+- 档案：`POST /member/archive`（仅 `letter|vision|goals`）、`POST /member/profile`、`POST /member/profile/avatar`、`POST /member/profile/phone`（微信手机号授权后更新手机号）。
 - 盲盒：`POST /member/boxes/open`。
 - 通知：`GET /member/notifications`、`POST /member/notifications/{id}/read`、`POST /member/notifications/read-all`。
 

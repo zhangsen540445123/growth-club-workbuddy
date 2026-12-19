@@ -2,7 +2,7 @@
   <view class="top"><view><view class="eyebrow">只管去做 · {{year}}</view><h1>成长会</h1></view><view class="row"><button class="growthchip" bindtap="openGrowth">🌱 {{score}}</button><button class="iconbtn" bindtap="openNotifications">🔔<text wx:if="{{unread}}" class="dot">•</text></button></view></view>
 
   <block wx:if="{{!bound}}">
-    <view class="card hero" style="margin-top:14px"><h2>把想做的事，一起做成</h2><p class="muted">登录后查看本周学习主题、成长广场和你的成长档案。</p><button class="primary full" bindtap="login">微信登录</button><button wx:if="{{pending}}" class="primary full" open-type="getPhoneNumber" bindgetphonenumber="getPhone">手机号授权并认领会员</button><p class="muted" style="margin-top:10px">会员身份按运营登记的手机号自动匹配。</p></view>
+    <view class="card hero" style="margin-top:14px"><h2>把想做的事，一起做成</h2><p class="muted">登录后查看本周学习主题、成长广场和你的成长档案。</p><button wx:if="{{!pending}}" class="primary full" bindtap="login" loading="{{loginBusy}}" disabled="{{loginBusy}}">{{loginBusy?'登录中…':'微信登录'}}</button><button wx:if="{{pending}}" class="primary full" open-type="getPhoneNumber" bindgetphonenumber="getPhone">授权手机号并认领会员</button><p wx:if="{{pending}}" class="muted" style="margin-top:10px">微信资料已授权，请继续授权手机号完成会员认领。</p><p class="muted" style="margin-top:10px">会员身份按运营登记的手机号自动匹配。</p></view>
   </block>
 
   <block wx:else>

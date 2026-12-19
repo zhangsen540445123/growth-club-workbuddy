@@ -48,6 +48,8 @@ public class MemberController {
   @PostMapping("/profile/avatar") public ApiResponse<Map<String,Object>> avatar(@RequestBody AvatarRequest r) { return ApiResponse.success(member.updateMyAvatar(r.path())); }
   public record ProfileRequest(String displayName) {}
   @PostMapping("/profile") public ApiResponse<Map<String,Object>> profile(@RequestBody ProfileRequest r) { return ApiResponse.success(member.updateMyProfile(r.displayName())); }
+  public record PhoneRequest(String phoneCode) {}
+  @PostMapping("/profile/phone") public ApiResponse<Map<String,Object>> phone(@RequestBody PhoneRequest r) { return ApiResponse.success(member.updateMyPhone(r.phoneCode())); }
 
   @GetMapping("/notifications") public ApiResponse<List<Map<String,Object>>> notifications() {
     member.requireActiveMember(); return ApiResponse.success(member.myState().get("notifications") instanceof List<?> l ? (List<Map<String,Object>>) l : List.of());

@@ -1,6 +1,7 @@
 package com.growthclub.service;
 
 import com.fasterxml.jackson.core.type.TypeReference;
+import com.growthclub.auth.WeChatClient;
 import com.growthclub.common.*;
 import com.growthclub.mapper.*;
 import com.growthclub.security.*;
@@ -16,12 +17,16 @@ public class MemberService {
   private final IdentityMapper identityMapper;
   private final GrowthService growth;
   private final NotificationMapper notificationMapper;
+  private final FileMapper fileMapper;
+  private final WeChatClient wechatClient;
   private final JsonSupport json;
 
   public MemberService(MemberMapper mapper, IdentityMapper identityMapper, GrowthService growth,
-                       NotificationMapper notificationMapper, JsonSupport json) {
+                       NotificationMapper notificationMapper, FileMapper fileMapper,
+                       WeChatClient wechatClient, JsonSupport json) {
     this.mapper=mapper; this.identityMapper=identityMapper; this.growth=growth;
-    this.notificationMapper=notificationMapper; this.json=json;
+    this.notificationMapper=notificationMapper; this.fileMapper=fileMapper;
+    this.wechatClient=wechatClient; this.json=json;
   }
 
   public boolean isStaff() {
@@ -49,6 +54,7 @@ public class MemberService {
   public Map<String,Object> myState() {
     requireActiveMember(); String uid=currentUserId(); int year=currentYear(); int month=LocalDate.now(ZoneId.of("Asia/Shanghai")).getMonthValue();
     Map<String,Object> profile=Maps.camelMap(mapper.findProfile(uid));
+    enrichAvatar(profile);
     Map<String,Object> out=new LinkedHashMap<>();
     out.put("profile",profile);
     out.put("meta",Maps.map("role","member","viewMode","member","currentYear",year,"currentMonth",month,"calendarMonth",month,"fingerprint",fingerprint(uid)));
@@ -320,7 +326,22 @@ public class MemberService {
   }
   @Transactional public Map<String,Object> updateMyAvatar(String path) {
     requireActiveMember(); String uid=currentUserId(); if (path==null||!path.startsWith("shared/"+uid+"/growth-club-workbuddy/")) throw ApiException.badRequest("invalid_image_path",ErrorMessages.of("invalid_image_path"));
-    identityMapper.updateAvatar(uid,path); return Maps.map("ok",true,"avatar",path);
+    identityMapper.updateAvatar(uid,path);
+    Map<String,Object> out=Maps.map("ok",true,"avatar",path);
+    String publicUrl=avatarPublicUrl(path); if (publicUrl!=null) out.put("avatarUrl",publicUrl);
+    return out;
+  }
+  @Transactional public Map<String,Object> updateMyPhone(String phoneCode) {
+    requireActiveMember();
+    String phone=wechatClient.getPhoneNumber(phoneCode);
+    if (phone==null||!phone.matches("^1[0-9]{10}$")) throw ApiException.badRequest("invalid_contact_phone",ErrorMessages.of("invalid_contact_phone"));
+    String uid=currentUserId();
+    Map<String,Object> existing=identityMapper.findProfileByContact(phone);
+    if (existing!=null && !uid.equals(String.valueOf(existing.get("userId")))) {
+      throw ApiException.badRequest("contact_mismatch",ErrorMessages.of("contact_mismatch"));
+    }
+    identityMapper.updateContact(uid,phone);
+    return Maps.map("ok",true,"contact",phone);
   }
   @Transactional public Map<String,Object> updateMyProfile(String displayName) {
     requireActiveMember(); String nm=displayName==null?"":displayName.trim(); if (nm.isEmpty()||nm.length()>30) throw ApiException.badRequest("invalid_input",ErrorMessages.of("invalid_input"));
@@ -351,4 +372,17 @@ public class MemberService {
   }
 
   private String roleLabel(String r) { return switch(r==null?"":r){case "admin"->"管理员";case "operator"->"运营";case "assistant"->"助教";default->"会员";}; }
+  private void enrichAvatar(Map<String,Object> profile) {
+    if (profile==null) return;
+    Object avatar=profile.get("avatar");
+    if (avatar==null||String.valueOf(avatar).isBlank()) return;
+    String url=avatarPublicUrl(String.valueOf(avatar));
+    if (url!=null) profile.put("avatarUrl",url);
+  }
+  private String avatarPublicUrl(String path) {
+    Map<String,Object> file=fileMapper.findByPath(path);
+    if (file==null) return null;
+    Object key=file.get("accessKey"); if (key==null) key=file.get("access_key");
+    return key==null||String.valueOf(key).isBlank()?null:"/api/files/public/"+String.valueOf(key);
+  }
 }

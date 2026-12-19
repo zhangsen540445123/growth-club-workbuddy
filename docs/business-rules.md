@@ -2,8 +2,8 @@
 
 ## 会员与身份
 
-- 微信登录 `jscode2session` 获取 openid；未绑定会员时发 pending token。
-- `getPhoneNumber` 换取手机号后按运营名册手机号自动匹配 pending 邀请并创建会员；会员号 `GCW-<年>-<4位序号>`。
+- 微信登录前先完成授权说明与 `wx.getUserProfile`，`jscode2session` 获取 openid，并暂存微信昵称/头像；未绑定会员时发 pending token。
+- `getPhoneNumber` 换取手机号后按运营名册手机号自动匹配 pending 邀请并创建会员；会员号 `GCW-<年>-<4位序号>`，同时写入微信头像。登录后会员可在成长档案中通过 `chooseAvatar` 更新头像、通过 `type="nickname"` 填写微信昵称，并可重新授权手机号。
 - 停用、过期或不在有效期内的会员不可读取会员业务数据。
 
 ## 课程与学习

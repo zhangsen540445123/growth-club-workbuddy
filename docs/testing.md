@@ -25,9 +25,9 @@ docker compose --env-file .env.example config --quiet
 
 ## 已验证范围（本次开发环境）
 
-- Flyway V1/V2 在本地 MySQL 8.4 空库成功重建。
+- Flyway V1/V2/V3 在本地 MySQL 8.4 空库成功重建；V3 为微信身份表增加昵称/头像字段。
 - 管理员用户名密码登录、JWT、管理员状态接口、邀请码创建。
-- 后端已移除 mock 登录；登录与手机号认领链路使用真实微信接口，开发环境联调需配置测试 AppID/Secret。
+- 后端已移除 mock 登录；登录与手机号认领链路使用真实微信接口，开发环境联调需配置测试 AppID/Secret。前端登录前展示授权说明并调用 `wx.getUserProfile`，登录后个人资料页支持 `chooseAvatar`、`type="nickname"` 与 `getPhoneNumber`。
 - 课程查看/标记完成 + 生长值结算。
 - 作业提交与同课程重复提交拦截、普通动态、答疑、周复盘草稿/提交、成长档案、昵称更新、通知已读。
 - 管理后台状态、动态分页、课程统计、CSV 导出、JSON 2.0 备份导出。
