@@ -69,18 +69,20 @@ function clearPending() {
 }
 
 function showWechatAuthModal() {
-  return new Promise(function (resolve) {
+  return new Promise(function (resolve, reject) {
     wx.showModal({
       title: '微信授权说明',
       content: '为了登录并展示你的成长档案，需要获取你的微信头像和昵称；完成手机号授权后才能认领会员身份。这些信息仅用于登录和资料展示。',
-      confirmText: '同意并继续',
+      confirmText: '同意授权',
       cancelText: '暂不授权',
       confirmColor: '#3B5436',
       success: function (res) {
         resolve(!!(res && res.confirm));
       },
       fail: function () {
-        resolve(false);
+        const error = new Error('无法打开微信授权说明，请重试。');
+        error.code = 'auth_modal_failed';
+        reject(error);
       }
     });
   });
