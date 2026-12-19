@@ -209,14 +209,13 @@ function showPhoneAuthRequiredModal(content) {
 
 function handlePhoneAuthFailure(detail, content) {
   const message = String((detail && detail.errMsg) || '');
-  // 用户主动拒绝/取消时给出明确说明；微信平台自身已弹窗的错误不再重复弹第二个窗口。
+  // 用户主动拒绝/取消时给出明确说明；微信平台自身弹窗时不再重复弹模态框。
   if (/user\s*deny|user\s*cancel|auth\s*deny|cancel/i.test(message)) {
     showPhoneAuthRequiredModal(content);
     return;
   }
-  if (!message) {
-    wx.showToast({ title: '手机号授权失败，请重试', icon: 'none' });
-  }
+  const title = /验证|verify/i.test(message) ? '请先验证微信手机号' : '手机号授权失败，请重试';
+  wx.showToast({ title: title, icon: 'none', duration: 2500 });
 }
 
 function bindPhone(phoneCode) {
