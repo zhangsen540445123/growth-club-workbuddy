@@ -6,14 +6,14 @@
 2. 将 `project.private.config.json.example` 复制为 `project.private.config.json`，填写真实 AppID（不要提交仓库）。
 3. 在 `config/env.js` 配置接口地址：
    - 开发：默认 `http://localhost:41000/api`，开发者工具中关闭“校验合法域名”。
-   - 生产：把 `prodBaseUrl` 改成已备案 HTTPS 域名 + `/api`，并在微信公众平台加入 request 合法域名。
-4. 后端 `.env` 填写 `WX_APPID`、`WX_APP_SECRET`，生产设 `WX_MOCK_CODE_ENABLED=false`。
+   - 测试：`prodBaseUrl` 默认 `https://growth-club.940819.xyz/api`，该域名需加入微信公众平台 request 合法域名。
+4. 后端 `.env` 填写 `WX_APPID`、`WX_APP_SECRET`，并与小程序项目 AppID 保持一致。小程序只使用真实微信登录，不再提供 mock 登录开关。
 
 ## 登录
 
 首次点击「微信登录」：`wx.login` → 后端 `/auth/wechat/login` 返回 pending token → 点击手机号授权按钮触发 `getPhoneNumber` → 后端按手机号匹配运营名册自动认领会员。
 
-开发阶段可在 `config/env.js` 将 `mockLogin` 设为 `true` 并使用 mock 手机号 `13800138000`（需要后台先创建同名 pending 名册）。
+测试环境当前暂时沿用 time-manager 的 AppID；后续拿到成长会独立 AppID 后，同时替换小程序 `project.config.json` 和后端 `.env` 的 AppID/Secret 即可。
 
 ## 页面
 

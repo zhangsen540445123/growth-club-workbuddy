@@ -29,9 +29,6 @@ public class WeChatClient {
 
   public Session exchangeCode(String code) {
     if (code == null || code.isBlank()) throw ApiException.badRequest("invalid_input", "缺少微信登录 code");
-    if (props.wechat().mockCodeEnabled() && code.startsWith("mock-openid:")) {
-      return new Session(code.substring("mock-openid:".length()), null);
-    }
     String appId = props.wechat().appId();
     String secret = props.wechat().appSecret();
     if (appId == null || appId.isBlank() || secret == null || secret.isBlank()) {
@@ -54,9 +51,6 @@ public class WeChatClient {
 
   public String getPhoneNumber(String code) {
     if (code == null || code.isBlank()) throw ApiException.badRequest("invalid_input", "缺少手机号授权 code");
-    if (props.wechat().mockCodeEnabled() && code.startsWith("mock-phone:")) {
-      return normalizePhone(code.substring("mock-phone:".length()));
-    }
     String appId = props.wechat().appId();
     String secret = props.wechat().appSecret();
     if (appId == null || appId.isBlank() || secret == null || secret.isBlank()) {

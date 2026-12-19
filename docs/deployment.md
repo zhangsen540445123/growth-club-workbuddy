@@ -14,7 +14,7 @@
    - `MYSQL_PASSWORD`、`MYSQL_ROOT_PASSWORD`
    - `JWT_SECRET`（至少 32 字符）
    - `ADMIN_USERNAME`、`ADMIN_PASSWORD`
-   - `WX_APPID`、`WX_APP_SECRET`（微信开放后填写）
+   - `WX_APPID`、`WX_APP_SECRET`（当前测试环境先沿用 time-manager 的 AppID/Secret，后续替换为成长会小程序）
    - `APP_BASE_URL` 为外部公网域名
 3. 登录 GHCR（若镜像为私有包）：`docker login ghcr.io`。
 4. 执行 `docker compose pull && docker compose up -d`。
@@ -24,10 +24,10 @@
 
 ## 小程序配置
 
-- `miniprogram/config/env.js`：将 `prodBaseUrl` 改为外部 HTTPS 域名 + `/api`。
+- `miniprogram/config/env.js`：`prodBaseUrl` 已配置为 `https://growth-club.940819.xyz/api`，更换正式域名后同步修改。
 - 将 `miniprogram/project.private.config.json.example` 复制为 `project.private.config.json` 并填真实 AppID（该文件已 gitignore）。
 - 微信公众平台配置 request 合法域名，与 `APP_BASE_URL` / `prodBaseUrl` 一致。
-- 真实微信登录需在 `.env` 填入 AppID/Secret，并将 `WX_MOCK_CODE_ENABLED=false`。
+- 小程序使用真实微信登录（`wx.login` + `getPhoneNumber`），无 mock 开关；`.env` 必须填写 `WX_APPID`、`WX_APP_SECRET`，且前端 AppID 与后端一致。
 
 ## GitHub Actions
 

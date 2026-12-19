@@ -65,7 +65,6 @@ app:
   wechat:
     app-id: ${WX_APPID:}
     app-secret: ${WX_APP_SECRET:}
-    mock-code-enabled: ${WX_MOCK_CODE_ENABLED:false}
   storage:
     type: ${FILE_STORAGE_TYPE:local}
     upload-path: ${FILE_UPLOAD_PATH:/upload}
