@@ -13,7 +13,7 @@
 
 首次点击「微信登录」：`wx.login` → 后端 `/auth/wechat/login` 返回 pending token → 点击手机号授权按钮触发 `getPhoneNumber` → 后端按手机号匹配运营名册自动认领会员。
 
-测试环境当前暂时沿用 time-manager 的 AppID；后续拿到成长会独立 AppID 后，同时替换小程序 `project.config.json` 和后端 `.env` 的 AppID/Secret 即可。
+测试环境当前暂时沿用 time-manager 运行镜像使用的 AppID `wxd3578c75e67172b3`；后续拿到成长会独立 AppID 后，同时替换小程序 `project.config.json` 和后端 `.env` 的 AppID/Secret 即可。
 
 ## 页面
 
