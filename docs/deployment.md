@@ -44,3 +44,20 @@
 - 后端：`GET /api/actuator/health`
 - Admin 容器：`GET /health`
 - MySQL：`mysqladmin ping`
+
+测试机资源紧张时，后端首次启动可能持续数分钟。Compose 已将后端健康检查启动宽限延长到 **10 分钟**，并让 Admin 静态前端的启动不阻塞于后端 `healthy`；前端先启动后，后端就绪前访问 `/api/` 可能短暂返回 `502`。
+
+重部署或后端重启后按以下顺序验证：
+
+```bash
+docker compose ps
+curl -fsS http://127.0.0.1:41000/health
+curl -fsS http://127.0.0.1:41000/api/actuator/health
+curl -I https://<外部域名>/admin/
+```
+
+若 Admin 仍停留在 `Created`，只启动该容器，**不要执行 `docker compose down -v`**：
+
+```bash
+docker compose up -d growth-club-admin-web
+```

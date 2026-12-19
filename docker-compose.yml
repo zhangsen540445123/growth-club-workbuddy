@@ -57,9 +57,9 @@ services:
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8080/api/actuator/health"]
       interval: 30s
-      timeout: 5s
-      retries: 5
-      start_period: 45s
+      timeout: 10s
+      retries: 20
+      start_period: 300s
 
   growth-club-admin-web:
     image: ${ADMIN_WEB_IMAGE:-ghcr.io/zhangsen540445123/growth-club-workbuddy-admin-web:latest}
@@ -67,7 +67,7 @@ services:
     restart: unless-stopped
     depends_on:
       growth-club-backend:
-        condition: service_healthy
+        condition: service_started
     ports:
       - "${ENTRY_PORT:-41000}:80"
     networks:
