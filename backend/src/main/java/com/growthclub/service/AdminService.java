@@ -32,33 +32,39 @@ public class AdminService {
   }
   private AuthPrincipal actor() { return SecurityUtils.current(); }
   private String actorName() { return actor().displayName(); }
+  private String contentAuthorId() {
+    if(!actor().isAdminAccount())return actor().id();
+    var account=adminMapper.findById(Long.parseLong(actor().id()));
+    String linked=account==null?"":Maps.text(account.get("linkedProfileUserId"));
+    return linked.isBlank()?"admin:"+actor().id():linked;
+  }
   private int currentYear() {
     int cy=LocalDate.now(ZoneId.of("Asia/Shanghai")).getYear(); Integer y=mapper.currentYear();
     if (y!=null&&y==cy) return y; Integer m=mapper.maxActiveYear(); return m==null?cy:m;
   }
 
   public Map<String,Object> state() {
-    member.requireStaff(); AuthPrincipal p=actor(); String role=p.isAdminAccount()?"admin":p.role();
+    member.requireStaff(); AuthPrincipal p=actor(); String role=p.role();
     boolean assistant="assistant".equals(role);
     Map<String,Object> out=new LinkedHashMap<>();
     out.put("profile",Maps.camelMap(identityMapper.findProfileByUserId(p.id())));
-    out.put("role",role); out.put("members",Maps.camelList(identityMapper.listProfiles()));
-    out.put("invites",assistant?List.of():Maps.camelList(identityMapper.listInvites(null)));
+    out.put("role",role); out.put("members",hasPerm("view_member_list")||hasPerm("manage_members")?Maps.camelList(identityMapper.listProfiles()):List.of());
+    out.put("invites",hasPerm("manage_invites")?Maps.camelList(identityMapper.listInvites(null)):List.of());
     out.put("groups",Maps.camelList(identityMapper.listGroups()));
     out.put("courses",courses(assistant));
     out.put("templates",Maps.camelList(mapper.listAllTemplates()));
     out.put("monthThemes",Maps.camelList(mapper.listAllMonthThemes()));
     out.put("posts",adminPostProjection(200,assistant));
     out.put("postsTotal",assistant?mapper.countAssignments():mapper.countPosts());
-    out.put("questions",allQuestions());
-    out.put("notices",assistant?List.of():Maps.camelList(mapper.listAllAnnouncements()));
+    out.put("questions",hasPerm("manage_questions")?allQuestions():List.of());
+    out.put("notices",hasPerm("publish_announcement")?Maps.camelList(mapper.listAllAnnouncements()):List.of());
     out.put("reviewQuestions",Maps.camelList(mapper.listReviewQuestionsFull()));
-    out.put("feedback",assistant?List.of():Maps.camelList(mapper.listAllFeedback()));
-    out.put("rules",assistant?List.of():Maps.camelList(mapper.listRules()));
-    out.put("badges",assistant?List.of():Maps.camelList(mapper.listAllBadges()));
+    out.put("feedback",hasPerm("manage_feedback")?Maps.camelList(mapper.listAllFeedback()):List.of());
+    out.put("rules",hasPerm("manage_rules")?Maps.camelList(mapper.listRules()):List.of());
+    out.put("badges",hasPerm("manage_rules")?Maps.camelList(mapper.listAllBadges()):List.of());
     out.put("ledger",List.of()); out.put("config",configMap());
     out.put("stats",stats());
-    out.put("logs",assistant?List.of():Maps.camelList(mapper.listRecentAudit()));
+    out.put("logs",hasPerm("view_logs")?Maps.camelList(mapper.listRecentAudit()):List.of());
     out.put("enums",member.enums());
     out.put("fingerprint",fingerprint());
     out.put("meta",Maps.map("role",role,"scope",assistant?"assistant":"full","currentYear",currentYear(),"currentMonth",LocalDate.now(ZoneId.of("Asia/Shanghai")).getMonthValue()));
@@ -83,6 +89,7 @@ public class AdminService {
     return out;
   }
   public Map<String,Object> stats() {
+    member.requireStaff();
     return Maps.map("members",mapper.countMembers(),"activeMembers",mapper.countActiveMembers(),"pendingInvites",mapper.countPendingInvites(),
       "pendingFeedback",mapper.countPendingFeedback(),"draftCourses",mapper.countDraftCourses(),"expiringMembers",mapper.countExpiringMembers(),
       "publishedCourses",mapper.countPublishedCourses(),"courses",mapper.countCourses(),"assignments",mapper.countAssignments(),
@@ -99,13 +106,14 @@ public class AdminService {
     member.requireScopedStaff();
     int sz=Math.min(Math.max(size,1),200),pg=Math.max(page,1),off=(pg-1)*sz;
     String k="assistant".equals(actor().role())?"assignment":(kind==null||kind.isBlank()?null:kind);
-    int total=mapper.countAdminPosts(k,search,scope,year);
-    List<Map<String,Object>> items=adminPostProjectionRows(mapper.listAdminPosts(k,search,scope,sz,off,year),200);
+    boolean publicOnly=!hasPerm("view_private_posts");
+    int total=mapper.countScopedAdminPosts(k,search,scope,year,publicOnly);
+    List<Map<String,Object>> items=adminPostProjectionRows(mapper.listScopedAdminPosts(k,search,scope,sz,off,year,publicOnly),200);
     return Maps.map("page",pg,"size",sz,"total",total,"pages",(int)Math.ceil(total/(double)sz),"items",items);
   }
 
   public List<Map<String,Object>> adminPostProjection(int limit,boolean assistantOnly) {
-    List<Map<String,Object>> rows=mapper.listAdminPosts(assistantOnly?"assignment":null,null,null,Math.min(Math.max(limit,1),1000),0,null);
+    List<Map<String,Object>> rows=mapper.listScopedAdminPosts(assistantOnly?"assignment":null,null,null,Math.min(Math.max(limit,1),1000),0,null,!hasPerm("view_private_posts"));
     return adminPostProjectionRows(rows,limit);
   }
   private List<Map<String,Object>> adminPostProjectionRows(List<Map<String,Object>> rows,int limit) {
@@ -124,7 +132,11 @@ public class AdminService {
     }
     return out;
   }
-  private String displayNameByUserId(String uid) { return uid==null?null:identityMapper.findDisplayName(uid); }
+  private String displayNameByUserId(String uid) {
+    if(uid==null)return null;
+    if(uid.startsWith("admin:")) { var account=adminMapper.findById(Long.parseLong(uid.substring(6)));return account==null?null:Maps.text(account.get("displayName")); }
+    return identityMapper.findDisplayName(uid);
+  }
   private Object parseJson(Object raw,Object fallback) { if (raw==null) return fallback; try { return json.mapper().readValue(String.valueOf(raw),Object.class); } catch(Exception e){ return fallback; } }
 
   @Transactional public Map<String,Object> saveCourse(Map<String,Object> p) {
@@ -267,7 +279,7 @@ public class AdminService {
   @Transactional public Map<String,Object> commentPost(long postId,String body) {
     member.requirePermission("comment_assignment"); if (body==null||body.trim().isEmpty()) throw ApiException.badRequest("empty_body",ErrorMessages.of("empty_body"));
     Map<String,Object> p=mapper.findPost(postId); if (p==null) throw ApiException.notFound("not_found",ErrorMessages.of("not_found"));
-    mapper.setPostFeedback(postId,body.trim(),actor().id()); notificationService.send(Maps.text(p.get("userId")),"成长会团队点评了你的作业",truncate(body.trim(),120),"feedback","post",String.valueOf(postId));
+    mapper.setPostFeedback(postId,body.trim(),contentAuthorId()); notificationService.send(Maps.text(p.get("userId")),"成长会团队点评了你的作业",truncate(body.trim(),120),"feedback","post",String.valueOf(postId));
     audit.log(actor().id(),actorName(),"comment_assignment","gcw_posts",String.valueOf(postId),Maps.map("body",body.trim())); return Maps.map("ok",true,"notified",true);
   }
   @Transactional public Map<String,Object> teamPost(String title,String body,boolean pinned) {
@@ -346,8 +358,8 @@ public class AdminService {
     mapper.publishFeedback(id); notificationService.send(Maps.text(f.get("userId")),"你的成长反馈已发布",Maps.keep(f.get("title"),"我的成长反馈"),"feedback","growth_feedback",String.valueOf(id));
     audit.log(actor().id(),actorName(),"publish_feedback","gcw_growth_feedback",String.valueOf(id),null); return Maps.map("ok",true);
   }
-  @Transactional public Map<String,Object> answerQuestion(long id,String body) { return member.answerQuestion(id,body); }
-  private boolean hasPerm(String key) { AuthPrincipal p=actor(); return p.isAdminAccount()||"admin".equals(p.role())||mapper.listEnabledPermissions(p.role()).contains(key); }
+  @Transactional public Map<String,Object> answerQuestion(long id,String body) { return member.answerQuestion(id,body,contentAuthorId(),actorName()); }
+  private boolean hasPerm(String key) { AuthPrincipal p=actor(); return "admin".equals(p.role())||mapper.listEnabledPermissions(p.role()).contains(key); }
   private static String trim(Object v){return v==null?"":String.valueOf(v).trim();}
   private static String truncate(String s,int n){return s==null?"":(s.length()<=n?s:s.substring(0,n));}
 

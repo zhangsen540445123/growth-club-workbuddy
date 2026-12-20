@@ -6,6 +6,7 @@ import com.growthclub.mapper.AdminMapper;
 import com.growthclub.mapper.IdentityMapper;
 import com.growthclub.security.AuthPrincipal;
 import com.growthclub.security.JwtService;
+import com.growthclub.security.CurrentIdentityResolver;
 import com.growthclub.service.NotificationService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -26,13 +27,15 @@ public class AuthService {
   private final PasswordEncoder passwordEncoder;
   private final NotificationService notificationService;
   private final JsonSupport json;
+  private final CurrentIdentityResolver identities;
 
   public AuthService(WeChatClient wechatClient, IdentityMapper identityMapper, AdminMapper adminMapper,
                      JwtService jwtService, PasswordEncoder passwordEncoder,
-                     NotificationService notificationService, JsonSupport json) {
+                     NotificationService notificationService, JsonSupport json,CurrentIdentityResolver identities) {
     this.wechatClient = wechatClient; this.identityMapper = identityMapper; this.adminMapper = adminMapper;
     this.jwtService = jwtService; this.passwordEncoder = passwordEncoder;
     this.notificationService = notificationService; this.json = json;
+    this.identities=identities;
   }
 
   @Transactional
@@ -116,11 +119,13 @@ public class AuthService {
     long id = ((Number)row.get("id")).longValue();
     adminMapper.touchLogin(id);
     AuthPrincipal principal = new AuthPrincipal(String.valueOf(id), "admin", String.valueOf(row.get("role")), String.valueOf(row.get("displayName")));
+    principal=identities.resolve(principal);
+    if(principal==null)throw ApiException.unauthorized("login_failed","账号已停用、过期或不具备后台身份。");
     String token = jwtService.issue(principal);
     Map<String,Object> out = new LinkedHashMap<>();
     out.put("token", token);
     out.put("tokenType", "Bearer");
-    out.put("admin", Map.of("id", id, "username", row.get("username"), "displayName", row.get("displayName"), "role", row.get("role")));
+    out.put("admin", Map.of("id", id, "username", row.get("username"), "displayName", principal.displayName(), "role", principal.role()));
     return out;
   }
 

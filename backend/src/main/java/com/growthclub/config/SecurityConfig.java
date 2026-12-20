@@ -34,7 +34,7 @@ public class SecurityConfig {
         .requestMatchers("/actuator/health", "/actuator/info").permitAll()
         .requestMatchers("/auth/wechat/**", "/admin/auth/login").permitAll()
         .requestMatchers(HttpMethod.GET, "/files/public/**").permitAll()
-        .requestMatchers("/admin/**").hasRole("ADMIN_ACCOUNT")
+        .requestMatchers("/admin/**").hasRole("STAFF")
         .requestMatchers("/member/**").hasRole("MEMBER")
         .anyRequest().authenticated())
       .exceptionHandling(e -> e.authenticationEntryPoint((req, res, ex) -> {

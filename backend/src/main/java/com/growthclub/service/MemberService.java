@@ -32,7 +32,7 @@ public class MemberService {
   public boolean isStaff() {
     AuthPrincipal p=SecurityUtils.currentOrNull();
     if (p==null) return false;
-    return p.isAdminAccount() || List.of("admin","operator","assistant").contains(p.role());
+    return CurrentIdentityResolver.staff(p.role());
   }
   public void requireActiveMember() {
     AuthPrincipal p=SecurityUtils.current();
@@ -43,13 +43,13 @@ public class MemberService {
   public void requireScopedStaff() { requireStaff(); }
   public void requirePermission(String key) {
     AuthPrincipal p=SecurityUtils.current();
-    if (p.isAdminAccount() || "admin".equals(p.role())) return;
+    if ("admin".equals(p.role())) return;
     requireStaff();
     if (!mapper.listEnabledPermissions(p.role()).contains(key))
       throw ApiException.forbidden("forbidden","当前身份没有这项操作的权限，请联系管理员。");
   }
   public String currentUserId() { return SecurityUtils.current().id(); }
-  public String displayName() { return identityMapper.findDisplayName(currentUserId()); }
+  public String displayName() { return SecurityUtils.current().isAdminAccount()?SecurityUtils.current().displayName():identityMapper.findDisplayName(currentUserId()); }
 
   public Map<String,Object> myState() {
     requireActiveMember(); String uid=currentUserId(); int year=currentYear(); int month=LocalDate.now(ZoneId.of("Asia/Shanghai")).getMonthValue();
@@ -83,7 +83,7 @@ public class MemberService {
   }
 
   public Map<String,Object> enums() {
-    AuthPrincipal p=SecurityUtils.currentOrNull(); String role=p==null?"member":(p.isAdminAccount()?"admin":p.role());
+    AuthPrincipal p=SecurityUtils.currentOrNull(); String role=p==null?"member":p.role();
     Map<String,Object> out=new LinkedHashMap<>();
     out.put("roles",List.of("admin","operator","assistant","member"));
     out.put("roleLabels",Map.of("admin","管理员","operator","运营","assistant","助教","member","会员"));
@@ -317,12 +317,15 @@ public class MemberService {
     long qid=((Number)q.get("id")).longValue(); return merge(Maps.map("ok",true,"id",qid),growth.award(uid,"question",String.valueOf(qid)));
   }
   @Transactional public Map<String,Object> answerQuestion(long qid,String body) {
+    return answerQuestion(qid,body,currentUserId(),displayName());
+  }
+  @Transactional public Map<String,Object> answerQuestion(long qid,String body,String authorId,String authorName) {
     if (body==null||body.trim().isEmpty()) throw ApiException.badRequest("empty_body",ErrorMessages.of("empty_body"));
     AuthPrincipal p=SecurityUtils.current(); boolean staff=isStaff(); Map<String,Object> q=mapper.findQuestion(qid);
     if (q==null) throw ApiException.notFound("question_not_found",ErrorMessages.of("question_not_found"));
     if ("private".equals(q.get("visibility"))&&!staff) throw ApiException.forbidden("forbidden",ErrorMessages.of("forbidden"));
-    if (!staff) requireActiveMember();
-    mapper.insertAnswer(Maps.map("questionId",qid,"userId",p.id(),"authorName",Maps.keep(displayName(),"伙伴"),"body",body.trim(),"isTeam",staff?1:0));
+    if (staff) requirePermission("manage_questions"); else requireActiveMember();
+    mapper.insertAnswer(Maps.map("questionId",qid,"userId",authorId,"authorName",Maps.keep(authorName,"伙伴"),"body",body.trim(),"isTeam",staff?1:0));
     mapper.setQuestionStatus(qid,"已回答"); notificationMapper.insert(String.valueOf(q.get("userId")),"你的提问有了回应",truncate(Maps.text(q.get("body")),80),"answer","question",String.valueOf(qid));
     return Maps.map("ok",true,"notified",true);
   }
@@ -382,7 +385,7 @@ public class MemberService {
     AuthPrincipal p=SecurityUtils.current(); Map<String,Object> out=new LinkedHashMap<>();
     out.put("signedIn",true); out.put("uid",p.id()); out.put("bound",true); out.put("role",p.role()); out.put("roleLabel",roleLabel(p.role())); out.put("name",p.displayName());
     if (p.isMemberAccount()) { Map<String,Object> profile=mapper.findProfile(p.id()); out.put("contact",profile==null?null:profile.get("contact")); out.put("memberNo",profile==null?null:profile.get("memberNo")); out.put("status",profile==null?null:profile.get("status")); out.put("active",profile!=null&&"active".equals(profile.get("status"))); }
-    out.put("permissions",permissions(p.isAdminAccount()?"admin":p.role()).get("mine")); return out;
+    out.put("permissions",permissions(p.role()).get("mine")); return out;
   }
   public Map<String,Object> markNotificationRead(long id) {
     String uid=currentUserId(); notificationMapper.markRead(id,uid); return Maps.map("ok",true);

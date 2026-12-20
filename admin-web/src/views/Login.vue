@@ -3,7 +3,7 @@
     <div class="login-content">
       <div class="login-brand">只管去做 · 成长会</div>
       <h1>用户名密码登录</h1>
-      <p class="login-description">使用管理员用户名和密码登录</p>
+      <p class="login-description">使用后台账号的用户名和密码登录</p>
       <form class="login-form" @submit.prevent="submit">
         <label for="admin-username">用户名</label>
         <input id="admin-username" v-model="username" autocomplete="username" placeholder="请输入管理员用户名"/>

@@ -16,7 +16,8 @@ import java.util.List;
 @Component
 public class JwtAuthenticationFilter extends OncePerRequestFilter {
   private final JwtService jwtService;
-  public JwtAuthenticationFilter(JwtService jwtService) { this.jwtService = jwtService; }
+  private final CurrentIdentityResolver identities;
+  public JwtAuthenticationFilter(JwtService jwtService,CurrentIdentityResolver identities) { this.jwtService = jwtService; this.identities=identities; }
 
   @Override
   protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
@@ -24,14 +25,14 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
     String header = request.getHeader("Authorization");
     if (header != null && header.startsWith("Bearer ")) {
       try {
-        AuthPrincipal principal = jwtService.parse(header.substring(7).trim());
-        if (!"member".equals(principal.userType()) && !"admin".equals(principal.userType())) {
-          chain.doFilter(request, response);
-          return;
-        }
+        AuthPrincipal principal = identities.resolve(jwtService.parse(header.substring(7).trim()));
+        if(principal==null)throw new IllegalArgumentException("Inactive identity");
         String authority = principal.isAdminAccount() ? "ROLE_ADMIN_ACCOUNT" : "ROLE_MEMBER";
+        var authorities=new java.util.ArrayList<SimpleGrantedAuthority>();
+        authorities.add(new SimpleGrantedAuthority(authority));
+        if(CurrentIdentityResolver.staff(principal.role()))authorities.add(new SimpleGrantedAuthority("ROLE_STAFF"));
         var auth = new UsernamePasswordAuthenticationToken(principal, null,
-          List.of(new SimpleGrantedAuthority(authority)));
+          authorities);
         SecurityContextHolder.getContext().setAuthentication(auth);
       } catch (Exception ignored) {
         SecurityContextHolder.clearContext();

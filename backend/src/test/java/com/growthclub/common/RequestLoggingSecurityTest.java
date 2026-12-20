@@ -26,6 +26,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class RequestLoggingSecurityTest {
   @Autowired MockMvc mvc;
   @MockitoBean JwtService jwtService;
+  @MockitoBean com.growthclub.security.CurrentIdentityResolver identities;
 
   @Test void logsUnauthenticatedRejection(CapturedOutput output) throws Exception {
     mvc.perform(get("/member/state")).andExpect(status().isUnauthorized())
