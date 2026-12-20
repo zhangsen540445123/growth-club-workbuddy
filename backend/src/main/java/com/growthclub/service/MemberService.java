@@ -326,6 +326,9 @@ public class MemberService {
   }
   @Transactional public Map<String,Object> updateMyAvatar(String path) {
     requireActiveMember(); String uid=currentUserId(); if (path==null||!path.startsWith("shared/"+uid+"/growth-club-workbuddy/")) throw ApiException.badRequest("invalid_image_path",ErrorMessages.of("invalid_image_path"));
+    Map<String,Object> file=fileMapper.findByPath(path);
+    if (file==null || !uid.equals(file.get("ownerUserId")) || !"image".equals(file.get("kind")))
+      throw ApiException.badRequest("invalid_image_path",ErrorMessages.of("invalid_image_path"));
     identityMapper.updateAvatar(uid,path);
     Map<String,Object> out=Maps.map("ok",true,"avatar",path);
     String publicUrl=avatarPublicUrl(path); if (publicUrl!=null) out.put("avatarUrl",publicUrl);
@@ -383,6 +386,6 @@ public class MemberService {
     Map<String,Object> file=fileMapper.findByPath(path);
     if (file==null) return null;
     Object key=file.get("accessKey"); if (key==null) key=file.get("access_key");
-    return key==null||String.valueOf(key).isBlank()?null:"/api/files/public/"+String.valueOf(key);
+    return key==null||String.valueOf(key).isBlank()?null:com.growthclub.storage.FileUrls.publicUrl(null,String.valueOf(key));
   }
 }

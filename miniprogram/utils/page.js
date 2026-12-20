@@ -10,7 +10,12 @@ function resolveMediaUrl(value){
   const origin=base.replace(/\/api\/?$/,'');
   if(text.indexOf('/api/')===0)return origin+text;
   if(text.indexOf('api/')===0)return origin+'/'+text;
-  return origin+'/api/files/public/'+(text.split('/').pop()||'');
+  if(text.indexOf('/files/')===0)return base.replace(/\/$/,'')+text;
+  const logical=text.match(/^shared\/[^/]+\/growth-club-workbuddy\/([a-f0-9]{32})-/i);
+  if(logical)return origin+'/api/files/public/'+logical[1];
+  if(/^[a-f0-9]{32}$/i.test(text))return origin+'/api/files/public/'+text;
+  if(text.charAt(0)==='/')return origin+text;
+  return text;
 }
 function mediaUrl(path,url){if(url)return resolveMediaUrl(url);if(!path)return '';return resolveMediaUrl(path);}
 function toast(title,options){require('./toast').show(String(title||''),options);}

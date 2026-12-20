@@ -1,5 +1,6 @@
 const app = () => getApp();
-const { request, upload } = require('../../services/request');
+const { request } = require('../../services/request');
+const { saveAvatar: persistAvatar } = require('../../services/avatar');
 const { bindPhone, handlePhoneAuthFailure } = require('../../services/auth');
 const { toast } = require('../../utils/errorMap');
 const { mediaUrl } = require('../../utils/page');
@@ -20,6 +21,7 @@ Page({
     displayName: '',
     avatarUrl: '',
     avatarPreview: '',
+    avatarSaving: false,
     phoneDisplay: '',
     phoneBound: false,
     letter: '',
@@ -43,7 +45,7 @@ Page({
   },
   load: function () {
     const that = this;
-    app().login(false).then(function (res) {
+    return app().login(false).then(function (res) {
       if (res && res.requiresPhone) {
         that.setData({ bound: false, pending: true, loginBusy: false });
         return;
@@ -151,40 +153,24 @@ Page({
   avatarChanged: function (e) {
     const p = e.detail && e.detail.path;
     if (!p) return;
-    const that = this;
-    if (e.detail.url) this.setData({ avatarPreview: mediaUrl('', e.detail.url) });
-    wx.showLoading({ title: '保存头像中...' });
-    request('/member/profile/avatar', { method: 'POST', data: { path: p } }).then(function (r) {
-      wx.hideLoading();
-      if (r && r.avatarUrl) that.setData({ avatarPreview: mediaUrl('', r.avatarUrl) });
-      toast('头像已更新');
-      return app().refreshState();
-    }).then(function () {
-      that.load();
-    }).catch(function (err) {
-      wx.hideLoading();
-      toast(err);
-    });
+    return this.persistSelection({ path: p }, e.detail.url);
   },
   chooseWechatAvatar: function (e) {
     const tempPath = e.detail && e.detail.avatarUrl;
     if (!tempPath) return;
-    const that = this;
-    this.setData({ avatarPreview: tempPath });
-    wx.showLoading({ title: '上传头像中...' });
-    upload('/files/upload', tempPath, { visibility: 'public' }).then(function (file) {
-      return request('/member/profile/avatar', { method: 'POST', data: { path: file.path } });
-    }).then(function (r) {
-      wx.hideLoading();
-      if (r && r.avatarUrl) that.setData({ avatarPreview: mediaUrl('', r.avatarUrl) });
-      toast('头像已更新');
-      return app().refreshState();
-    }).then(function () {
-      that.load();
-    }).catch(function (err) {
-      wx.hideLoading();
-      toast(err);
-    });
+    return this.persistSelection({ localPath: tempPath }, tempPath);
+  },
+  persistSelection: function (selection, preview) {
+    if (this.data.avatarSaving) return;
+    const that = this, previous = this.data.avatarPreview || this.data.avatarUrl;
+    this.setData({ avatarSaving: true, avatarPreview: preview || previous });
+    wx.showLoading({ title: '保存头像中...' });
+    return persistAvatar(selection, function (url) { that.setData({ avatarUrl: url, avatarPreview: url }); })
+      .then(function () { toast('头像已更新'); return that.load(); })
+      .catch(function (error) {
+        that.setData({ avatarPreview: error.avatarSaved ? error.avatarUrl : previous });
+        toast(error);
+      }).then(function () { wx.hideLoading(); that.setData({ avatarSaving: false }); });
   },
   updatePhone: function (e) {
     const detail = e.detail || {};

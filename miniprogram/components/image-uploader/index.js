@@ -31,7 +31,8 @@ Component({
     deferred: { type: Boolean, value: false },
     visibility: { type: String, value: 'public' },
     showPreview: { type: Boolean, value: true },
-    removable: { type: Boolean, value: false }
+    removable: { type: Boolean, value: false },
+    disabled: { type: Boolean, value: false }
   },
   data: { busy: false, preview: '', fileName: '', previewWidth: 0, previewHeight: 0 },
   methods: {
@@ -48,7 +49,7 @@ Component({
       }).exec();
     },
     choose: function () {
-      if (this.data.busy) return;
+      if (this.data.busy || this.data.disabled) return;
       const that = this;
       wx.chooseMedia({
         count: 1,
@@ -56,6 +57,7 @@ Component({
         sizeType: ['compressed'],
         sourceType: ['album', 'camera'],
         success: function (res) {
+          if (that.data.disabled) return;
           const file = res.tempFiles && res.tempFiles[0];
           if (!file) return;
           const fileName = file.name || String(file.tempFilePath || '').split('/').pop() || '图片';
@@ -77,6 +79,7 @@ Component({
               });
               return;
             }
+            that.triggerEvent('select', { url: filePath });
             upload('/files/upload', filePath, { visibility: that.data.visibility }).then(function (result) {
               const url = previewUrl(result.url) || previewUrl(filePath);
               that.setData({ path: result.path, fileName: fileName, busy: false });
@@ -84,6 +87,7 @@ Component({
               that.triggerEvent('change', { path: result.path, url: url || result.url || filePath, file: result });
             }).catch(function (e) {
               that.setData({ busy: false });
+              that.triggerEvent('error');
               toast(e);
             });
           };

@@ -5,12 +5,13 @@ import java.util.Map;
 
 @Mapper
 public interface FileMapper {
-  @Insert("INSERT INTO gcw_files(owner_user_id,kind,original_name,content_type,size_bytes,storage_path,access_key,visibility) VALUES(#{ownerUserId},#{kind},#{originalName},#{contentType},#{sizeBytes},#{storagePath},#{accessKey},#{visibility})")
+  String COLUMNS = "f.id,f.owner_user_id AS ownerUserId,f.kind,f.original_name AS originalName,f.content_type AS contentType,f.size_bytes AS sizeBytes,f.storage_path AS storagePath,f.access_key AS accessKey,f.visibility,f.created_at AS createdAt,f.blob_id AS blobId,b.storage_path AS physicalPath";
+  @Insert("INSERT INTO gcw_files(owner_user_id,kind,original_name,content_type,size_bytes,storage_path,access_key,visibility,blob_id) VALUES(#{ownerUserId},#{kind},#{originalName},#{contentType},#{sizeBytes},#{storagePath},#{accessKey},#{visibility},#{blobId})")
   @Options(useGeneratedKeys=true, keyProperty="id")
   int insert(Map<String,Object> row);
-  @Select("SELECT id,owner_user_id,kind,original_name,content_type,size_bytes,storage_path,access_key,visibility,created_at FROM gcw_files WHERE access_key=#{accessKey}")
+  @Select("SELECT " + COLUMNS + " FROM gcw_files f LEFT JOIN gcw_file_blobs b ON b.id=f.blob_id WHERE f.access_key=#{accessKey}")
   Map<String,Object> findByAccessKey(@Param("accessKey") String accessKey);
-  @Select("SELECT id,owner_user_id,kind,original_name,content_type,size_bytes,storage_path,access_key,visibility,created_at FROM gcw_files WHERE storage_path=#{path} LIMIT 1")
+  @Select("SELECT " + COLUMNS + " FROM gcw_files f LEFT JOIN gcw_file_blobs b ON b.id=f.blob_id WHERE f.storage_path=#{path} LIMIT 1")
   Map<String,Object> findByPath(@Param("path") String path);
   @Delete("DELETE FROM gcw_files WHERE id=#{id}")
   int delete(@Param("id") long id);
