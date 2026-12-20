@@ -374,6 +374,10 @@ public class AdminService {
     if ("members".equals(kind)) {
       csv.append("会员编号,昵称,角色,联系方式,状态,有效期至,小组,权益说明\n");
       for (Map<String,Object> row: identityMapper.listProfiles()) csv.append(csvRow(row.get("memberNo"),row.get("displayName"),row.get("role"),row.get("contact"),row.get("status"),row.get("validUntil"),row.get("groupNo"),row.get("rights"))).append("\n");
+    } else if ("invites".equals(kind)) {
+      csv.append("邀请码,会员编号,姓名,角色,联系方式,状态,有效期至\n");
+      Map<String,String> roles=Map.of("admin","管理员","operator","运营","assistant","助教","member","会员");
+      for (Map<String,Object> row: identityMapper.listInvites(null)) csv.append(csvRow(row.get("code"),row.get("memberNo"),row.get("displayName"),roles.getOrDefault(Maps.text(row.get("role")),Maps.text(row.get("role"))),row.get("contact"),row.get("status"),row.get("validUntil"))).append("\n");
     } else if ("courses".equals(kind)) {
       csv.append("课程ID,年度,月份,课程名称,已发布,排序,学习人数,打开次数,自报完成,真实完播,作业提交,已点评,精选\n");
       for (Map<String,Object> c: mapper.courseStats()) csv.append(csvRow(c.get("id"),c.get("year"),c.get("month"),c.get("title"),c.get("published"),c.get("sortOrder"),c.get("viewUsers"),c.get("viewTimes"),c.get("completions"),c.get("videoCompletions"),c.get("assignments"),c.get("commentedAssignments"),c.get("featuredAssignments"))).append("\n");
