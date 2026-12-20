@@ -104,7 +104,7 @@ public interface MemberMapper {
   @Options(useGeneratedKeys=true, keyProperty="id")
   int insertAnswer(Map<String,Object> row);
 
-  @Select("SELECT user_id, title, body, source, status, author_id, published_at, created_at, updated_at FROM gcw_growth_feedback ORDER BY created_at DESC")
+  @Select("SELECT id, user_id, title, body, source, status, author_id, published_at, created_at, updated_at FROM gcw_growth_feedback ORDER BY created_at DESC")
   List<Map<String,Object>> listAllFeedback();
   @Select("SELECT id, user_id AS userId, title, body, source, status, author_id AS authorId, published_at AS publishedAt, created_at AS createdAt, updated_at AS updatedAt FROM gcw_growth_feedback WHERE id=#{id}")
   Map<String,Object> findFeedback(@Param("id") long id);
