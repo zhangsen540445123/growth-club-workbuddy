@@ -1,0 +1,17 @@
+.toast {
+  box-sizing: border-box;
+  position: fixed;
+  bottom: calc(90px + env(safe-area-inset-bottom));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  background: #3b5436;
+  color: white;
+  padding: 10px 18px;
+  border-radius: 30px;
+  max-width: 90%;
+  white-space: normal;
+  text-align: center;
+  font: 13px/1.6 -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+  overflow-wrap: anywhere;
+}

@@ -1,5 +1,1 @@
-Component({
-  properties:{show:{type:Boolean,value:false}},
-  data:{items:[{key:'assignment',label:'作业打卡',icon:'▣',desc:'记录课程作业与行动'},{key:'review',label:'周复盘',icon:'✎',desc:'回看一周，留下下一步'},{key:'question',label:'提问答疑',icon:'?',desc:'把真实困惑交给团队'},{key:'post',label:'发布动态',icon:'✦',desc:'分享今天的一点收获'},{key:'goodnews',label:'我要报喜',icon:'♡',desc:'把好事分享给伙伴们'}]},
-  methods:{noop:function(){},close:function(){this.triggerEvent('close');},pick:function(e){this.triggerEvent('select',{key:e.currentTarget.dataset.key});this.triggerEvent('close');}}
-});
+Component({properties:{show:{type:Boolean,value:false}},data:{items:[{key:'assignment',label:'作业打卡',icon:'clip',desc:'完成本月学习任务'},{key:'review',label:'周复盘',icon:'book',desc:'回顾这一周，重新出发'},{key:'question',label:'提问答疑',icon:'chat',desc:'带来一个真实的困惑'},{key:'post',label:'发布动态',icon:'pen',desc:'分享思考与日常'},{key:'goodnews',label:'我要报喜',icon:'spark',desc:'庆祝自己的一个小进步'}]},methods:{noop:function(){},close:function(){this.triggerEvent('close');},pick:function(e){this.triggerEvent('select',{key:e.currentTarget.dataset.key});}}});

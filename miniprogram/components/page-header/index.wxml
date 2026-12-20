@@ -1,0 +1,2 @@
+<view class="platform-space" style="height:{{platformHeight}}px"></view>
+<view class="top"><view class="head-copy"><view class="eyebrow">只管去做 · {{year}}</view><view class="ui-h1">{{title}}</view></view><view class="row head-tools"><button class="ui-button growthchip" bindtap="growth" aria-label="我的生长值">🌱 {{score}}</button><button class="ui-button" bindtap="search" aria-label="搜索"><ui-icon name="search"/></button><button class="ui-button" bindtap="notifications" aria-label="消息通知"><ui-icon name="bell"/><text wx:if="{{unread}}" class="dot">•</text></button></view></view>

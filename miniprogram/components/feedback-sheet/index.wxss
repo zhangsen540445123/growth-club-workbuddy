@@ -1,1 +1,2 @@
-
+@import "../../styles/base.wxss";
+:host{display:block}.activity-summary{margin-top:12px}

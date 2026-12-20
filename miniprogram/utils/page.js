@@ -13,5 +13,5 @@ function resolveMediaUrl(value){
   return origin+'/api/files/public/'+(text.split('/').pop()||'');
 }
 function mediaUrl(path,url){if(url)return resolveMediaUrl(url);if(!path)return '';return resolveMediaUrl(path);}
-function toast(title){wx.showToast({title:String(title||'').slice(0,18),icon:'none',duration:2200});}
+function toast(title,options){require('./toast').show(String(title||''),options);}
 module.exports={app,setTab,pickUrl,mediaUrl,resolveMediaUrl,toast};

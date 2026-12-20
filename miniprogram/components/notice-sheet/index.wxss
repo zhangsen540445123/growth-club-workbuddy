@@ -1,1 +1,2 @@
-
+@import "../../styles/base.wxss";
+:host{display:block}.fixed-sheet{height:min(78vh,620px);max-height:none;display:flex;flex-direction:column;overflow:hidden}.notification-scroll{flex:1;min-height:0}.notify-note{margin:10px 0}.notify-card{margin-top:10px}.unread{color:#e88943}

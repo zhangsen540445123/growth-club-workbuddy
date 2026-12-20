@@ -1,1 +1,20 @@
+.lesson-description{margin:10px 0}.lesson-divider{border-top:1px solid #e5e9df;margin:16px 0}.course-video{width:100%;border-radius:12px;background:#1b211e}.playback-note{font-size:12px;margin-top:10px}
+.ui-button.learned-toggle{display:inline-block;margin:0;width:auto}
 
+.course-video-frame{position:relative;display:inline-block;vertical-align:baseline;width:100%;border-radius:12px;background:#1b211e;overflow:hidden}
+.course-video{position:absolute;left:0;top:0}
+.media-controls{position:absolute;left:0;right:0;bottom:0;height:96px;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.94));border-radius:0 0 12px 12px}
+.media-controls-row{position:absolute;left:0;right:0;bottom:24px;height:48px;display:flex;align-items:center}
+.ui-button.media-button{display:flex;align-items:center;justify-content:center;width:48px;height:48px;flex-shrink:0;color:#fff}
+.media-icon{display:block;width:16px;height:16px}
+.media-time{font-family:Arial,sans-serif;font-size:14px;line-height:normal;white-space:nowrap}
+.media-controls-spacer{flex:1;min-width:0}.media-volume{opacity:.6}
+.media-track{position:absolute;left:16px;right:16px;bottom:18px;height:3px;background:rgba(255,255,255,.6);border-radius:2px;overflow:hidden}.media-track-fill{height:100%;background:#fff}
+.media-seek{position:absolute;left:16px;right:16px;bottom:4px;height:32px;margin:0;opacity:0}
+.media-menu{position:absolute;right:20px;bottom:26px;width:192px;background:#fff;color:#202124;box-shadow:0 2px 8px #0006;z-index:2}
+.ui-button.media-menu-item{display:flex;align-items:center;width:100%;min-height:48px;height:48px;padding:0 16px;font-family:Arial,sans-serif;font-size:13px;text-align:left}
+.media-menu-icon{width:24px;height:24px;margin-right:16px;flex-shrink:0}
+.media-rate-list{height:240px}.ui-button.media-rate-item{padding-left:56px}.media-rate-check{margin-left:auto;color:#4285f4}
+.media-failed{background:#333}.media-controls-failed .media-button{opacity:.4}
+
+.media-picture-icon{position:relative;border:2px solid #000;border-radius:2px;width:22px;height:16px;margin-left:1px;margin-right:17px}.media-picture-icon>view{position:absolute;right:2px;bottom:2px;width:10px;height:6px;background:#000}

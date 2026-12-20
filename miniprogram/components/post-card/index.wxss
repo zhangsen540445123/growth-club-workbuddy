@@ -1,1 +1,3 @@
-.post{margin:12px 14px}.post h3{margin:0 0 3px}.post .body{display:block;margin-top:12px;line-height:1.8;white-space:pre-wrap;overflow-wrap:anywhere}.post-img{width:100%;border-radius:12px;margin-top:10px}.replyline input{height:40px;padding:8px 10px;font-size:14px}.reply .link{display:inline;margin-left:5px;min-height:0;padding:0}
+@import "../../styles/base.wxss";
+:host{display:block}.post{margin-bottom:12px}.inline-link{display:inline-flex;vertical-align:baseline}.gcw-sep{display:inline-block;margin:0 9px;color:#a8b5a0;font-weight:400}.own-action{display:inline-flex;vertical-align:baseline}.preview{display:inline-block;vertical-align:baseline;border-radius:10px;margin-top:8px}
+.image-failure{width:80px;height:25.59375px;font-size:16px;line-height:25.59375px;white-space:nowrap}.image-failure-icon{display:inline-block;width:16px;height:16px;vertical-align:baseline}

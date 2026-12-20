@@ -13,7 +13,8 @@
     "navigationBarBackgroundColor": "#F8F8F2",
     "navigationBarTextStyle": "black",
     "backgroundColor": "#E1E8DC",
-    "backgroundTextStyle": "light"
+    "backgroundTextStyle": "light",
+    "navigationStyle": "custom"
   },
   "tabBar": {
     "custom": true,
@@ -39,6 +40,9 @@
         "text": "我的"
       }
     ]
+  },
+  "usingComponents": {
+    "member-toast": "/components/member-toast/index"
   },
   "style": "v2",
   "sitemapLocation": "sitemap.json",

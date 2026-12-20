@@ -1,1 +1,3 @@
-
+@import "../../styles/base.wxss";
+.growth-summary + .ui-button.full{margin-top:26px}
+:host{display:block}.growth-total{margin-top:15px}.growth-score{font-size:36px}.medals-heading{margin-top:18px}.hidden-surprise{font-size:44px;line-height:80px}.growth-note{margin:15px 0}.gift-art{width:90px;height:90px}

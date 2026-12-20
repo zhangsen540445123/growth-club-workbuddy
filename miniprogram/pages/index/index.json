@@ -5,6 +5,9 @@
     "plus-menu": "/components/plus-menu/index",
     "notice-sheet": "/components/notice-sheet/index",
     "growth-center": "/components/growth-center/index",
-    "feedback-sheet": "/components/feedback-sheet/index"
+    "feedback-sheet": "/components/feedback-sheet/index",
+    "ui-icon": "/components/ui-icon/index",
+    "page-header": "/components/page-header/index",
+    "member-overlays": "/components/member-overlays/index"
   }
 }

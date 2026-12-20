@@ -1,0 +1,5 @@
+@import "../../styles/base.wxss";
+:host{display:block}.reward-mask{z-index:50}.celebrate{position:fixed;inset:0;z-index:50;pointer-events:none;display:flex;align-items:center;justify-content:center}.message{background:#fffaf0;border-radius:24px;padding:20px;max-width:90%;text-align:center;box-shadow:0 10px 70px #28412b44;animation:pop .5s ease-out}.celebrate-icon{font-size:38px}.confetti{position:absolute;top:50%;left:50%;width:8px;height:13px;background:var(--c);animation:burst 1.7s ease-out both;transform:translate(-50%,-50%)}.gift-art{width:90px;height:90px}
+@keyframes burst{0%{opacity:1;transform:translate(-50%,-50%) scale(.3)}85%{opacity:1}100%{opacity:0;transform:translate(var(--x),var(--y)) rotate(var(--r))}}
+@keyframes pop{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}
+@media(prefers-reduced-motion:reduce){.message,.confetti{animation:none}.confetti{display:none}}

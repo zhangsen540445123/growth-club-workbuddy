@@ -1,0 +1,32 @@
+const {request}=require('../services/request');
+const {toast}=require('../utils/errorMap');
+const store=require('../utils/identityStore');
+const model=require('../utils/ui-model');
+module.exports=Behavior({
+  data:{bound:false,pending:false,loginBusy:false,loading:true,state:{notifications:[],config:{notices:[],reviewQuestions:[]}},year:new Date().getFullYear(),month:new Date().getMonth()+1,score:0,unread:false,userId:'',displayName:'我',uiPanel:'',uiCourseId:0,uiPost:{},uiQuestionId:0,drafts:{},replyReset:{},uiQuery:'',rewardInfo:{},allCourses:[],doneMap:{},likedMap:{},savedMap:{},notifications:[],notices:[],monthTitles:{}},
+  methods:{
+    loadMember:function(){const that=this;return getApp().login(false).then(function(r){return that.acceptLogin(r);}).catch(function(e){that.loginFailure(e);});},
+    acceptLogin:function(r){this.setData({loading:false,loginBusy:false});if(r&&r.requiresPhone){this.setData({bound:false,pending:true});return;}if(r&&r.requiresLogin){this.setData({bound:false,pending:false});return;}this.setData(Object.assign({bound:true,pending:false,drafts:store.readDrafts()},model.summary(getApp().globalData.state||{})));if(this.applyState)this.applyState(getApp().globalData.state||{});},
+    loginFailure:function(e){this.setData({loginBusy:false,loading:false});if(e&&e.code==='auth_cancelled')return wx.showToast({title:'已取消微信授权',icon:'none'});if(e&&e.code==='membership_required'){this.setData({bound:false,pending:true});return;}toast(e);},
+    login:function(){if(this.data.loginBusy)return;const that=this;this.setData({loginBusy:true});getApp().login(true).then(function(r){that.acceptLogin(r);if(r&&r.requiresPhone){wx.showToast({title:'微信授权成功，请继续授权手机号',icon:'none',duration:2500});return;}if(r&&r.requiresLogin)return;wx.showToast({title:'登录成功',icon:'success'});}).catch(function(e){that.loginFailure(e);});},
+    getPhone:function(e){const detail=e.detail||{},that=this;if(!detail.code){require('../services/auth').handlePhoneAuthFailure(detail);return;}wx.showLoading({title:'认领会员中...'});require('../services/auth').bindPhone(detail.code).then(function(r){wx.hideLoading();if(r&&r.state){getApp().globalData.state=r.state;store.cacheState(r.state);that.acceptLogin(r);}else that.loadMember();wx.showToast({title:'登录成功',icon:'success'});}).catch(function(err){wx.hideLoading();toast(err);});},
+    refresh:function(){const that=this;return getApp().refreshState().then(function(st){if(st)that.acceptLogin({state:st});else that.loadMember();}).catch(toast);},
+    openPanel:function(panel){if(!this.data.bound)return this.login();this.setData({uiPanel:panel});},
+    openPlus:function(){this.openPanel('plus');},openGrowth:function(){this.openPanel('growth');},openNotifications:function(){this.openPanel('notifications');},openSearch:function(){this.openPanel('search');},openReview:function(){this.openPanel('review');},openFeedback:function(){this.openPanel('feedback');},openQuestion:function(){this.openPanel('question');},
+    overlayVisibility:function(e){const bar=this.getTabBar&&this.getTabBar()||this.selectComponent&&this.selectComponent('#detail-tab-bar');if(bar)bar.setData({overlayOpen:!!(e.detail&&e.detail.open)});},
+    closeUi:function(){this.setData({uiPanel:''});},showReward:function(r){r=r||{};this.setData({rewardInfo:Object.assign({},r,{nonce:Date.now()})});if(r.points)toast('生长值 +'+r.points);},uiDone:function(e){this.closeUi();this.showReward(e&&e.detail);this.refresh();},
+    uiAction:function(e){const d=e.detail||{};if(d.action==='search'){getApp().globalData.squareSearch=d.query||'';if(this.data.pageKey==='home'){this.setData({query:d.query||'',filter:'全部'});this.updatePosts();}else wx.switchTab({url:'/pages/index/index'});}else if(d.action==='course')wx.navigateTo({url:'/pages/course-detail/course-detail?id='+d.id+(d.postId?'&postId='+encodeURIComponent(d.postId):'')});else if(d.action==='question'){getApp().globalData.questionTarget=d.id;wx.switchTab({url:'/pages/qa/qa'});}else if(d.action==='post'){getApp().globalData.postTarget=d.id;wx.switchTab({url:'/pages/index/index'});}else if(d.action==='refresh')this.refresh();},
+    saveReplyDraft:function(e){const d=e.detail;store.writeDraft('reply:'+d.postId,d.body||'');},
+    postAction:function(e){const d=e.detail||{},p=d.post||{},a=d.action,that=this;let action;
+      if(a==='course')return wx.navigateTo({url:'/pages/course-detail/course-detail?id='+p.task});
+      if(a==='edit'){this.setData({uiPost:p,uiCourseId:Number(p.task)||0,uiPanel:'edit'});return;}
+      if(a==='assignment'){this.setData({uiCourseId:Number(p.task)||0,uiPanel:'assignment'});return;}
+      if(a==='delete'){wx.showModal({title:'删除动态',content:'确定删除这条动态吗？删除后不可恢复。',success:function(m){if(m.confirm)request('/member/posts/'+p.id,{method:'DELETE'}).then(function(){that.refresh();}).catch(toast);}});return;}
+      if(a==='delete-reply'){wx.showModal({title:'删除回复',content:'确定删除这条回复吗？',success:function(m){if(m.confirm)request('/member/comments/'+d.id,{method:'DELETE'}).then(function(){that.refresh();}).catch(toast);}});return;}
+      if(a==='like')action=request('/member/posts/'+p.id+'/like',{method:'POST'});
+      if(a==='bookmark')action=request('/member/posts/'+p.id+'/bookmark',{method:'POST'});
+      if(a==='send-reply'){if(!String(d.body||'').trim())return toast('先写下一句鼓励吧');action=request('/member/comments',{method:'POST',data:{postId:p.id,body:d.body,toName:d.toName||null}}).then(function(r){store.clearDraft('reply:'+p.id);const resets=Object.assign({},that.data.replyReset);resets[p.id]=(resets[p.id]||0)+1;that.setData({replyReset:resets,drafts:store.readDrafts()});return r;});}
+      if(action)action.then(function(r){that.showReward(r);return that.refresh();}).catch(toast);
+    }
+  }
+});

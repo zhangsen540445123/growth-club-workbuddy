@@ -1,6 +1,11 @@
 {
   "navigationBarTitleText": "学习与成长",
   "usingComponents": {
-    "image-uploader": "/components/image-uploader/index"
+    "image-uploader": "/components/image-uploader/index",
+    "ui-icon": "/components/ui-icon/index",
+    "page-header": "/components/page-header/index",
+    "member-overlays": "/components/member-overlays/index",
+    "post-card": "/components/post-card/index",
+    "custom-tab-bar": "/custom-tab-bar/index"
   }
 }

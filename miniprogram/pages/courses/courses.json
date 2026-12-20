@@ -1,1 +1,9 @@
-{"navigationBarTitleText":"课程"}
+{
+  "navigationBarTitleText": "课程",
+  "usingComponents": {
+    "ui-icon": "/components/ui-icon/index",
+    "page-header": "/components/page-header/index",
+    "member-overlays": "/components/member-overlays/index",
+    "post-card": "/components/post-card/index"
+  }
+}

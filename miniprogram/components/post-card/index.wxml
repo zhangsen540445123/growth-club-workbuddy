@@ -1,32 +1,14 @@
-<view class="card post">
-  <view wx:if="{{post.pinned}}" class="pin">📌 {{post.name}} 置顶</view>
-  <view class="row between">
-    <view class="row"><view class="avatar">{{post.name?post.name[0]:'会'}}</view><view><h3>{{post.title||post.tag}}</h3><small>{{post.name}} · {{post.tag}}</small></view></view>
-    <text wx:if="{{post.featured}}" class="pill">精选</text>
-  </view>
-  <text class="body {{expanded||!long?'':'folded'}}">{{post.body}}</text>
-  <button wx:if="{{long&&!expanded}}" class="link" bindtap="toggleFold">查看全文 ›</button>
-  <button wx:if="{{long&&expanded}}" class="link" bindtap="toggleFold">收起</button>
-  <image wx:if="{{image}}" class="post-img" src="{{image}}" mode="widthFix" bindtap="preview"/>
-  <view class="row" style="margin-top:10px;flex-wrap:wrap">
-    <text class="tag">{{post.tag}}</text><text wx:if="{{post.private}}" class="tag">· 仅自己可见</text>
-  </view>
-  <view class="post-actions">
-    <button class="{{liked?'on':''}}" data-action="like" bindtap="emit">{{liked?'♥':'♡'}} {{post.likes||0}}</button>
-    <button data-action="reply" bindtap="emit">💬 {{post.tag==='我要报喜'?'送一句鼓励':'回应'}} {{post.replies.length||''}}</button>
-    <view class="grow"></view>
-    <button class="{{saved?'on':''}}" data-action="bookmark" bindtap="emit">{{saved?'▮':'▯'}}</button>
-    <button wx:if="{{canEdit}}" data-action="edit" bindtap="emit">编辑</button>
-    <button wx:if="{{canEdit}}" data-action="delete" bindtap="emit">删除</button>
-  </view>
-  <view wx:for="{{post.replies}}" wx:key="id" class="reply">
-    <b>{{item.name}}{{item.to?' 回复 '+item.to:''}}：</b>{{item.text}}
-    <button class="link" data-action="reply-to" data-item="{{item}}" bindtap="emit">回复</button>
-    <button wx:if="{{item.owner===selfId}}" class="link" data-action="delete-reply" data-id="{{item.id}}" bindtap="emit">删除</button>
-  </view>
-  <view wx:if="{{!post.private}}" class="replyline" style="display:flex;gap:6px;margin-top:8px">
-    <input class="grow" placeholder="说一句温暖的话…" value="{{replyDraft}}" bindinput="inputReply"/>
-    <button class="secondary" data-action="send-reply" bindtap="emit">送出</button>
-  </view>
-  <view wx:if="{{post.feedback}}" class="reply"><b>成长会团队：</b>{{post.feedback}}</view>
+<view class="card post" id="post-{{post.id}}">
+  <view wx:if="{{post.pinned}}" class="pin">⌖ 官方置顶</view>
+  <view class="row"><view class="avatar">{{avatarText}}</view><view class="grow"><text class="ui-bold">{{author}}</text><view class="muted">{{post.name==='邹小强'?'主理人':'成长会会员'}} · {{dateText}}{{post.private?' · 私人记录':''}}</view></view><text wx:if="{{post.featured}}" class="pill">精选</text></view>
+  <view class="tag"># {{post.tag}}</view><view class="ui-h3">{{post.title}}</view>
+  <button wx:if="{{post.task!==null&&post.task!==undefined}}" class="ui-button link" data-action="course" bindtap="emit">所属课程：{{courseTitle}} ›</button>
+  <text class="post-body {{long&&!expanded?'folded':''}}">{{post.body}}</text><button wx:if="{{long}}" class="ui-button link" bindtap="toggleFold">{{expanded?'收起':'全文'}}</button>
+  <view wx:if="{{image}}" class="preview-frame"><view wx:if="{{imageFailed}}" class="preview image-failure" aria-label="分享图片加载失败"><image class="image-failure-icon" src="/assets/ui/broken-image.png"/><text>分享图片</text></view><image hidden="{{imageFailed}}" class="preview" src="{{image}}" data-src="{{image}}" style="width:{{imageWidth}}px;height:{{imageHeight}}px" mode="aspectFit" bindload="imageLoad" binderror="imageError" bindtap="preview"/></view>
+  <button wx:if="{{canEdit&&post.task!==null&&post.task!==undefined}}" class="ui-button link own-action" data-action="assignment" bindtap="emit">编辑我的作业</button>
+  <button wx:if="{{canEdit}}" class="ui-button link own-action" data-action="edit" bindtap="emit">编辑 / 删除</button>
+  <view wx:if="{{post.feedback}}" class="reply"><text class="ui-bold">{{post.feedbackName||'成长会团队'}}：</text>{{post.feedback}}</view>
+  <view class="post-actions"><button class="ui-button {{liked?'on':''}}" data-action="like" bindtap="emit" aria-label="点赞"><ui-icon name="heart" tone="{{liked?'on':'muted'}}"/>{{post.likes||0}}</button><button class="ui-button" bindtap="focusReply"><ui-icon name="chat" tone="muted"/>{{post.tag==='我要报喜'?'送一句鼓励':'回应'}} {{post.replies.length||''}}</button><view class="grow"></view><button class="ui-button {{saved?'on':''}}" data-action="bookmark" bindtap="emit" aria-label="收藏"><ui-icon name="bookmark" tone="{{saved?'on':'muted'}}"/></button></view>
+  <view wx:for="{{post.replies}}" wx:key="id" class="reply"><text class="ui-bold">{{item.name}}{{item.to?' 回复 '+item.to:''}}：</text>{{item.text}} <button class="ui-button link inline-link" data-item="{{item}}" bindtap="focusReply">回复</button><block wx:if="{{item.owner===selfId}}"><text class="gcw-sep">/</text><button class="ui-button link inline-link" data-action="delete-reply" data-id="{{item.id}}" bindtap="emit">删除</button></block></view>
+  <view wx:if="{{!post.private}}" class="replyline"><input class="ui-input" placeholder-class="ui-placeholder" placeholder="{{toName?'回复 '+toName+'…':'说一句温暖的话…'}}" value="{{replyDraft}}" focus="{{replyFocus}}" bindblur="blurReply" bindinput="inputReply"/><button class="ui-button secondary" data-action="send-reply" bindtap="emit">送出</button></view>
 </view>

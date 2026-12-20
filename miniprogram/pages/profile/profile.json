@@ -1,6 +1,9 @@
 {
   "navigationBarTitleText": "成长档案",
   "usingComponents": {
-    "image-uploader": "/components/image-uploader/index"
+    "image-uploader": "/components/image-uploader/index",
+    "ui-icon": "/components/ui-icon/index",
+    "page-header": "/components/page-header/index",
+    "profile-sheet": "/components/profile-sheet/index"
   }
 }

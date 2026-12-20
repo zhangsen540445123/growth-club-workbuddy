@@ -28,8 +28,18 @@ Page({
     goals: ['', '', '', '', '', '', '', '', ''],
     reviewList: []
   },
+  back: function () { wx.navigateBack(); },
+  profileUpdated: function () { this.load(); },
   onShow: function () {
-    this.load();
+    const that = this;
+    app().globalData.profileTarget = true;
+    wx.switchTab({
+      url: '/pages/mine/mine',
+      fail: function () {
+        delete app().globalData.profileTarget;
+        that.load();
+      }
+    });
   },
   load: function () {
     const that = this;

@@ -1,11 +1,1 @@
-<view wx:if="{{show}}" class="sheet-mask" catchtap="close"><view class="sheet" catchtap="noop"><view class="handle"></view>
-<view class="row between"><h2>消息通知</h2><button class="link" bindtap="close">关闭</button></view>
-<view class="tabs"><button wx:for="{{tabs}}" wx:key="*this" class="{{tab===item?'active':''}}" data-tab="{{item}}" bindtap="tabChange">{{item}}</button></view>
-<button class="link" bindtap="readAll">全部标记已读</button>
-<view wx:for="{{items}}" wx:key="id" class="reply" data-item="{{item}}" bindtap="open">
-  <view class="row between"><b>{{item.title}}</b><text wx:if="{{!item.read}}" style="color:#e88943">●</text></view>
-  <text class="muted">{{item.body}}</text><br/><small>{{item.dateText}}</small>
-</view>
-<view wx:for="{{notices}}" wx:key="id" class="reply" data-notice="{{item}}" bindtap="openNotice"><b>公告 · {{item.title}}</b><br/><text class="muted">{{item.body}}</text></view>
-<view wx:if="{{!items.length&&!notices.length}}" class="empty">暂无这类通知</view>
-</view></view>
+<view wx:if="{{show}}" class="sheet-mask" catchtap="close"><view class="sheet fixed-sheet" catchtap="noop"><view class="handle"></view><view class="row between"><view class="ui-h2">消息通知</view><button class="ui-button sheet-close" bindtap="close" aria-label="关闭"><ui-icon name="x"/></button></view><scroll-view scroll-y class="notification-scroll"><view class="tabs"><button wx:for="{{tabs}}" wx:key="*this" class="ui-button {{tab===item?'active':''}}" data-tab="{{item}}" bindtap="tabChange">{{item}}</button></view><view class="ui-p muted notify-note">打开消息中心不会自动标记已读；点「查看详情」才会把这一条记为已读。</view><button class="ui-button link" bindtap="readAll">全部标记已读</button><view wx:for="{{items}}" wx:key="id" class="card notify-card"><text class="ui-bold"><text wx:if="{{!item.read}}" class="unread">• </text>{{item.title||'新消息'}}</text><view class="ui-p">{{item.body}}</view><text class="ui-small">{{item.dateText}}</text><view><button class="ui-button link" data-item="{{item}}" bindtap="open">查看详情 ›</button></view></view><view wx:for="{{visibleNotices}}" wx:key="id" class="card notify-card"><text class="ui-bold">{{item.title}}</text><view class="ui-p">{{item.body}}</view><text class="ui-small">{{item.authorName?'发布人：'+item.authorName+' · ':''}}{{item.dateText}}</text><button class="ui-button link" data-notice="{{item}}" bindtap="openNotice">查看全文 ›</button></view><view wx:if="{{!items.length&&!visibleNotices.length}}" class="ui-p empty">暂无这类通知</view></scroll-view></view></view>

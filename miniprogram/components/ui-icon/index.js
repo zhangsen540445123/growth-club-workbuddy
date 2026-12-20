@@ -1,0 +1,1 @@
+Component({properties:{name:{type:String,value:'spark'},tone:{type:String,value:'green'},size:{type:Number,value:22}},data:{src:''},observers:{'name,tone':function(name,tone){this.setData({src:'/assets/ui/'+name+'-'+tone+'.png'});}}});

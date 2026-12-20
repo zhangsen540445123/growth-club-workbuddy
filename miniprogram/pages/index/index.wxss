@@ -1,1 +1,6 @@
+.more-posts{width:100%;margin-top:12px}
+.hero-arrow{position:absolute;right:4px;top:9px;width:22px;height:22px;opacity:.75;pointer-events:none}
 
+.tabs{display:block;height:44px;padding:0;overflow:visible}.tabs-inner{display:flex;gap:16px;min-width:100%;white-space:nowrap;padding:0 2px}
+.notice>.ui-button{display:inline-block;vertical-align:baseline;padding:2px 6px}
+@media(max-width:360px){.tabs-inner{gap:12px}}

@@ -1,2 +1,69 @@
-const app=()=>getApp();const {request}=require('../../services/request');const {toast}=require('../../utils/errorMap');
-Page({data:{id:0,course:{},done:false,position:0,positionText:'',myPostId:0,body:'',imagePath:'',visibilityIndex:0,visibilityLabels:['成长会会员可见','仅自己可见']},onLoad:function(q){this.setData({id:Number(q.id)||0});},onShow:function(){this.load();},load:function(){const that=this;app().login(false).then(function(){const st=app().globalData.state||{};const c=((st.config||{}).courses||[]).find(function(x){return x.id===that.data.id;});if(!c){that.setData({course:{}});return;}const done=(st.done||[]).indexOf(c.id)>=0;const mine=(st.posts||[]).find(function(p){return p.kind==='assignment'&&Number(p.task)===Number(c.id)&&p.name==='我';});that.setData({course:c,done:done,myPostId:mine?mine.id:0,body:mine?mine.body:'',imagePath:mine?(mine.image_path||''):''});});},playVideo:function(){const c=this.data.course;if(!c.url)return toast('课程视频链接待配置');request('/member/courses/'+c.id+'/view',{method:'POST'}).then(function(r){getApp().globalData.playCourse={id:c.id,url:c.url,position:r.position||0};wx.navigateTo({url:'/pages/video/video'});}).catch(toast);},toggleDone:function(){const that=this;request('/member/courses/'+this.data.id+'/mark',{method:'POST',data:{courseId:this.data.id,completed:!this.data.done}}).then(function(r){if(r.points)toast('生长值 +'+r.points);that.load();}).catch(toast);},inputBody:function(e){this.setData({body:e.detail.value});},imageChanged:function(e){this.setData({imagePath:e.detail.path||''});},changeVisibility:function(e){this.setData({visibilityIndex:Number(e.detail.value)});},submit:function(){const that=this;if(!String(this.data.body||'').trim())return toast('先写下你的真实思考吧。');request('/member/posts',{method:'POST',data:{id:this.data.myPostId||null,tag:'作业打卡',title:this.data.course.title||'',body:this.data.body,visibility:this.data.visibilityIndex===0?'public':'private',courseId:this.data.id,imagePath:this.data.imagePath||null,kind:'assignment'}}).then(function(r){if(r.points)toast('生长值 +'+r.points);that.load();}).catch(toast);}});
+const memberUi=require('../../behaviors/member-ui');const model=require('../../utils/ui-model');const {request}=require('../../services/request');const {toast}=require('../../utils/errorMap');
+function videoTime(value){value=Math.max(0,Math.floor(Number(value)||0));return Math.floor(value/60)+':'+String(value%60).padStart(2,'0');}
+Page({
+  behaviors:[memberUi],
+  data:{pageKey:'detail',id:0,course:{},done:false,myPostId:0,workFilter:'伙伴作业',workTabs:['伙伴作业','精选作业','我的作业'],visiblePosts:[],videoShow:false,videoPosition:0,videoHeight:150,videoPlaying:false,videoMuted:false,videoFailed:false,videoControlsVisible:true,videoCurrentText:'0:00',videoDurationText:'0:00',videoSeekValue:0,videoMenu:'',videoRate:1,videoRates:[0.25,0.5,0.75,1,1.25,1.5,1.75,2],videoRateScroll:48},
+  onLoad:function(q){const postId=Number(q.postId)||0;this.notificationPostId=postId;this.setData({id:Number(q.id)||0,workFilter:postId?'我的作业':'伙伴作业'});},
+  onShow:function(){this.loadMember();},
+  applyState:function(st){const c=(this.data.allCourses||[]).find((c)=>Number(c.id)===this.data.id)||{},mine=(st.posts||[]).find((p)=>p.name==='我'&&Number(p.task)===this.data.id);this.setData({course:c,done:!!this.data.doneMap[c.id],myPostId:mine?mine.id:0});this.updatePosts();},
+  updatePosts:function(){const that=this,posts=model.works(this.data.state.posts,this.data.id,this.data.workFilter);this.setData({visiblePosts:posts},function(){const id=that.notificationPostId;if(id&&posts.some(function(p){return Number(p.id)===id;})){that.notificationPostId=0;wx.pageScrollTo({selector:'#work-post-'+id,duration:0});}});},
+  changeWorkFilter:function(e){this.setData({workFilter:e.currentTarget.dataset.tab});this.updatePosts();},
+  back:function(){wx.navigateBack();},
+  playVideo:function(){
+    const c=this.data.course,that=this;
+    if(!/^https?:\/\//i.test(c.url||''))return toast('正式课程链接尚未配置');
+    request('/member/courses/'+c.id+'/view',{method:'POST'}).then(function(r){
+      const position=Math.max(0,Number(r.position)||0);
+      that.lastPosition=position;that.lastReportedPosition=position;that.videoCompleted=false;that.videoDuration=0;
+      that.setData({videoShow:true,videoPosition:position,videoHeight:150,videoPlaying:false,videoMuted:false,videoFailed:false,videoControlsVisible:true,videoCurrentText:'0:00',videoDurationText:'0:00',videoSeekValue:0,videoMenu:'',videoRate:1});
+    }).catch(toast);
+  },
+  videoMetadata:function(e){
+    const detail=e.detail||{},duration=Number(detail.duration)||0,position=this.data.videoPosition;
+    this.videoDuration=duration;const displayPosition=position>0&&position<duration-2?position:0;this.setData({videoFailed:false,videoCurrentText:videoTime(displayPosition),videoDurationText:videoTime(duration),videoSeekValue:duration?Math.min(1000,Math.max(0,displayPosition/duration*1000)):0});
+    if(Number(detail.width)>0&&Number(detail.height)>0){
+      const width=wx.getSystemInfoSync().windowWidth,sheetWidth=Math.min(480,width),padding=width<=360?24:32;
+      this.setData({videoHeight:(sheetWidth-padding)*Number(detail.height)/Number(detail.width)});
+    }
+    if(position>0&&position<duration-2)toast('已回到上次播放位置');
+    else if(position>0&&duration>0){this.lastPosition=0;this.lastReportedPosition=0;wx.createVideoContext('course-video',this).seek(0);}
+  },
+  closeVideo:function(){clearTimeout(this.videoControlsTimer);if(!this.videoCompleted)this.reportVideo(false);this.setData({videoShow:false,videoMenu:''});},
+  videoProgress:function(e){
+    const position=Number(e.detail.currentTime);if(!isFinite(position))return;
+    this.lastPosition=position;this.setData({videoCurrentText:videoTime(position),videoSeekValue:this.videoDuration?Math.min(1000,Math.max(0,position/this.videoDuration*1000)):0});
+    if(Math.abs(position-(this.lastReportedPosition||0))>=10){this.lastReportedPosition=position;this.reportVideo(false);}
+  },
+  videoPaused:function(){clearTimeout(this.videoControlsTimer);this.setData({videoPlaying:false,videoControlsVisible:true});if(!this.videoCompleted&&this.lastPosition>0)this.reportVideo(false);},
+  videoEnded:function(e){this.videoCompleted=true;const duration=Number(e&&e.detail&&e.detail.duration)||this.videoDuration;if(duration>0)this.lastPosition=duration;this.setData({videoPlaying:false,videoControlsVisible:true,videoCurrentText:videoTime(this.lastPosition),videoSeekValue:1000});clearTimeout(this.videoControlsTimer);this.reportVideo(true);},
+  videoStarted:function(){
+    const that=this;clearTimeout(this.videoControlsTimer);this.setData({videoPlaying:true,videoControlsVisible:true,videoMenu:''});
+    this.videoControlsTimer=setTimeout(function(){if(that.data.videoShow&&that.data.videoPlaying)that.setData({videoControlsVisible:false});},3000);
+  },
+  videoError:function(){clearTimeout(this.videoControlsTimer);this.setData({videoFailed:true,videoPlaying:false,videoControlsVisible:true,videoCurrentText:videoTime(this.videoDuration?this.lastPosition:0),videoDurationText:videoTime(this.videoDuration),videoSeekValue:0,videoMenu:''});},
+  toggleVideoControls:function(){this.setData({videoControlsVisible:!this.data.videoControlsVisible,videoMenu:''});},
+  toggleVideoPlay:function(){
+    const video=wx.createVideoContext('course-video',this);
+    if(this.data.videoPlaying)video.pause();else{if(this.videoCompleted){this.videoCompleted=false;this.lastPosition=0;this.lastReportedPosition=0;video.seek(0);}video.play();}
+  },
+  seekVideo:function(e){const value=Math.max(0,Math.min(1000,Number(e.detail.value)||0)),position=value/1000*(this.videoDuration||0);this.setData({videoSeekValue:value,videoCurrentText:videoTime(position)});wx.createVideoContext('course-video',this).seek(position);},
+  muteVideo:function(){this.setData({videoMuted:!this.data.videoMuted});},
+  fullscreenVideo:function(){this.setData({videoMenu:''});wx.createVideoContext('course-video',this).requestFullScreen({direction:0});},
+  videoMore:function(){this.setData({videoControlsVisible:true,videoMenu:this.data.videoMenu?'':'main'});},
+  videoRateMenu:function(){this.setData({videoMenu:'rates',videoRateScroll:Math.max(0,(this.data.videoRates.indexOf(this.data.videoRate)-2)*48)});},
+  selectVideoRate:function(e){const value=Number(e.currentTarget.dataset.rate);if(this.data.videoRates.indexOf(value)<0)return;if([0.5,1,1.25,1.5,2].indexOf(value)<0)return toast('当前微信平台不支持该播放速度');wx.createVideoContext('course-video',this).playbackRate(value);this.setData({videoRate:value,videoMenu:''});},
+  pictureInPictureVideo:function(){this.setData({videoMenu:''});toast('微信小程序暂不支持手动开启画中画');},
+  downloadVideo:function(){
+    const that=this;this.setData({videoMenu:''});wx.downloadFile({url:this.data.course.url,success:function(r){if(r.statusCode!==200)return toast('视频下载失败');wx.saveVideoToPhotosAlbum({filePath:r.tempFilePath,success:function(){toast('视频已保存');},fail:toast});},fail:toast});
+  },
+  reportVideo:function(completed){
+    if(!this.data.id)return Promise.resolve();
+    return request('/member/courses/'+this.data.id+'/progress',{method:'POST',data:{position:Math.round(this.lastPosition||0),completed:!!completed}}).catch(function(){});
+  },
+  onHide:function(){clearTimeout(this.videoControlsTimer);if(this.data.videoShow&&!this.videoCompleted)this.reportVideo(false);},
+  onUnload:function(){clearTimeout(this.videoControlsTimer);if(this.data.videoShow&&!this.videoCompleted)this.reportVideo(false);},
+  toggleDone:function(){const that=this;request('/member/courses/mark',{method:'POST',data:{courseId:this.data.id,completed:!this.data.done}}).then(function(r){that.showReward(r);that.refresh();}).catch(toast);},
+  submitAssignment:function(){this.setData({uiPanel:'assignment',uiCourseId:this.data.id});},
+  uiDone:function(e){const r=e.detail||{};this.setData({uiPanel:'',workFilter:'我的作业'});this.showReward(r);this.refresh();},
+  noop:function(){}
+});

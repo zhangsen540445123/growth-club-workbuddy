@@ -1,0 +1,2 @@
+@import "../../styles/base.wxss";
+:host{display:block}.task-title{margin-top:12px}.other-months{padding:15px 0;width:100%;text-align:left}.feedback-item{margin-top:12px}.announcement-detail{margin-top:14px}.preserve-lines{white-space:pre-wrap}

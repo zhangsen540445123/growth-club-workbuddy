@@ -1,1 +1,7 @@
-{"navigationBarTitleText":"课程视频"}
+{
+  "navigationBarTitleText": "课程视频",
+  "usingComponents": {
+    "ui-icon": "/components/ui-icon/index",
+    "page-header": "/components/page-header/index"
+  }
+}

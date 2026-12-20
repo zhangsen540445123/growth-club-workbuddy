@@ -1,6 +1,10 @@
 {
   "navigationBarTitleText": "答疑",
   "usingComponents": {
-    "feedback-sheet": "/components/feedback-sheet/index"
+    "feedback-sheet": "/components/feedback-sheet/index",
+    "ui-icon": "/components/ui-icon/index",
+    "page-header": "/components/page-header/index",
+    "member-overlays": "/components/member-overlays/index",
+    "post-card": "/components/post-card/index"
   }
 }

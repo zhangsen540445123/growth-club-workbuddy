@@ -1,0 +1,5 @@
+@import "../../styles/base.wxss";
+:host{display:block}.profile-summary{margin:12px 0 16px;gap:14px}.profile-avatar{width:64px;height:64px}.profile-name{font-size:18px}.profile-validity{margin-top:16px}
+.sheet>.ui-input{padding-top:0;padding-bottom:0;line-height:49.59375px}
+
+.profile-login-method{position:relative}.profile-phone-action{position:absolute;left:0;top:0;width:100%;height:100%;min-height:0;margin:0;padding:0;border:0;border-radius:0;background:transparent;opacity:0}.profile-phone-action::after{border:0}.profile-identity-help{margin-top:14px}

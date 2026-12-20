@@ -1,9 +1,1 @@
-<view class="tabbar">
-  <view wx:for="{{list}}" wx:key="key" class="tab {{item.key==='plus'?'tab-plus':''}} {{item.key===selected?'active':''}}" data-key="{{item.key}}" bindtap="onTap">
-    <view wx:if="{{item.key==='plus'}}" class="plus">＋</view>
-    <block wx:else>
-      <view class="icon">{{item.icon}}</view>
-      <text>{{item.text}}</text>
-    </block>
-  </view>
-</view>
+<view wx:if="{{!overlayOpen}}" class="tabbar"><button wx:for="{{list}}" wx:key="key" class="ui-button tab {{item.key===selected?'active':''}}" data-key="{{item.key}}" bindtap="onTap"><view wx:if="{{item.key==='plus'}}" class="plus"><ui-icon name="plus" tone="white"/></view><block wx:else><ui-icon name="{{item.icon}}" tone="{{item.key===selected?'green':'tab'}}"/><text>{{item.text}}</text></block></button></view>

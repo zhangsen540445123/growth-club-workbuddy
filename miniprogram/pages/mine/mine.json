@@ -3,6 +3,9 @@
   "usingComponents": {
     "growth-center": "/components/growth-center/index",
     "notice-sheet": "/components/notice-sheet/index",
-    "post-card": "/components/post-card/index"
+    "post-card": "/components/post-card/index",
+    "ui-icon": "/components/ui-icon/index",
+    "page-header": "/components/page-header/index",
+    "member-overlays": "/components/member-overlays/index"
   }
 }

@@ -1,0 +1,60 @@
+:root{--ink:#3b5436;--sage:#78966d;--bg:#f8f8f2;--soft:#e7eddf;--line:#e1e7da;--orange:#e88943}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);font:14px/1.65 -apple-system,BlinkMacSystemFont,'PingFang SC','Microsoft YaHei',sans-serif;color:#293a2a}
+aside{position:fixed;inset:0 auto 0 0;width:238px;background:#edf1e7;border-right:1px solid var(--line);padding:28px 18px calc(28px + env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:5px;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#cbd8c3 transparent}
+aside::-webkit-scrollbar{width:8px}
+aside::-webkit-scrollbar-thumb{background:#cbd8c3;border-radius:8px}
+aside::-webkit-scrollbar-track{background:transparent}
+#nav{flex-shrink:0}
+h1,h2,h3,p{margin:0}
+h1{font-size:26px}
+h2{font-size:19px}
+small,.muted{color:#71866a}
+button,input,select,textarea{font:inherit}
+button{cursor:pointer;border:0;border-radius:8px;background:var(--soft);color:var(--ink);padding:9px 15px}
+button:hover{filter:brightness(.97)}
+button:focus-visible,a:focus-visible{outline:2px solid var(--orange)}
+.primary{background:var(--ink);color:white}
+.danger{background:#f4e5e1;color:#965e50}
+.nav{background:transparent;text-align:left;padding:12px 14px}
+.nav.active{background:#dbe7d2;font-weight:700}
+.brand{display:flex;align-items:center;gap:10px;margin-bottom:30px}
+.brand i{display:grid;place-items:center;background:var(--orange);color:white;width:36px;height:36px;border-radius:10px;font-style:normal;font-size:21px}
+.section{font-size:11px;color:#8a9c81;letter-spacing:1px;padding:15px 14px 4px}
+.bottom{margin-top:auto;flex-shrink:0;font-size:12px;color:#71866a;padding:12px}
+main{margin-left:238px;max-width:1600px;padding:32px 42px}
+.top{display:flex;justify-content:space-between;align-items:center;margin-bottom:24px}
+.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.between{justify-content:space-between}
+.grow{flex:1}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.card{background:#fff;border:1px solid var(--line);border-radius:13px;padding:22px;margin-bottom:16px}
+.metric{font-size:34px;color:var(--ink);font-weight:600}
+.tag{font-size:12px;background:var(--soft);padding:3px 8px;border-radius:5px;color:var(--ink)}
+.bar{height:7px;background:#edf1e8;border-radius:8px;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--sage)}
+table{border-collapse:collapse;width:100%;text-align:left}
+td,th{padding:13px 10px;border-bottom:1px solid #edf0e9;vertical-align:top}
+th{font-size:12px;color:#71866a;font-weight:500}
+td:first-child{max-width:360px}
+input,textarea,select{padding:10px 12px;border:1px solid #d8e2d3;border-radius:8px;background:white;color:inherit;width:100%}
+textarea{min-height:100px;resize:vertical}
+label{display:block;margin:12px 0 5px;color:#71866a;font-size:13px}
+.formgrid{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+.filter{width:auto;min-width:140px}
+.mask{position:fixed;inset:0;background:#263a2860;display:flex;justify-content:flex-end;z-index:10}
+.drawer{width:min(580px,100%);height:100%;background:var(--bg);padding:30px;overflow:auto;box-shadow:0 0 30px #0002}
+.notice{background:#f1e9db;padding:12px 16px;border-radius:8px;margin-bottom:18px;color:#806844}
+.text{white-space:pre-wrap;overflow-wrap:anywhere}
+.empty{padding:25px;text-align:center;color:#71866a}
+a{color:var(--ink)}
+@media(max-width:850px){aside{width:175px;padding:16px 10px}
+main{margin-left:175px;padding:20px}
+.grid{grid-template-columns:repeat(2,1fr)}
+.formgrid{grid-template-columns:1fr}
+.top{align-items:flex-start;gap:12px}
+}
+
+.drawer-mask{position:fixed;inset:0;background:#263a2860;display:flex;justify-content:flex-end;z-index:10}
+input[type=checkbox],input[type=radio]{width:auto;padding:0;min-width:0;accent-color:#3b5436}
+.admin-main{flex:1;min-width:0}.admin-layout{min-height:100vh;display:flex}.drawer-heading{display:flex;align-items:center;justify-content:space-between;margin-bottom:16px}.drawer-close{background:none;font-size:23px;padding:0 8px}.grow{min-width:0}.row>.grow{width:auto}
