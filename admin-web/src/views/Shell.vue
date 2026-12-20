@@ -38,7 +38,8 @@ const activeView=ref(null);let editing=false,refreshTask;
 const visibleGroups=computed(()=>groups.map(g=>[g[0],g[1].filter(item=>canVisit(auth.state,item[1]))]).filter(g=>g[1].length));
 function markEditing(){if(['/rules','/coach','/group'].includes(route.path))editing=true;}
 watch(()=>route.fullPath,()=>{editing=false;});
-const poller=createPoller(async()=>{await loadState();await activeView.value?.refreshData?.();},()=>!document.hidden&&!editing&&!document.querySelector('.drawer-mask')&&!document.activeElement?.matches('input,textarea,select'));
+function canPoll(){return !document.hidden&&!editing&&!document.querySelector('.drawer-mask')&&!document.activeElement?.matches('input,textarea,select');}
+const poller=createPoller(async()=>{const view=activeView.value;await loadState(true);if(canPoll()&&view===activeView.value)await view?.refreshData?.();},canPoll);
 function visibilityChanged(){if(document.hidden)poller.stop();else poller.start();}
 onMounted(()=>{document.addEventListener('visibilitychange',visibilityChanged);visibilityChanged();});
 onBeforeUnmount(()=>{poller.stop();document.removeEventListener('visibilitychange',visibilityChanged);});
@@ -63,6 +64,6 @@ onMounted(()=>media.addEventListener('change',onViewportChange));
 onBeforeUnmount(()=>{media.removeEventListener('change',onViewportChange);if(savedOverflow!==undefined)document.body.style.overflow=savedOverflow;});
 const groups=[['工作台',[['交付总览','/'],['会员与权益','/members'],['邀请与身份','/invites']]],['学习交付',[['课程与作业','/courses'],['作业反馈','/posts'],['成长答疑','/questions'],['作业模板','/templates'],['周复盘模板','/review-questions'],['课程与作业统计','/stats']]],['社区运营',[['动态与报喜','/community'],['通知公告','/notices']]],['陪伴服务',[['悦行教练','/coach'],['目标小组','/group'],['成长反馈','/feedback']]],['系统',[['数据与设置','/system'],['年度管理','/years'],['标签管理','/tags'],['角色权限','/permissions'],['员工后台账号','/staff-accounts'],['生长值规则','/rules'],['成长徽章','/badges'],['操作日志','/logs']]]];
 const title=computed(()=>groups.flatMap(g=>g[1]).find(x=>x[1]===route.path)?.[0]||'运营工作台'),currentYear=computed(()=>auth.state?.meta?.currentYear||new Date().getFullYear()),years=computed(()=>auth.state?.enums?.yearList||[]),roleLabel=computed(()=>auth.state?.enums?.roleLabels?.[auth.state?.role]||'管理员');
-async function loadState(){if(refreshTask)return refreshTask;const token=auth.token;refreshTask=api.get('/admin/state').then(state=>{if(auth.token===token)auth.state=state;}).finally(()=>{refreshTask=null;});return refreshTask;}
+async function loadState(background=false){if(refreshTask)return refreshTask;const token=auth.token;refreshTask=api.get('/admin/state').then(state=>{if(auth.token===token&&(!background||canPoll()))auth.state=state;}).finally(()=>{refreshTask=null;});return refreshTask;}
 async function refresh(){editing=false;error.value='';try{await loadState();}catch(e){error.value=e.message||'加载失败';}}async function exportData(){try{const data=await api.get('/admin/export');const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='growth-club-workbuddy-backup-'+new Date().toISOString().slice(0,10)+'.json';a.click();URL.revokeObjectURL(url);}catch(e){error.value=e.message||'导出失败';}}function logout(){poller.stop();doLogout();location.hash='#/login';}onMounted(refresh);
 </script>
