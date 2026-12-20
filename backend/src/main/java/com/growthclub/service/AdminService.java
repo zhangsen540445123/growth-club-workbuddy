@@ -281,13 +281,23 @@ public class AdminService {
     mapper.setQuestionStatus(id,status); audit.log(actor().id(),actorName(),"set_question","gcw_questions",String.valueOf(id),Maps.map("status",status)); return Maps.map("ok",true);
   }
   public Map<String,Object> logs(int page,int size,String action,String actorSearch) {
+    return logs(page,size,action,actorSearch,null,null,null);
+  }
+  public Map<String,Object> logs(int page,int size,String action,String search,String actorSearch,String from,String to) {
     member.requirePermission("view_logs"); int sz=Math.min(Math.max(size,1),200),pg=Math.max(page,1),off=(pg-1)*sz;
     String where=" WHERE 1=1"; List<Object> args=new ArrayList<>();
-    if (action!=null&&!action.isBlank()) { where+=" AND action=?"; args.add(action); }
-    if (actorSearch!=null&&!actorSearch.isBlank()) { where+=" AND (actor_name LIKE ? OR target_id LIKE ?)"; args.add("%"+actorSearch+"%"); args.add("%"+actorSearch+"%"); }
+    if (action!=null&&!action.isBlank()) { where+=" AND action LIKE ?"; args.add("%"+action+"%"); }
+    if (actorSearch!=null&&!actorSearch.isBlank()) { where+=" AND COALESCE(actor_name,actor_id,'') LIKE ?"; args.add("%"+actorSearch+"%"); }
+    if (search!=null&&!search.isBlank()) { where+=" AND (target_table LIKE ? OR target_id LIKE ? OR CAST(detail AS CHAR) LIKE ?)"; for(int i=0;i<3;i++)args.add("%"+search+"%"); }
+    if (from!=null&&!from.isBlank()) { where+=" AND created_at>=?"; args.add(logDate(from).atStartOfDay()); }
+    if (to!=null&&!to.isBlank()) { where+=" AND created_at<?"; args.add(logDate(to).plusDays(1).atStartOfDay()); }
     int total=Objects.requireNonNull(jdbc.queryForObject("SELECT COUNT(*) FROM gcw_audit_logs"+where,Integer.class,args.toArray())).intValue();
     List<Map<String,Object>> rows=Maps.camelList(jdbc.queryForList("SELECT id,actor_id,actor_name,action,target_table,target_id,detail,created_at FROM gcw_audit_logs"+where+" ORDER BY created_at DESC LIMIT "+sz+" OFFSET "+off,args.toArray()));
     return Maps.map("page",pg,"size",sz,"total",total,"pages",(int)Math.ceil(total/(double)sz),"items",rows);
+  }
+  private LocalDate logDate(String value) {
+    try { return LocalDate.parse(value); }
+    catch (DateTimeException e) { throw ApiException.badRequest("invalid_input","请输入有效的筛选日期。"); }
   }
   @Transactional public Map<String,Object> saveRule(String kind,int points,int dailyCap,boolean enabled) {
     member.requirePermission("manage_rules"); int n=jdbc.update("UPDATE gcw_growth_rules SET points=?,daily_cap=?,enabled=?,updated_at=NOW(3) WHERE kind=?",points,dailyCap,enabled?1:0,kind);
