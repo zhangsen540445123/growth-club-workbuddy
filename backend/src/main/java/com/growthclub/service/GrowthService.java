@@ -66,7 +66,7 @@ public class GrowthService {
         }
       }
     }
-    out.put("points", points);
+    out.put("points", inserted > 0 ? points : 0);
     out.put("badges", newlyAwarded);
     out.put("boxes", newlyBoxed);
     out.put("fresh", inserted > 0);

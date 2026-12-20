@@ -9,6 +9,16 @@ import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
 
 class GrowthServiceTest {
+  @Test void duplicateEventReturnsZeroAwardedPoints() {
+    GrowthMapper mapper=mock(GrowthMapper.class);
+    when(mapper.countReplyEvent("u1",2L)).thenReturn(1);
+    when(mapper.findRule("reply")).thenReturn(Map.of("enabled",1,"points",2,"dailyCap",3));
+    when(mapper.insertLedger("u1","reply","2",2)).thenReturn(0);
+    var result=new GrowthService(mapper,new JsonSupport(new com.fasterxml.jackson.databind.ObjectMapper())).award("u1","reply","2");
+    assertEquals(0,result.get("points"));
+    assertEquals(false,result.get("fresh"));
+    verify(mapper,never()).insertActivity(anyString(),anyString(),anyString());
+  }
   @Test void awardsConfiguredPointsAndVerifiesRealCourseEvent() {
     GrowthMapper mapper=mock(GrowthMapper.class); JsonSupport json=new JsonSupport(new com.fasterxml.jackson.databind.ObjectMapper());
     GrowthService service=new GrowthService(mapper,json);
