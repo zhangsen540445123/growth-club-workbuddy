@@ -20,17 +20,25 @@
       </div>
       <div class="bottom">独立会员社区 V2.2<br>云端数据 · 运营测试版</div>
     </aside>
-    <main class="admin-main" :inert="isMobile && navigationOpen">
+    <main class="admin-main" :inert="isMobile && navigationOpen" @input.capture="markEditing">
       <div class="top"><div><small>成长会 / 运营工作台</small><h1 id="title">{{title}}</h1></div><div class="row"><a :href="auth.state?.config?.memberUrl||'/member/'" target="_blank" rel="noopener">打开会员前台 ↗</a><button @click="exportData">导出云端数据</button></div></div>
       <div class="notice">云端测试版：所有业务操作经统一 API 落库并即时同步会员前台。请勿录入真实会员隐私资料。</div>
       <div v-if="error" class="notice error">{{error}}</div>
-      <router-view :key="route.fullPath" :state="auth.state||{}" :view-year="viewYear||currentYear" @refresh="refresh"/>
+      <router-view :key="route.fullPath" v-slot="{Component}"><component :is="Component" ref="activeView" :state="auth.state||{}" :view-year="viewYear||currentYear" @refresh="refresh"/></router-view>
     </main>
   </div>
 </template>
 <script setup>
 import {computed,ref,onMounted,onBeforeUnmount,nextTick,watch} from 'vue';import {Menu,X} from '@lucide/vue';import {useRoute} from 'vue-router';import {auth,logout as doLogout} from '../auth';import api from '../api';
+import {createPoller} from '../polling';
 const route=useRoute(),error=ref(''),viewYear=ref(0);
+const activeView=ref(null);let editing=false,refreshTask;
+function markEditing(){if(['/rules','/coach','/group'].includes(route.path))editing=true;}
+watch(()=>route.fullPath,()=>{editing=false;});
+const poller=createPoller(async()=>{await loadState();await activeView.value?.refreshData?.();},()=>!document.hidden&&!editing&&!document.querySelector('.drawer-mask')&&!document.activeElement?.matches('input,textarea,select'));
+function visibilityChanged(){if(document.hidden)poller.stop();else poller.start();}
+onMounted(()=>{document.addEventListener('visibilitychange',visibilityChanged);visibilityChanged();});
+onBeforeUnmount(()=>{poller.stop();document.removeEventListener('visibilitychange',visibilityChanged);});
 const media=window.matchMedia('(max-width:767px)'),isMobile=ref(media.matches),navigationOpen=ref(false),menuButton=ref(null),closeButton=ref(null),navigationPanel=ref(null);
 let savedOverflow;
 async function openNavigation(){navigationOpen.value=true;await nextTick();closeButton.value?.focus();}
@@ -52,5 +60,6 @@ onMounted(()=>media.addEventListener('change',onViewportChange));
 onBeforeUnmount(()=>{media.removeEventListener('change',onViewportChange);if(savedOverflow!==undefined)document.body.style.overflow=savedOverflow;});
 const groups=[['工作台',[['交付总览','/'],['会员与权益','/members'],['邀请与身份','/invites']]],['学习交付',[['课程与作业','/courses'],['作业反馈','/posts'],['成长答疑','/questions'],['作业模板','/templates'],['周复盘模板','/review-questions'],['课程与作业统计','/stats']]],['社区运营',[['动态与报喜','/community'],['通知公告','/notices']]],['陪伴服务',[['悦行教练','/coach'],['目标小组','/group'],['成长反馈','/feedback']]],['系统',[['数据与设置','/system'],['年度管理','/years'],['标签管理','/tags'],['角色权限','/permissions'],['生长值规则','/rules'],['成长徽章','/badges'],['操作日志','/logs']]]];
 const title=computed(()=>groups.flatMap(g=>g[1]).find(x=>x[1]===route.path)?.[0]||'运营工作台'),currentYear=computed(()=>auth.state?.meta?.currentYear||new Date().getFullYear()),years=computed(()=>auth.state?.enums?.yearList||[]),roleLabel=computed(()=>auth.state?.enums?.roleLabels?.[auth.state?.role]||'管理员');
-async function refresh(){error.value='';try{auth.state=await api.get('/admin/state');}catch(e){error.value=e.message||'加载失败';}}async function exportData(){try{const data=await api.get('/admin/export');const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='growth-club-workbuddy-backup-'+new Date().toISOString().slice(0,10)+'.json';a.click();URL.revokeObjectURL(url);}catch(e){error.value=e.message||'导出失败';}}function logout(){doLogout();location.hash='#/login';}onMounted(refresh);
+async function loadState(){if(refreshTask)return refreshTask;const token=auth.token;refreshTask=api.get('/admin/state').then(state=>{if(auth.token===token)auth.state=state;}).finally(()=>{refreshTask=null;});return refreshTask;}
+async function refresh(){editing=false;error.value='';try{await loadState();}catch(e){error.value=e.message||'加载失败';}}async function exportData(){try{const data=await api.get('/admin/export');const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download='growth-club-workbuddy-backup-'+new Date().toISOString().slice(0,10)+'.json';a.click();URL.revokeObjectURL(url);}catch(e){error.value=e.message||'导出失败';}}function logout(){poller.stop();doLogout();location.hash='#/login';}onMounted(refresh);
 </script>

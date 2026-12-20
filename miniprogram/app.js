@@ -1,6 +1,7 @@
 const { ensureLogin, getPending, storePending, clearPending } = require('./services/auth');
 const { getToken, setToken } = require('./services/request');
 const identityStore = require('./utils/identityStore');
+const { createPoller } = require('./utils/poller');
 
 App({
   globalData: {
@@ -19,6 +20,24 @@ App({
     this.globalData.openid = pending.openid || '';
     this.globalData.pendingProfile = pending.profile || null;
   },
+  onShow: function () {
+    const app = this;
+    if (!this.statePoller) this.statePoller = createPoller(function () {
+      const page = getCurrentPages().slice(-1)[0];
+      const token = getToken();
+      return app.refreshState().then(function (state) {
+        if ((token === getToken() || (!getToken() && !state)) && page === getCurrentPages().slice(-1)[0] && !page.data.uiPanel && !page.data.videoShow) {
+          page.acceptLogin(state ? { state: state } : { requiresLogin: true });
+        }
+      });
+    }, function () {
+      const page = getCurrentPages().slice(-1)[0];
+      return !!(getToken() && page && page.acceptLogin && page.data.bound && !page.data.uiPanel
+        && !page.data.videoShow && !page.data.loadingMore && !page.data.loginBusy);
+    });
+    this.statePoller.start();
+  },
+  onHide: function () { if (this.statePoller) this.statePoller.stop(); },
   restoreState: function () {
     if (!getToken()) {
       this.globalData.state = null;
@@ -73,7 +92,10 @@ App({
   },
   refreshState: function () {
     const app = this;
-    return ensureLogin(false).then(function (res) {
+    if (app.refreshTask) return app.refreshTask;
+    const token = getToken();
+    const task = ensureLogin(false).then(function (res) {
+      if (getToken() !== token && !(res && res.requiresLogin && !getToken())) return null;
       if (res && res.requiresLogin) {
         app.globalData.state = null;
         app.globalData.ready = false;
@@ -97,8 +119,13 @@ App({
       }
       return app.globalData.state;
     });
+    app.refreshTask = task;
+    const clear = function () { if (app.refreshTask === task) app.refreshTask = null; };
+    task.then(clear, clear);
+    return task;
   },
   logout: function () {
+    if (this.statePoller) this.statePoller.stop();
     setToken('');
     clearPending();
     identityStore.clearAll();
