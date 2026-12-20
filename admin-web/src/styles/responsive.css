@@ -1,0 +1,57 @@
+.mobile-toolbar,.mobile-nav-backdrop,.mobile-nav-close{display:none}
+.table-scroll{max-width:100%;min-width:0}
+
+@media(max-width:767px){
+  .admin-layout{display:block}
+  .mobile-toolbar{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 16px;background:#edf1e7;border-bottom:1px solid var(--line)}
+  .mobile-toolbar strong{font-size:15px;line-height:1.4}
+  .mobile-toolbar .icon-button,.mobile-nav-close{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;flex:none;padding:0;background:transparent}
+  .mobile-nav-backdrop{display:block;position:fixed;inset:0;z-index:50;background:#263a2860}
+  .admin-layout>aside{width:min(300px,86vw);z-index:60;padding:20px 16px calc(24px + env(safe-area-inset-bottom));transform:translateX(-105%);visibility:hidden;transition:transform .2s ease}
+  .admin-layout>aside.nav-open{transform:translateX(0);visibility:visible}
+  .admin-layout>aside .brand{padding-right:38px;margin-bottom:18px}
+  .mobile-nav-close{position:absolute;top:18px;right:10px}
+  .admin-layout>main{margin-left:0;width:100%;padding:20px 16px calc(24px + env(safe-area-inset-bottom))}
+  .admin-main .top{flex-direction:column;gap:12px;margin-bottom:18px}
+  .admin-main .top>div{min-width:0;max-width:100%}
+  .admin-main .top>.row{width:100%}
+  .admin-main h1{font-size:24px;overflow-wrap:anywhere}
+  .admin-main h2{overflow-wrap:anywhere}
+  .admin-main .card{min-width:0;padding:16px}
+  .admin-main .card>.row.between>h2{flex-basis:100%}
+  .admin-main .grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+  .admin-main .metric{font-size:28px;overflow-wrap:anywhere}
+  .admin-main .trend-row{flex-wrap:nowrap}
+  .admin-main .trend-row>small{width:auto!important;flex:none}
+  .admin-main .trend-row>div{min-width:32px}
+  .admin-main .row{gap:8px;min-width:0}
+  .admin-main .row>.grow{flex:1 1 210px;max-width:100%}
+  .admin-main .row>.filter{flex:1 1 140px;min-width:0;max-width:100%}
+  .admin-main button,.drawer button{min-height:40px}
+  .admin-main input,.admin-main select,.admin-main textarea,.drawer input,.drawer select,.drawer textarea{max-width:100%;min-width:0}
+  .admin-main input[type=file],.drawer input[type=file]{white-space:normal}
+  .admin-main .notice,.admin-main p,.drawer p{overflow-wrap:anywhere}
+  .table-scroll{overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch;margin-top:8px}
+  .table-scroll:focus-visible{outline:2px solid var(--orange);outline-offset:2px}
+  .table-scroll>table{min-width:620px}
+  .table-scroll th{white-space:nowrap}
+  .table-scroll td{min-width:100px}
+  .table-scroll td:first-child{min-width:140px}
+  .table-scroll td.row{display:table-cell}
+  .table-scroll td.row>button{margin:0 6px 6px 0;white-space:nowrap}
+  .table-scroll .gcw-perm{width:20px!important;height:20px;padding:0!important}
+  .drawer-mask,.mask{z-index:80}
+  body:has(.drawer-mask),body:has(.mask){overflow:hidden}
+  .drawer{width:100%;height:100vh;height:100dvh;padding:20px 16px calc(24px + env(safe-area-inset-bottom));overscroll-behavior:contain}
+  .drawer .formgrid{grid-template-columns:minmax(0,1fr)}
+  .drawer .row{min-width:0}
+  .drawer .row>h2{flex:1;min-width:0}
+}
+
+@media(max-width:359px){
+  .admin-layout>main{padding-right:12px;padding-left:12px}
+  .admin-main .card{padding:12px}
+  .admin-main .grid{gap:8px}
+}
+
+@media(prefers-reduced-motion:reduce){.admin-layout>aside{transition:none}}
