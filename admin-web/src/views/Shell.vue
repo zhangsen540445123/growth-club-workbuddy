@@ -21,7 +21,7 @@
       <div class="bottom">独立会员社区 V2.2<br>云端数据 · 运营测试版</div>
     </aside>
     <main class="admin-main" :inert="isMobile && navigationOpen" @input.capture="markEditing">
-      <div class="top"><div><small>成长会 / 运营工作台</small><h1 id="title">{{title}}</h1></div><div class="row"><a :href="auth.state?.config?.memberUrl||'/member/'" target="_blank" rel="noopener">打开会员前台 ↗</a><button v-if="can(auth.state,'export_backup')" @click="exportData">导出云端数据</button></div></div>
+      <div class="top"><div><small>成长会 / 运营工作台</small><h1 id="title">{{title}}</h1></div><div class="row"><a v-if="auth.state?.config?.memberUrl" :href="auth.state.config.memberUrl" target="_blank" rel="noopener">打开会员前台 ↗</a><button v-if="can(auth.state,'export_backup')" @click="exportData">导出云端数据</button></div></div>
       <div class="notice">云端测试版：所有业务操作经统一 API 落库并即时同步会员前台。请勿录入真实会员隐私资料。</div>
       <div v-if="error" class="notice error">{{error}}</div>
       <router-view v-if="canVisit(auth.state,route.path)" :key="route.fullPath" v-slot="{Component}"><component :is="Component" ref="activeView" :state="auth.state||{}" :view-year="viewYear||currentYear" @refresh="refresh"/></router-view>
