@@ -2,6 +2,7 @@ package com.growthclub.config;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.growthclub.common.ApiResponse;
+import com.growthclub.common.RequestLoggingFilter;
 import com.growthclub.security.JwtAuthenticationFilter;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -37,10 +38,12 @@ public class SecurityConfig {
         .requestMatchers("/member/**").hasRole("MEMBER")
         .anyRequest().authenticated())
       .exceptionHandling(e -> e.authenticationEntryPoint((req, res, ex) -> {
+        req.setAttribute(RequestLoggingFilter.ERROR_CODE_ATTRIBUTE, "login_required");
         res.setStatus(401);
         res.setContentType("application/json;charset=UTF-8");
         res.getWriter().write(mapper.writeValueAsString(ApiResponse.error(401, "请先登录后再操作。", "login_required")));
       }).accessDeniedHandler((req, res, ex) -> {
+        req.setAttribute(RequestLoggingFilter.ERROR_CODE_ATTRIBUTE, "forbidden");
         res.setStatus(403);
         res.setContentType("application/json;charset=UTF-8");
         res.getWriter().write(mapper.writeValueAsString(ApiResponse.error(403, "当前身份没有这项操作的权限。", "forbidden")));
@@ -55,7 +58,7 @@ public class SecurityConfig {
     c.setAllowedOriginPatterns(List.of("*"));
     c.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
     c.setAllowedHeaders(List.of("*"));
-    c.setExposedHeaders(List.of("Authorization"));
+    c.setExposedHeaders(List.of("Authorization", RequestLoggingFilter.REQUEST_ID_HEADER));
     c.setAllowCredentials(false);
     UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
     source.registerCorsConfiguration("/**", c);

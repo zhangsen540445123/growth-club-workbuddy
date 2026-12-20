@@ -50,6 +50,8 @@ management:
       show-details: never
 
 logging:
+  pattern:
+    level: '%5p [requestId=%X{requestId:-none}]'
   level:
     com.growthclub: info
     org.flywaydb: info

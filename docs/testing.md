@@ -34,6 +34,16 @@ docker compose --env-file .env.example config --quiet
 - `npm run build` 通过；小程序 88 个文件 JSON 与全部 JS 语法通过。
 - Compose 配置校验通过。
 
+### 接口诊断日志
+
+- 所有后端接口记录 `request_started` 和 `request_completed`，包含请求方法、路由模板、HTTP 状态、耗时及业务错误码。
+- 每次请求生成服务端 `requestId`，响应头返回 `X-Request-ID`；日志前缀中的同一编号可用于关联请求、异常和微信调用。
+- 400/401/403 等业务失败记录 WARN，500 和未处理异常记录 ERROR。安全拦截的请求也会记录。
+- 微信调用区分 `login`、`stable_token` 和 `phone`，记录上游 HTTP 状态、微信 `errcode`、耗时、凭据缓存命中情况以及异常类型和调用栈。
+- 不记录请求体、响应体、查询参数、手机号、密码、授权 code、令牌或密钥。原始异常消息和微信 `errmsg` 可能包含这些值，因此不写入日志。
+- 复现手机号问题后，按失败时间或响应头中的请求编号查找日志，首先检查 `wechat_call_rejected`、`wechat_call_failed` 和 `wechat_response_invalid`。
+- 新增日志需要发布后端版本后才会生效；仅推送代码不会改变运行中的服务。
+
 ## 测试边界
 
 - 测试环境使用 time-manager 的 AppID/Secret 进行真实微信登录联调；真机链路需在微信开发者工具/真机验证（接口与域名见 `miniprogram/README.md`）。
