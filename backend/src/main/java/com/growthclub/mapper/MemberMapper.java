@@ -239,8 +239,6 @@ public interface MemberMapper {
   int upsertCourseView(@Param("courseId") long courseId, @Param("userId") String userId);
   @Insert("INSERT INTO gcw_course_view_events(course_id,user_id) VALUES(#{courseId},#{userId})")
   int insertCourseViewEvent(@Param("courseId") long courseId, @Param("userId") String userId);
-  @Insert("INSERT INTO gcw_course_view_events(course_id,user_id,duration_seconds) VALUES(#{courseId},#{userId},#{durationSeconds})")
-  int insertCourseViewEventDuration(@Param("courseId") long courseId, @Param("userId") String userId, @Param("durationSeconds") double durationSeconds);
   @Update("UPDATE gcw_course_views SET last_position=CASE WHEN #{completed}=1 THEN 0 ELSE GREATEST(#{position},0) END, watched_seconds=watched_seconds+GREATEST(#{position}-last_position,0), completed=CASE WHEN completed=1 OR #{completed}=1 THEN 1 ELSE 0 END, updated_at=NOW(3) WHERE course_id=#{courseId} AND user_id=#{userId}")
   int updateCourseProgress(@Param("courseId") long courseId, @Param("userId") String userId, @Param("position") double position, @Param("completed") int completed);
   @Select("SELECT COUNT(*) FROM gcw_learning_progress WHERE user_id=#{userId} AND course_id=#{courseId}")

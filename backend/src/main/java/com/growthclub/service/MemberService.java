@@ -371,7 +371,7 @@ public class MemberService {
   @Transactional public Map<String,Object> courseProgress(long courseId,double position,boolean completed) {
     requireActiveMember(); Map<String,Object> c=mapper.findCourse(courseId); if (c==null||!Maps.flag(c.get("published"))) throw ApiException.notFound("course_not_found",ErrorMessages.of("course_not_found"));
     String uid=currentUserId(); if (mapper.findCourseView(courseId,uid)==null) return Maps.map("ok",false,"reason","no_view");
-    mapper.updateCourseProgress(courseId,uid,position,completed?1:0); if (completed) mapper.insertCourseViewEventDuration(courseId,uid,Math.max(position,0)); return Maps.map("ok",true,"completed",completed);
+    mapper.updateCourseProgress(courseId,uid,position,completed?1:0); return Maps.map("ok",true,"completed",completed);
   }
   public Map<String,Object> identity() {
     AuthPrincipal p=SecurityUtils.current(); Map<String,Object> out=new LinkedHashMap<>();
