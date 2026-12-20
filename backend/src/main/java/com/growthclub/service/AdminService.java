@@ -47,7 +47,7 @@ public class AdminService {
     out.put("groups",Maps.camelList(identityMapper.listGroups()));
     out.put("courses",courses(assistant));
     out.put("templates",Maps.camelList(mapper.listAllTemplates()));
-    out.put("monthThemes",Maps.camelList(mapper.listMonthThemes(currentYear())));
+    out.put("monthThemes",Maps.camelList(mapper.listAllMonthThemes()));
     out.put("posts",adminPostProjection(200,assistant));
     out.put("postsTotal",assistant?mapper.countAssignments():mapper.countPosts());
     out.put("questions",allQuestions());

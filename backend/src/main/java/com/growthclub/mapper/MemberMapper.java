@@ -20,6 +20,8 @@ public interface MemberMapper {
   Map<String,Object> findYear(@Param("year") int year);
   @Select("SELECT * FROM gcw_month_themes WHERE year=#{year} ORDER BY month")
   List<Map<String,Object>> listMonthThemes(@Param("year") int year);
+  @Select("SELECT * FROM gcw_month_themes ORDER BY year,month")
+  List<Map<String,Object>> listAllMonthThemes();
   @Select("SELECT * FROM gcw_month_themes WHERE year=#{year} AND month=#{month}")
   Map<String,Object> findMonthTheme(@Param("year") int year, @Param("month") int month);
 
