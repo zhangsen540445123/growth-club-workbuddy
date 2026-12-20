@@ -368,7 +368,7 @@ public class AdminService {
     return out;
   }
   private List<Map<String,Object>> recentStats() {
-    return Maps.camelList(jdbc.queryForList("SELECT COALESCE(p.display_name,v.user_id) AS name,c.title,v.view_count AS viewCount,COALESCE(v.watched_seconds,0) AS watchedSeconds,v.completed,v.last_viewed_at AS lastViewedAt FROM gcw_course_views v LEFT JOIN gcw_courses c ON c.id=v.course_id LEFT JOIN gcw_profiles p ON p.user_id=v.user_id ORDER BY v.last_viewed_at DESC LIMIT 20"));
+    return Maps.camelList(jdbc.queryForList("SELECT COALESCE(p.display_name,v.user_id) AS name,c.title AS course,v.view_count AS viewCount,COALESCE(v.watched_seconds,0) AS watchedSeconds,v.completed,v.last_viewed_at AS lastViewedAt FROM gcw_course_views v LEFT JOIN gcw_courses c ON c.id=v.course_id LEFT JOIN gcw_profiles p ON p.user_id=v.user_id ORDER BY v.last_viewed_at DESC LIMIT 20"));
   }
 
   public Map<String,Object> exportCsv(String kind) {
