@@ -360,8 +360,13 @@ public class MemberService {
   }
   @Transactional public Map<String,Object> updateMyProfile(String displayName) {
     requireActiveMember(); String nm=displayName==null?"":displayName.trim(); if (nm.isEmpty()||nm.length()>30) throw ApiException.badRequest("invalid_input",ErrorMessages.of("invalid_input"));
-    String uid=currentUserId(); mapper.updateProfileName(uid,nm); int synced=mapper.syncPostDisplayNames(uid,nm)+mapper.syncCommentDisplayNames(uid,nm)+mapper.syncQuestionDisplayNames(uid,nm)+mapper.syncAnswerDisplayNames(uid,nm);
+    String uid=currentUserId(); mapper.updateProfileName(uid,nm); int synced=syncDisplayNames(uid,nm);
     return Maps.map("ok",true,"display_name",nm,"synced",synced);
+  }
+  public int syncDisplayNames(String uid,String name) {
+    return mapper.syncPostDisplayNames(uid,name)+mapper.syncCommentDisplayNames(uid,name)
+      +mapper.syncQuestionDisplayNames(uid,name)+mapper.syncAnswerDisplayNames(uid,name)
+      +mapper.syncInviteDisplayNames(uid,name)+mapper.syncAuditDisplayNames(uid,name);
   }
   @Transactional public Map<String,Object> viewCourse(long courseId) {
     requireActiveMember(); Map<String,Object> c=mapper.findCourse(courseId); if (c==null||!Maps.flag(c.get("published"))) throw ApiException.notFound("course_not_found",ErrorMessages.of("course_not_found"));

@@ -319,6 +319,11 @@ public interface MemberMapper {
   int syncQuestionDisplayNames(@Param("userId") String userId, @Param("displayName") String displayName);
   @Update("UPDATE gcw_answers SET author_name=#{displayName} WHERE user_id=#{userId}")
   int syncAnswerDisplayNames(@Param("userId") String userId, @Param("displayName") String displayName);
+  @Update("UPDATE gcw_member_invites SET display_name=#{displayName} WHERE bound_user_id=#{userId}")
+  int syncInviteDisplayNames(@Param("userId") String userId, @Param("displayName") String displayName);
+  // Historical logs do not store actor type; preserve ambiguous independent-admin IDs.
+  @Update("UPDATE gcw_audit_logs l SET l.actor_name=#{displayName} WHERE l.actor_id=#{userId} AND NOT EXISTS (SELECT 1 FROM sys_admin_users a WHERE CAST(a.id AS CHAR CHARACTER SET utf8mb4) COLLATE utf8mb4_unicode_ci=l.actor_id)")
+  int syncAuditDisplayNames(@Param("userId") String userId, @Param("displayName") String displayName);
   @Update("UPDATE gcw_weekly_reviews w JOIN gcw_posts p ON p.id=w.post_id SET p.owner_name=#{displayName} WHERE w.user_id=#{userId}")
   int syncReviewDisplayNames(@Param("userId") String userId, @Param("displayName") String displayName);
 
