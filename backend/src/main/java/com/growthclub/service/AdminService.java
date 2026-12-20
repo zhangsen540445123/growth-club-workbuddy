@@ -99,14 +99,13 @@ public class AdminService {
     member.requireScopedStaff();
     int sz=Math.min(Math.max(size,1),200),pg=Math.max(page,1),off=(pg-1)*sz;
     String k="assistant".equals(actor().role())?"assignment":(kind==null||kind.isBlank()?null:kind);
-    int total=mapper.countAdminPosts(k,search,scope);
-    if (k==null) total=mapper.countAllAdminPosts(search,scope);
-    List<Map<String,Object>> items=adminPostProjectionRows(mapper.listAdminPosts(k,search,scope,sz,off),200);
+    int total=mapper.countAdminPosts(k,search,scope,year);
+    List<Map<String,Object>> items=adminPostProjectionRows(mapper.listAdminPosts(k,search,scope,sz,off,year),200);
     return Maps.map("page",pg,"size",sz,"total",total,"pages",(int)Math.ceil(total/(double)sz),"items",items);
   }
 
   public List<Map<String,Object>> adminPostProjection(int limit,boolean assistantOnly) {
-    List<Map<String,Object>> rows=mapper.listAdminPosts(assistantOnly?"assignment":null,null,null,Math.min(Math.max(limit,1),1000),0);
+    List<Map<String,Object>> rows=mapper.listAdminPosts(assistantOnly?"assignment":null,null,null,Math.min(Math.max(limit,1),1000),0,null);
     return adminPostProjectionRows(rows,limit);
   }
   private List<Map<String,Object>> adminPostProjectionRows(List<Map<String,Object>> rows,int limit) {
@@ -385,7 +384,7 @@ public class AdminService {
       for (Map<String,Object> c: mapper.courseStats()) csv.append(csvRow(c.get("id"),c.get("year"),c.get("month"),c.get("title"),c.get("published"),c.get("sortOrder"),c.get("viewUsers"),c.get("viewTimes"),c.get("completions"),c.get("videoCompletions"),c.get("assignments"),c.get("commentedAssignments"),c.get("featuredAssignments"))).append("\n");
     } else if ("assignments".equals(kind)) {
       csv.append("作业ID,会员,课程,标签,可见范围,精选,团队点评,点评人,提交时间\n");
-      for (Map<String,Object> p: mapper.listAdminPosts("assignment",null,null,10000,0)) csv.append(csvRow(p.get("id"),p.get("ownerName"),p.get("courseId"),p.get("tag"),p.get("visibility"),p.get("featured"),p.get("feedback"),displayNameByUserId(Maps.text(p.get("feedbackBy"))),Maps.dateValue(p.get("createdAt")))).append("\n");
+      for (Map<String,Object> p: mapper.listAdminPosts("assignment",null,null,10000,0,null)) csv.append(csvRow(p.get("id"),p.get("ownerName"),p.get("courseId"),p.get("tag"),p.get("visibility"),p.get("featured"),p.get("feedback"),displayNameByUserId(Maps.text(p.get("feedbackBy"))),Maps.dateValue(p.get("createdAt")))).append("\n");
     } else throw ApiException.badRequest("invalid_input",ErrorMessages.of("invalid_input"));
     String date=LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE);
     return Maps.map("ok",true,"kind",kind,"rows",Math.max(0,csv.toString().split("\n").length-1),"csv",csv.toString(),"filename","growth-club-"+kind+"-"+date+".csv");

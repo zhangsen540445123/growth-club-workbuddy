@@ -325,10 +325,11 @@ public interface MemberMapper {
   int syncReviewDisplayNames(@Param("userId") String userId, @Param("displayName") String displayName);
 
 
-  @Select("SELECT COUNT(*) FROM gcw_posts WHERE kind=#{kind} AND (title LIKE CONCAT('%',#{search},'%') OR body LIKE CONCAT('%',#{search},'%') OR COALESCE(owner_name,'') LIKE CONCAT('%',#{search},'%')) AND (#{scope} IS NULL OR #{scope}='' OR #{scope}='全部' OR (#{scope}='精选' AND featured=1) OR (#{scope}='已隐藏' AND hidden=1) OR (#{scope}='待反馈' AND kind='assignment' AND (feedback IS NULL OR feedback='')) OR (#{scope} NOT IN ('精选','已隐藏','待反馈') AND tag=#{scope}))")
-  int countAdminPosts(@Param("kind") String kind, @Param("search") String search, @Param("scope") String scope);
-  @Select("SELECT p.id,p.user_id AS userId,p.owner_name AS ownerName,p.tag,p.title,p.body,p.image_path AS imagePath,p.visibility,p.kind,p.course_id AS courseId,p.pinned,p.featured,p.hidden,p.feedback,p.feedback_by AS feedbackBy,p.feedback_at AS feedbackAt,p.created_at AS createdAt,p.updated_at AS updatedAt FROM gcw_posts p WHERE (#{kind} IS NULL OR p.kind=#{kind}) AND (COALESCE(#{search},'')='' OR p.title LIKE CONCAT('%',#{search},'%') OR p.body LIKE CONCAT('%',#{search},'%') OR COALESCE(p.owner_name,'') LIKE CONCAT('%',#{search},'%')) AND (COALESCE(#{scope},'')='' OR #{scope}='全部' OR (#{scope}='精选' AND p.featured=1) OR (#{scope}='已隐藏' AND p.hidden=1) OR (#{scope}='待反馈' AND p.kind='assignment' AND (p.feedback IS NULL OR p.feedback='')) OR (#{scope} NOT IN ('精选','已隐藏','待反馈') AND p.tag=#{scope})) ORDER BY p.pinned DESC,p.created_at DESC LIMIT #{size} OFFSET #{offset}")
-  List<Map<String,Object>> listAdminPosts(@Param("kind") String kind, @Param("search") String search, @Param("scope") String scope, @Param("size") int size, @Param("offset") int offset);
+  String ADMIN_POST_FILTER=" WHERE (#{kind} IS NULL OR p.kind=#{kind}) AND (COALESCE(#{search},'')='' OR p.title LIKE CONCAT('%',#{search},'%') OR p.body LIKE CONCAT('%',#{search},'%') OR COALESCE(p.owner_name,'') LIKE CONCAT('%',#{search},'%')) AND (COALESCE(#{scope},'')='' OR #{scope}='全部' OR (#{scope}='精选' AND p.featured=1) OR (#{scope}='已隐藏' AND p.hidden=1) OR (#{scope}='待反馈' AND p.kind='assignment' AND (p.feedback IS NULL OR p.feedback='')) OR (#{scope} NOT IN ('精选','已隐藏','待反馈') AND p.tag=#{scope})) AND (#{year} IS NULL OR EXISTS(SELECT 1 FROM gcw_courses c WHERE c.id=p.course_id AND c.year=#{year}))";
+  @Select("SELECT COUNT(*) FROM gcw_posts p"+ADMIN_POST_FILTER)
+  int countAdminPosts(@Param("kind") String kind, @Param("search") String search, @Param("scope") String scope, @Param("year") Integer year);
+  @Select("SELECT p.id,p.user_id AS userId,p.owner_name AS ownerName,p.tag,p.title,p.body,p.image_path AS imagePath,p.visibility,p.kind,p.course_id AS courseId,p.pinned,p.featured,p.hidden,p.feedback,p.feedback_by AS feedbackBy,p.feedback_at AS feedbackAt,p.created_at AS createdAt,p.updated_at AS updatedAt FROM gcw_posts p"+ADMIN_POST_FILTER+" ORDER BY p.pinned DESC,p.created_at DESC,p.id DESC LIMIT #{size} OFFSET #{offset}")
+  List<Map<String,Object>> listAdminPosts(@Param("kind") String kind, @Param("search") String search, @Param("scope") String scope, @Param("size") int size, @Param("offset") int offset, @Param("year") Integer year);
     @Update("UPDATE gcw_posts SET featured=#{featured},pinned=#{pinned},hidden=#{hidden},tag=#{tag},title=#{title},body=#{body},visibility=#{visibility},feedback=#{feedback},feedback_by=#{feedbackBy},feedback_at=#{feedbackAt},updated_at=NOW(3) WHERE id=#{id}")
   int adminUpdatePost(Map<String,Object> row);
   @Update("UPDATE gcw_posts SET feedback=#{feedback},feedback_by=#{feedbackBy},feedback_at=NOW(3),updated_at=NOW(3) WHERE id=#{id}")
@@ -355,8 +356,5 @@ public interface MemberMapper {
 
   @Select("SELECT `key`,label,category,sort_order,enabled,official,note FROM gcw_tags WHERE label=#{label} LIMIT 1")
   Map<String,Object> findTagByLabel(@Param("label") String label);
-
-  @Select("SELECT COUNT(*) FROM gcw_posts WHERE (COALESCE(#{search},'')='' OR title LIKE CONCAT('%',#{search},'%') OR body LIKE CONCAT('%',#{search},'%') OR COALESCE(owner_name,'') LIKE CONCAT('%',#{search},'%')) AND (COALESCE(#{scope},'')='' OR #{scope}='全部' OR (#{scope}='精选' AND featured=1) OR (#{scope}='已隐藏' AND hidden=1) OR (#{scope}='待反馈' AND kind='assignment' AND (feedback IS NULL OR feedback='')) OR (#{scope} NOT IN ('精选','已隐藏','待反馈') AND tag=#{scope}))")
-  int countAllAdminPosts(@Param("search") String search, @Param("scope") String scope);
 
 }
