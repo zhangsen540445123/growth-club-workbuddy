@@ -40,6 +40,7 @@ docker compose --env-file .env.example config --quiet
 - 每次请求生成服务端 `requestId`，响应头返回 `X-Request-ID`；日志前缀中的同一编号可用于关联请求、异常和微信调用。
 - 400/401/403 等业务失败记录 WARN，500 和未处理异常记录 ERROR。安全拦截的请求也会记录。
 - 微信调用区分 `login`、`stable_token` 和 `phone`，记录上游 HTTP 状态、微信 `errcode`、耗时、凭据缓存命中情况以及异常类型和调用栈。
+- 微信 JSON 请求先缓冲再发送，携带准确的 `Content-Length`，避免上游拒绝 `Transfer-Encoding: chunked` 而返回 HTTP 412；传输测试覆盖获取凭据和获取手机号两个 POST 接口。
 - 不记录请求体、响应体、查询参数、手机号、密码、授权 code、令牌或密钥。原始异常消息和微信 `errmsg` 可能包含这些值，因此不写入日志。
 - 复现手机号问题后，按失败时间或响应头中的请求编号查找日志，首先检查 `wechat_call_rejected`、`wechat_call_failed` 和 `wechat_response_invalid`。
 - 新增日志需要发布后端版本后才会生效；仅推送代码不会改变运行中的服务。

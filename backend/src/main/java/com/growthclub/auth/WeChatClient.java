@@ -11,6 +11,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.*;
+import org.springframework.http.client.BufferingClientHttpRequestFactory;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestTemplate;
 import org.springframework.web.client.RestClientResponseException;
@@ -29,7 +31,8 @@ public class WeChatClient {
 
   @Autowired
   public WeChatClient(AppProperties props, ObjectMapper mapper) {
-    this(props, mapper, new RestTemplate());
+    // WeChat rejects chunked JSON requests with HTTP 412; buffer to send an exact Content-Length.
+    this(props, mapper, new RestTemplate(new BufferingClientHttpRequestFactory(new SimpleClientHttpRequestFactory())));
   }
 
   WeChatClient(AppProperties props, ObjectMapper mapper, RestTemplate rest) {
