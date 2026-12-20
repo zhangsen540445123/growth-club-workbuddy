@@ -278,7 +278,12 @@ public class AdminService {
   }
   @Transactional public Map<String,Object> setQuestionStatus(long id,String status) {
     member.requirePermission("manage_questions"); if (!List.of("已提交","待筛选","已入选","暂缓","已回答").contains(status)) throw ApiException.badRequest("invalid_status",ErrorMessages.of("invalid_status"));
-    mapper.setQuestionStatus(id,status); audit.log(actor().id(),actorName(),"set_question","gcw_questions",String.valueOf(id),Maps.map("status",status)); return Maps.map("ok",true);
+    Map<String,Object> question=mapper.findQuestion(id);
+    if(question==null) throw ApiException.notFound("not_found",ErrorMessages.of("not_found"));
+    mapper.setQuestionStatus(id,status);
+    String body=Maps.text(question.get("body"));
+    notificationService.send(Maps.text(question.get("userId")),"你的提问状态更新了","「"+body.substring(0,Math.min(body.length(),40))+"」已更新为："+status,"question_status","question",String.valueOf(id));
+    audit.log(actor().id(),actorName(),"set_question","gcw_questions",String.valueOf(id),Maps.map("status",status,"notified",true)); return Maps.map("ok",true,"notified",true);
   }
   public Map<String,Object> logs(int page,int size,String action,String actorSearch) {
     return logs(page,size,action,actorSearch,null,null,null);

@@ -265,7 +265,10 @@ public class MemberService {
     requireActiveMember(); String uid=currentUserId(); if (body==null||body.trim().isEmpty()) throw ApiException.badRequest("empty_body",ErrorMessages.of("empty_body"));
     if (mapper.countVisiblePost(postId,uid,isStaff()?1:0)==0) throw ApiException.notFound("post_not_visible",ErrorMessages.of("post_not_visible"));
     mapper.insertComment(Maps.map("postId",postId,"userId",uid,"authorName",Maps.keep(displayName(),"伙伴"),"body",body.trim(),"toName",toName==null||toName.isBlank()?null:toName.trim()));
-    String owner=mapper.findPostOwner(postId); if (owner!=null&&!owner.equals(uid)) return merge(ok(),growth.award(uid,"reply",String.valueOf(postId)));
+    String owner=mapper.findPostOwner(postId); if (owner!=null&&!owner.equals(uid)) {
+      notifyInteraction(owner,"有伙伴回应了你",Maps.keep(displayName(),"伙伴")+"："+body.trim(),"comment",postId);
+      return merge(ok(),growth.award(uid,"reply",String.valueOf(postId)));
+    }
     return merge(ok(),Maps.map("points",0,"badges",List.of(),"boxes",List.of()));
   }
   @Transactional public Map<String,Object> deleteComment(long id) {
@@ -277,11 +280,20 @@ public class MemberService {
   }
   @Transactional public Map<String,Object> toggleLike(long postId) {
     requireActiveMember(); String uid=currentUserId(); if (mapper.countVisiblePost(postId,uid,isStaff()?1:0)==0) throw ApiException.notFound("post_not_visible",ErrorMessages.of("post_not_visible"));
-    boolean liked=mapper.countLike(postId,uid)>0; if (liked) mapper.deleteLike(postId,uid); else mapper.insertLike(postId,uid); return Maps.map("ok",true,"liked",!liked);
+    boolean liked=mapper.countLike(postId,uid)>0; if (liked) mapper.deleteLike(postId,uid); else {
+      mapper.insertLike(postId,uid);
+      notifyInteraction(mapper.findPostOwner(postId),"收到一个鼓励",Maps.keep(displayName(),"伙伴")+" 给你的动态点了鼓励","like",postId);
+    } return Maps.map("ok",true,"liked",!liked);
   }
   @Transactional public Map<String,Object> toggleBookmark(long postId) {
     requireActiveMember(); String uid=currentUserId(); if (mapper.countVisiblePost(postId,uid,isStaff()?1:0)==0) throw ApiException.notFound("post_not_visible",ErrorMessages.of("post_not_visible"));
-    boolean saved=mapper.countBookmark(postId,uid)>0; if (saved) mapper.deleteBookmark(postId,uid); else mapper.insertBookmark(postId,uid); return Maps.map("ok",true,"saved",!saved);
+    boolean saved=mapper.countBookmark(postId,uid)>0; if (saved) mapper.deleteBookmark(postId,uid); else {
+      mapper.insertBookmark(postId,uid);
+      notifyInteraction(mapper.findPostOwner(postId),"有人收藏了你的分享",Maps.keep(displayName(),"伙伴")+" 收藏了你的动态","bookmark",postId);
+    } return Maps.map("ok",true,"saved",!saved);
+  }
+  private void notifyInteraction(String owner,String title,String body,String kind,long postId) {
+    if(owner!=null&&!owner.equals(currentUserId())) notificationMapper.insert(owner,title,body.substring(0,Math.min(body.length(),80)),kind,"post",String.valueOf(postId));
   }
   @Transactional public Map<String,Object> saveReview(String week,List<String> answers,String visibility,boolean draft) {
     requireActiveMember(); String uid=currentUserId(); String vis=Maps.keep(visibility,"private");
