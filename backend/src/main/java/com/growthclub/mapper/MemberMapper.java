@@ -29,6 +29,8 @@ public interface MemberMapper {
   Map<String,Object> findCourse(@Param("id") long id);
   @Select("SELECT id, course_id, title, prompt, active, sort_order FROM gcw_assignment_templates WHERE active=1 ORDER BY sort_order,id")
   List<Map<String,Object>> listActiveTemplates();
+  @Select("SELECT id, course_id, title, prompt, active, sort_order FROM gcw_assignment_templates ORDER BY sort_order,id")
+  List<Map<String,Object>> listAllTemplates();
   @Select("SELECT id, course_id, title, prompt, active, sort_order FROM gcw_assignment_templates WHERE course_id=#{courseId} AND active=1 ORDER BY sort_order,id")
   List<Map<String,Object>> listTemplatesByCourse(@Param("courseId") long courseId);
 
