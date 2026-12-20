@@ -191,7 +191,7 @@ public class MemberService {
       for (Map<String,Object> c: mapper.listCommentsByPost(pid)) { Map<String,Object> r=new LinkedHashMap<>(); r.put("id",c.get("id")); r.put("owner",c.get("userId")); r.put("name",Maps.keep(c.get("authorName"),"伙伴")); r.put("text",c.get("body")); r.put("to",c.get("toName")); replies.add(r); }
       x.put("replies",replies); x.put("featured",Maps.flag(p.get("featured"))); x.put("pinned",Maps.flag(p.get("pinned"))); x.put("private","private".equals(p.get("visibility"))); x.put("hidden",Maps.flag(p.get("hidden")));
       x.put("task",p.get("courseId")); x.put("image_path",p.get("imagePath")); x.put("image",null); x.put("createdAt",Maps.dateValue(p.get("createdAt")));
-      x.put("feedback",p.get("feedback")); x.put("feedbackName",Maps.text(p.get("feedback")).isBlank()?null:Maps.keep(p.get("feedbackName"),"成长会团队"));
+      x.put("feedback",p.get("feedback")); x.put("feedbackName",Maps.text(p.get("feedback")).isBlank()?null:Maps.keep(mapper.findFeedbackAuthorName(Maps.text(p.get("feedbackBy"))),"成长会团队"));
       x.put("feedbackAt",Maps.dateValue(p.get("feedbackAt"))); x.put("feedbackBy",p.get("feedbackBy")); x.put("kind",p.get("kind")); x.put("owner",p.get("userId")); out.add(x);
     }
     return out;

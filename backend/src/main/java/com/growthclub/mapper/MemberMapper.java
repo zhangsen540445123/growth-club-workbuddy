@@ -9,6 +9,9 @@ public interface MemberMapper {
   @Select("SELECT user_id, member_no, display_name, avatar, avatar_url, role, status, valid_from, valid_until, group_no, joined_year, rights, contact, archive, created_at, updated_at FROM gcw_profiles WHERE user_id=#{userId}")
   Map<String,Object> findProfile(@Param("userId") String userId);
 
+  @Select("SELECT CASE WHEN #{authorId} LIKE 'admin:%' THEN (SELECT display_name FROM sys_admin_users WHERE CONCAT('admin:',id)=#{authorId}) ELSE (SELECT display_name FROM gcw_profiles WHERE user_id=#{authorId}) END")
+  String findFeedbackAuthorName(@Param("authorId") String authorId);
+
   @Select("SELECT COUNT(*) FROM gcw_profiles WHERE user_id=#{userId} AND status='active' AND (valid_from IS NULL OR valid_from<=CURRENT_DATE()) AND (valid_until IS NULL OR valid_until>=CURRENT_DATE())")
   int countActiveProfile(@Param("userId") String userId);
 
