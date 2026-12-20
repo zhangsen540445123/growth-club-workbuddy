@@ -6,4 +6,5 @@ function clearDraft(key){const d=readDrafts();delete d[key];try{wx.setStorageSyn
 function clearAll(){try{const keys=wx.getStorageInfoSync().keys||[];keys.forEach(function(k){if(k.indexOf(DRAFT_PREFIX)===0)wx.removeStorageSync(k);});}catch(e){}}
 function cacheState(state){try{wx.setStorageSync('gcw_state_cache',state||{});}catch(e){}}
 function cachedState(){try{return wx.getStorageSync('gcw_state_cache')||null;}catch(e){return null;}}
-module.exports={readDrafts,writeDraft,clearDraft,clearAll,cacheState,cachedState};
+function clearCachedState(){try{wx.removeStorageSync('gcw_state_cache');}catch(e){}}
+module.exports={readDrafts,writeDraft,clearDraft,clearAll,cacheState,cachedState,clearCachedState};

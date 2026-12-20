@@ -1,5 +1,5 @@
 const { ensureLogin, getPending, storePending, clearPending } = require('./services/auth');
-const { setToken } = require('./services/request');
+const { getToken, setToken } = require('./services/request');
 const identityStore = require('./utils/identityStore');
 
 App({
@@ -13,11 +13,24 @@ App({
     loginTask: null
   },
   onLaunch: function () {
-    this.globalData.ready = false;
+    this.restoreState();
     const pending = getPending();
     this.globalData.pendingToken = pending.pendingToken || '';
     this.globalData.openid = pending.openid || '';
     this.globalData.pendingProfile = pending.profile || null;
+  },
+  restoreState: function () {
+    if (!getToken()) {
+      this.globalData.state = null;
+      this.globalData.ready = false;
+      identityStore.clearCachedState();
+      return null;
+    }
+    const state = this.globalData.state || identityStore.cachedState();
+    if (!state || !state.profile) return null;
+    this.globalData.state = state;
+    this.globalData.ready = true;
+    return state;
   },
   login: function (force) {
     const app = this;
@@ -28,6 +41,7 @@ App({
       if (res && res.requiresLogin) {
         app.globalData.state = null;
         app.globalData.ready = false;
+        identityStore.clearCachedState();
         return res;
       }
       if (res && res.requiresPhone) {
@@ -37,6 +51,7 @@ App({
         if (res.profile) app.globalData.pendingProfile = res.profile;
         app.globalData.state = null;
         app.globalData.ready = false;
+        identityStore.clearCachedState();
         return { requiresPhone: true, login: res.login, profile: res.profile || app.globalData.pendingProfile };
       }
       if (res && res.token) {
@@ -62,9 +77,13 @@ App({
       if (res && res.requiresLogin) {
         app.globalData.state = null;
         app.globalData.ready = false;
+        identityStore.clearCachedState();
         return null;
       }
       if (res && res.requiresPhone) {
+        app.globalData.state = null;
+        app.globalData.ready = false;
+        identityStore.clearCachedState();
         app.globalData.pendingToken = (res.login && res.login.pendingToken) || '';
         app.globalData.openid = (res.login && res.login.openid) || '';
         if (res.profile) app.globalData.pendingProfile = res.profile;
@@ -83,6 +102,7 @@ App({
     setToken('');
     clearPending();
     identityStore.clearAll();
+    identityStore.clearCachedState();
     this.globalData.pendingToken = '';
     this.globalData.openid = '';
     this.globalData.pendingProfile = null;

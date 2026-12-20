@@ -13,6 +13,8 @@ function maskPhone(phone) {
 Page({
   data: {
     bound: false,
+    authReady: false,
+    loading: true,
     pending: false,
     loginBusy: false,
     state: {},
@@ -45,43 +47,50 @@ Page({
   },
   load: function () {
     const that = this;
+    const cached = app().restoreState();
+    if (cached) this.applyState(cached);
+    else this.setData({ bound: false, authReady: false, loading: true });
     return app().login(false).then(function (res) {
       if (res && res.requiresPhone) {
-        that.setData({ bound: false, pending: true, loginBusy: false });
+        that.setData({ bound: false, authReady: true, pending: true, loading: false, loginBusy: false });
         return;
       }
       if (res && res.requiresLogin) {
-        that.setData({ bound: false, pending: false, loginBusy: false });
+        that.setData({ bound: false, authReady: true, pending: false, loading: false, loginBusy: false });
         return;
       }
-      const st = app().globalData.state || {};
-      const profile = st.profile || {};
-      const reviews = st.reviews || {};
-      const goals = (st.goals || []).slice(0, 9);
-      while (goals.length < 9) goals.push('');
-      that.setData({
-        bound: true,
-        pending: false,
-        loginBusy: false,
-        state: st,
-        profile: profile,
-        memberNo: profile.memberNo || profile.member_no || '',
-        displayName: profile.displayName || '',
-        avatarUrl: mediaUrl('', profile.avatarUrl) || mediaUrl(profile.avatar || ''),
-        avatarPreview: '',
-        phoneDisplay: maskPhone(profile.contact),
-        phoneBound: !!profile.contact,
-        letter: st.letter || '',
-        vision: (st.vision || '').indexOf('shared/') === 0 ? '' : (st.vision || ''),
-        visionImage: (st.vision || '').indexOf('shared/') === 0 ? mediaUrl(st.vision) : '',
-        goals: goals,
-        reviewList: Object.keys(reviews).sort().reverse().map(function (w) {
-          return { week: w, visibility: reviews[w].visibility || 'private' };
-        })
-      });
+      that.applyState(res && res.state || app().globalData.state || {});
     }).catch(function (e) {
-      that.setData({ loginBusy: false });
+      that.setData({ loginBusy: false, loading: false });
       toast(e);
+    });
+  },
+  applyState: function (st) {
+    const profile = st.profile || {};
+    const reviews = st.reviews || {};
+    const goals = (st.goals || []).slice(0, 9);
+    while (goals.length < 9) goals.push('');
+    this.setData({
+      bound: true,
+      authReady: true,
+      loading: false,
+      pending: false,
+      loginBusy: false,
+      state: st,
+      profile: profile,
+      memberNo: profile.memberNo || profile.member_no || '',
+      displayName: profile.displayName || '',
+      avatarUrl: mediaUrl('', profile.avatarUrl) || mediaUrl(profile.avatar || ''),
+      avatarPreview: '',
+      phoneDisplay: maskPhone(profile.contact),
+      phoneBound: !!profile.contact,
+      letter: st.letter || '',
+      vision: (st.vision || '').indexOf('shared/') === 0 ? '' : (st.vision || ''),
+      visionImage: (st.vision || '').indexOf('shared/') === 0 ? mediaUrl(st.vision) : '',
+      goals: goals,
+      reviewList: Object.keys(reviews).sort().reverse().map(function (w) {
+        return { week: w, visibility: reviews[w].visibility || 'private' };
+      })
     });
   },
   login: function () {
