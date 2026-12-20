@@ -242,8 +242,10 @@ public class AdminService {
     if (uid.isEmpty()) return createInvite(p);
     Map<String,Object> cur=identityMapper.findProfileByUserId(uid); if (cur==null) throw ApiException.notFound("not_found",ErrorMessages.of("not_found"));
     Object nameObj=p.containsKey("displayName")?p.get("displayName"):p.get("display_name"); String nm=nameObj==null?Maps.text(cur.get("displayName")):trim(nameObj);
+    Object validFrom=p.containsKey("validFrom")?p.get("validFrom"):p.get("valid_from");
+    Object validUntil=p.containsKey("validUntil")?p.get("validUntil"):p.get("valid_until");
     int n=jdbc.update("UPDATE gcw_profiles SET display_name=?,status=?,valid_from=COALESCE(?,valid_from),valid_until=COALESCE(?,valid_until),group_no=COALESCE(?,group_no),rights=COALESCE(?,rights),contact=COALESCE(?,contact),updated_at=NOW(3) WHERE user_id=?",
-      nm,p.get("status")==null?cur.get("status"):p.get("status"),p.get("valid_from")==null||trim(p.get("valid_from")).isEmpty()?null:java.sql.Date.valueOf(trim(p.get("valid_from"))),p.get("valid_until")==null||trim(p.get("valid_until")).isEmpty()?null:java.sql.Date.valueOf(trim(p.containsKey("validUntil")?p.get("validUntil"):p.get("valid_until"))),Maps.nullableInt(p.get("group_no")),p.get("rights")==null?cur.get("rights"):p.get("rights"),ct.isEmpty()?null:ct,uid);
+      nm,p.get("status")==null?cur.get("status"):p.get("status"),trim(validFrom).isEmpty()?null:java.sql.Date.valueOf(trim(validFrom)),trim(validUntil).isEmpty()?null:java.sql.Date.valueOf(trim(validUntil)),Maps.nullableInt(p.get("group_no")),p.get("rights")==null?cur.get("rights"):p.get("rights"),ct.isEmpty()?null:ct,uid);
     if (n==0) throw ApiException.notFound("not_found",ErrorMessages.of("not_found")); int synced=mapper.syncPostDisplayNames(uid,nm)+mapper.syncCommentDisplayNames(uid,nm);
     audit.log(actor().id(),actorName(),"save_member","gcw_profiles",uid,Maps.map("synced",synced)); return Maps.map("ok",true,"user_id",uid,"synced",synced);
   }
