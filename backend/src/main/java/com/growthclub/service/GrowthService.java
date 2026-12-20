@@ -41,10 +41,14 @@ public class GrowthService {
     if (!verified) { out.put("reason", "event_not_found"); return out; }
     int points = 0;
     Map<String,Object> rule = growthMapper.findRule(kind);
-    if (rule != null && Maps.flag(rule.get("enabled"))) {
-      points = Maps.integer(rule.get("points"), 0);
+    if (rule != null) {
+      if (Maps.flag(rule.get("enabled"))) points = Maps.integer(rule.get("points"), 0);
       int cap = Maps.integer(rule.get("dailyCap"), Maps.integer(rule.get("daily_cap"), 0));
-      if (cap > 0 && growthMapper.countTodayPositive(userId, kind) >= cap) points = 0;
+      if (cap > 0 && growthMapper.countTodayPositive(userId, kind) >= cap) {
+        out.put("fresh", false);
+        out.put("reason", "daily_cap");
+        return out;
+      }
     }
     int inserted = growthMapper.insertLedger(userId, kind, refId, points);
     if (inserted > 0) growthMapper.insertActivity(userId, kind, refId);

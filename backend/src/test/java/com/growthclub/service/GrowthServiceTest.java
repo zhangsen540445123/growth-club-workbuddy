@@ -34,6 +34,11 @@ class GrowthServiceTest {
     when(mapper.countPost("u1",2L,"goodnews")).thenReturn(1); when(mapper.findRule("good")).thenReturn(Map.of("enabled",1,"points",5,"dailyCap",1));
     when(mapper.countTodayPositive("u1","good")).thenReturn(1); when(mapper.insertLedger("u1","good","2",0)).thenReturn(1); when(mapper.listBadges()).thenReturn(List.of());
     Map<String,Object> r=service.award("u1","good","2"); assertEquals(0,r.get("points"));
+    assertEquals("daily_cap",r.get("reason"));
+    assertEquals(false,r.get("fresh"));
+    verify(mapper,never()).insertLedger(anyString(),anyString(),anyString(),anyInt());
+    verify(mapper,never()).insertActivity(anyString(),anyString(),anyString());
+    verify(mapper,never()).listBadges();
     GrowthMapper m2=mock(GrowthMapper.class); when(m2.countPost("u1",9L,"assignment")).thenReturn(0); GrowthService s2=new GrowthService(m2,new JsonSupport(new com.fasterxml.jackson.databind.ObjectMapper()));
     Map<String,Object> fake=s2.award("u1","work","9"); assertEquals("event_not_found",fake.get("reason")); verify(m2,never()).insertLedger(anyString(),anyString(),anyString(),anyInt());
   }
