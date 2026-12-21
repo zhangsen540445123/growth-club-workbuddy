@@ -9,6 +9,8 @@ public final class ErrorMessages {
     Map.entry("membership_required", "找不到用户信息，请联系运营确认手机号是否已导入名册。"),
     Map.entry("forbidden", "当前身份没有这项操作的权限，请联系管理员。"),
     Map.entry("invalid_input", "填写内容有误，请检查后重试。"),
+    Map.entry("method_not_allowed", "请求方式不正确，请刷新后重试。"),
+    Map.entry("unsupported_media_type", "请求内容格式不支持，请检查后重试。"),
     Map.entry("invalid_tag", "该标签未在后台启用，请在「标签管理」中确认。"),
     Map.entry("invalid_image_path", "图片路径不属于当前账号，请重新选择图片。"),
     Map.entry("empty_body", "先写下一句话吧。"),

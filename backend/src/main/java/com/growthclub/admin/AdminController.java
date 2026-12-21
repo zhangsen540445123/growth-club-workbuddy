@@ -1,6 +1,8 @@
 package com.growthclub.admin;
 
 import com.growthclub.common.ApiResponse;
+import com.growthclub.common.ApiException;
+import com.growthclub.common.ErrorMessages;
 import com.growthclub.service.AdminService;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
@@ -50,7 +52,10 @@ public class AdminController {
   @GetMapping("/export") public ApiResponse<Map<String,Object>> exportBackup(){return ApiResponse.success(admin.exportBackup());}
   @PostMapping("/restore/preview") public ApiResponse<Map<String,Object>> preview(@RequestBody Map<String,Object> p){@SuppressWarnings("unchecked") Map<String,Object> backup=p.get("backup") instanceof Map<?,?> m?cast(m):p;return ApiResponse.success(admin.restorePreview(backup));}
   @PostMapping("/restore") public ApiResponse<Map<String,Object>> restore(@RequestBody Map<String,Object> p){@SuppressWarnings("unchecked") Map<String,Object> backup=p.get("backup") instanceof Map<?,?> m?cast(m):p;return ApiResponse.success(admin.restoreBackup(backup));}
-  private static int intval(Object v){return v instanceof Number n?n.intValue():(v==null?0:Integer.parseInt(String.valueOf(v)));}
+  private static int intval(Object v){
+    try{return v instanceof Number n?n.intValue():(v==null?0:Integer.parseInt(String.valueOf(v)));}
+    catch(NumberFormatException e){throw ApiException.badRequest("invalid_input",ErrorMessages.of("invalid_input"));}
+  }
   private static String str(Object v){return v==null?null:String.valueOf(v);}
   private static boolean bool(Object v){return v instanceof Boolean b?b:"1".equals(String.valueOf(v))||"true".equalsIgnoreCase(String.valueOf(v));}
   @SuppressWarnings("unchecked") private static Map<String,Object> cast(Map<?,?> m){Map<String,Object> o=new java.util.LinkedHashMap<>();for(var e:m.entrySet())o.put(String.valueOf(e.getKey()),e.getValue());return o;}
