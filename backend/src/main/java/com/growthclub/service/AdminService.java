@@ -362,7 +362,7 @@ public class AdminService {
   }
   @Transactional public Map<String,Object> saveFeedback(Map<String,Object> p) {
     member.requirePermission("manage_feedback"); String uid=trim(p.get("user_id")),body=trim(p.get("body")); if (uid.isEmpty()||body.isEmpty()) throw ApiException.badRequest("invalid_input",ErrorMessages.of("invalid_input"));
-    String source=trim(p.get("source")); if (source.isEmpty()) source="人工编辑"; if (source.toLowerCase().contains("ai")) throw ApiException.badRequest("source_must_be_human",ErrorMessages.of("source_must_be_human"));
+    String source=trim(p.get("source")); if (source.isEmpty()) source="人工编辑"; if (source.toLowerCase(Locale.ROOT).contains("ai")||source.contains("自动")) throw ApiException.badRequest("source_must_be_human",ErrorMessages.of("source_must_be_human"));
     Integer id=Maps.nullableInt(p.get("id")); Map<String,Object> row=Maps.map("id",id,"userId",uid,"title",trim(p.get("title")).isEmpty()?"我的成长反馈":trim(p.get("title")),"body",body,"source",source,"status",trim(p.get("status")).isEmpty()?"draft":trim(p.get("status")),"authorId",actor().id());
     long saved; if (id!=null) { if (mapper.updateFeedback(row)==0) throw ApiException.notFound("not_found",ErrorMessages.of("not_found")); saved=id; } else { mapper.insertFeedback(row); saved=((Number)row.get("id")).longValue(); }
     audit.log(actor().id(),actorName(),"save_feedback","gcw_growth_feedback",String.valueOf(saved),Maps.map("user_id",uid)); return Maps.map("ok",true,"id",saved);
