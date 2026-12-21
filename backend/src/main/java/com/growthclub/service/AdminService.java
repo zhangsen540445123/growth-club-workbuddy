@@ -379,11 +379,14 @@ public class AdminService {
 
   @Transactional public Map<String,Object> saveYear(int year,String theme,boolean active) {
     member.requirePermission("manage_years");
-    jdbc.update("INSERT INTO gcw_years(year,annual_theme,status) VALUES(?,?,?) ON DUPLICATE KEY UPDATE annual_theme=VALUES(annual_theme),status=VALUES(status)",year,theme==null?"定好年目标，过好小日子":theme,active?"active":"archived");
+    if (year<2000||year>2100) throw ApiException.badRequest("invalid_input",ErrorMessages.of("invalid_input"));
+    jdbc.update("INSERT INTO gcw_years(year,annual_theme,status) VALUES(?,?,?) ON DUPLICATE KEY UPDATE annual_theme=COALESCE(VALUES(annual_theme),annual_theme),status=VALUES(status)",year,theme==null||theme.isEmpty()?null:theme,active?"active":"archived");
     audit.log(actor().id(),actorName(),"save_year","gcw_years",String.valueOf(year),Maps.map("annualTheme",theme)); return Maps.map("ok",true);
   }
   @Transactional public Map<String,Object> setActiveYear(int year) {
-    member.requirePermission("manage_years"); jdbc.update("UPDATE gcw_years SET status='active' WHERE year=?",year);
+    member.requirePermission("manage_years");
+    if (jdbc.queryForObject("SELECT COUNT(*) FROM gcw_years WHERE year=?",Integer.class,year)==0) throw ApiException.notFound("not_found",ErrorMessages.of("not_found"));
+    jdbc.update("UPDATE gcw_years SET status='active' WHERE year=?",year);
     audit.log(actor().id(),actorName(),"set_active_year","gcw_years",String.valueOf(year),null); return Maps.map("ok",true);
   }
   public Map<String,Object> courseStats() {
