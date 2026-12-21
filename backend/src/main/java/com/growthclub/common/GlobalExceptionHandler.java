@@ -12,6 +12,7 @@ import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -49,6 +50,12 @@ public class GlobalExceptionHandler {
     rejected(request, 400, "invalid_input", e);
     return ResponseEntity.badRequest()
       .body(ApiResponse.error(400, ErrorMessages.of("invalid_input"), "invalid_input"));
+  }
+
+  @ExceptionHandler(AsyncRequestNotUsableException.class)
+  public void responseUnavailable(AsyncRequestNotUsableException e, HttpServletRequest request) {
+    request.setAttribute(RequestLoggingFilter.ERROR_CODE_ATTRIBUTE, "response_unavailable");
+    log.warn("response_unavailable exception_type={}", e.getClass().getName());
   }
 
   @ExceptionHandler(Exception.class)

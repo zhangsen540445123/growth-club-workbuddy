@@ -14,6 +14,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import static org.hamcrest.Matchers.containsString;
@@ -101,6 +102,24 @@ class GlobalExceptionHandlerTest {
     assertNoSensitiveDetails();
   }
 
+  @Test void unusableResponseDoesNotAttemptAnotherBodyOrReportInternalFailure() throws Exception {
+    var result = mvc.perform(get("/test/response-unavailable"))
+      .andExpect(content().string("")).andReturn();
+    assertEquals("response_unavailable", result.getRequest().getAttribute(RequestLoggingFilter.ERROR_CODE_ATTRIBUTE));
+    assertTrue(events.list.stream().anyMatch(e -> e.getFormattedMessage().contains("response_unavailable")));
+    assertFalse(events.list.stream().anyMatch(e -> e.getLevel().isGreaterOrEqual(ch.qos.logback.classic.Level.ERROR)));
+    assertNoSensitiveDetails();
+  }
+
+  @Test void unusableResponsePreservesCommittedStatusAndContent() throws Exception {
+    var result = mvc.perform(get("/test/response-committed"))
+      .andExpect(status().isPartialContent()).andExpect(content().string("partial"))
+      .andReturn();
+    assertEquals("response_unavailable", result.getRequest().getAttribute(RequestLoggingFilter.ERROR_CODE_ATTRIBUTE));
+    assertFalse(events.list.stream().anyMatch(e -> e.getLevel().isGreaterOrEqual(ch.qos.logback.classic.Level.ERROR)));
+    assertNoSensitiveDetails();
+  }
+
   @Test void validBindingStillReachesTheEndpoint() throws Exception {
     mvc.perform(get("/test/query").param("page", "2"))
       .andExpect(status().isOk()).andExpect(content().string("2"));
@@ -125,6 +144,15 @@ class GlobalExceptionHandlerTest {
     }
     @GetMapping("/test/internal-failure") void internalFailure() {
       throw new NumberFormatException("private-invalid-number");
+    }
+    @GetMapping("/test/response-unavailable") void responseUnavailable() throws AsyncRequestNotUsableException {
+      throw new AsyncRequestNotUsableException("private-password");
+    }
+    @GetMapping("/test/response-committed") void responseCommitted(jakarta.servlet.http.HttpServletResponse response) throws java.io.IOException {
+      response.setStatus(206);
+      response.getWriter().write("partial");
+      response.flushBuffer();
+      throw new AsyncRequestNotUsableException("private-password");
     }
   }
 }
