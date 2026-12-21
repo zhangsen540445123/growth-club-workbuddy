@@ -261,7 +261,7 @@ public class AdminService {
     audit.log(actor().id(),actorName(),"save_member","gcw_profiles",uid,Maps.map("synced",synced)); return Maps.map("ok",true,"user_id",uid,"synced",synced);
   }
   @Transactional public Map<String,Object> setRole(String userId,String role) {
-    member.requirePermission("manage_roles"); if (!List.of("admin","operator","assistant","member").contains(role)) throw ApiException.badRequest("invalid_role",ErrorMessages.of("invalid_role"));
+    member.requirePermission("manage_roles"); if (role==null||!List.of("admin","operator","assistant","member").contains(role)) throw ApiException.badRequest("invalid_role",ErrorMessages.of("invalid_role"));
     int n=jdbc.update("UPDATE gcw_profiles SET role=?,updated_at=NOW(3) WHERE user_id=?",role,userId); if (n==0) throw ApiException.notFound("not_found",ErrorMessages.of("not_found"));
     audit.log(actor().id(),actorName(),"set_role","gcw_profiles",userId,Maps.map("role",role)); return Maps.map("ok",true);
   }
@@ -289,7 +289,7 @@ public class AdminService {
     long id=Objects.requireNonNull(k.getKey()).longValue(); audit.log(actor().id(),actorName(),"publish_team_post","gcw_posts",String.valueOf(id),Maps.map("title",title)); return Maps.map("ok",true,"id",id);
   }
   @Transactional public Map<String,Object> setQuestionStatus(long id,String status) {
-    member.requirePermission("manage_questions"); if (!List.of("已提交","待筛选","已入选","暂缓","已回答").contains(status)) throw ApiException.badRequest("invalid_status",ErrorMessages.of("invalid_status"));
+    member.requirePermission("manage_questions"); if (status==null||!List.of("已提交","待筛选","已入选","暂缓","已回答").contains(status)) throw ApiException.badRequest("invalid_status",ErrorMessages.of("invalid_status"));
     Map<String,Object> question=mapper.findQuestion(id);
     if(question==null) throw ApiException.notFound("not_found",ErrorMessages.of("not_found"));
     mapper.setQuestionStatus(id,status);

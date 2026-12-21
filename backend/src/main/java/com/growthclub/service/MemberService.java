@@ -330,7 +330,7 @@ public class MemberService {
     return Maps.map("ok",true,"notified",true);
   }
   @Transactional public Map<String,Object> saveArchive(String kind,Object value) {
-    requireActiveMember(); String uid=currentUserId(); if (!List.of("letter","vision","goals").contains(kind)) throw ApiException.badRequest("invalid_input",ErrorMessages.of("invalid_input"));
+    requireActiveMember(); String uid=currentUserId(); if (kind==null||!List.of("letter","vision","goals").contains(kind)) throw ApiException.badRequest("invalid_input",ErrorMessages.of("invalid_input"));
     mapper.setArchive(uid,kind,json.write(value)); return merge(ok(),growth.award(uid,kind,"archive"));
   }
   @Transactional public Map<String,Object> openBox(String badgeKey) {
