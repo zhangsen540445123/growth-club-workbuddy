@@ -260,6 +260,20 @@ public class AdminService {
     if (n==0) throw ApiException.notFound("not_found",ErrorMessages.of("not_found")); int synced=member.syncDisplayNames(uid,nm);
     audit.log(actor().id(),actorName(),"save_member","gcw_profiles",uid,Maps.map("synced",synced)); return Maps.map("ok",true,"user_id",uid,"synced",synced);
   }
+  @Transactional public Map<String,Object> deactivateMember(String userId) {
+    member.requirePermission("manage_members"); String uid=trim(userId);
+    if (identityMapper.findProfileByUserId(uid)==null) throw ApiException.notFound("not_found",ErrorMessages.of("not_found"));
+    String self=actor().isMemberAccount()?actor().id():null;
+    if (actor().isAdminAccount()) {
+      var account=adminMapper.findById(Long.parseLong(actor().id()));
+      self=account==null?null:Maps.text(account.get("linkedProfileUserId"));
+    }
+    if (uid.equals(self)) throw ApiException.badRequest("cannot_deactivate_self",ErrorMessages.of("cannot_deactivate_self"));
+    jdbc.update("UPDATE gcw_profiles SET status='expired',valid_until=CURRENT_DATE(),updated_at=NOW(3) WHERE user_id=?",uid);
+    jdbc.update("UPDATE gcw_member_invites SET status='revoked' WHERE bound_user_id=? AND status='bound'",uid);
+    audit.log(actor().id(),actorName(),"delete_member","gcw_profiles",uid,Maps.map("action","deactivate_and_unbind"));
+    return Maps.map("ok",true);
+  }
   @Transactional public Map<String,Object> setRole(String userId,String role) {
     member.requirePermission("manage_roles"); if (role==null||!List.of("admin","operator","assistant","member").contains(role)) throw ApiException.badRequest("invalid_role",ErrorMessages.of("invalid_role"));
     int n=jdbc.update("UPDATE gcw_profiles SET role=?,updated_at=NOW(3) WHERE user_id=?",role,userId); if (n==0) throw ApiException.notFound("not_found",ErrorMessages.of("not_found"));
