@@ -2,10 +2,15 @@ const memberUi=require('../../behaviors/member-ui');const model=require('../../u
 function videoTime(value){value=Math.max(0,Math.floor(Number(value)||0));return Math.floor(value/60)+':'+String(value%60).padStart(2,'0');}
 Page({
   behaviors:[memberUi],
-  data:{pageKey:'detail',id:0,course:{},done:false,myPostId:0,workFilter:'伙伴作业',workTabs:['伙伴作业','精选作业','我的作业'],visiblePosts:[],videoShow:false,videoPosition:0,videoHeight:150,videoPlaying:false,videoMuted:false,videoFailed:false,videoControlsVisible:true,videoCurrentText:'0:00',videoDurationText:'0:00',videoSeekValue:0,videoMenu:'',videoRate:1,videoRates:[0.25,0.5,0.75,1,1.25,1.5,1.75,2],videoRateScroll:48},
+  data:{pageKey:'detail',id:0,course:{},assignmentText:'',done:false,myPostId:0,workFilter:'伙伴作业',workTabs:['伙伴作业','精选作业','我的作业'],visiblePosts:[],videoShow:false,videoPosition:0,videoHeight:150,videoPlaying:false,videoMuted:false,videoFailed:false,videoControlsVisible:true,videoCurrentText:'0:00',videoDurationText:'0:00',videoSeekValue:0,videoMenu:'',videoRate:1,videoRates:[0.25,0.5,0.75,1,1.25,1.5,1.75,2],videoRateScroll:48},
   onLoad:function(q){const postId=Number(q.postId)||0;this.notificationPostId=postId;this.autoPlay=q.play==='1';this.setData({id:Number(q.id)||0,workFilter:postId?'我的作业':'伙伴作业'});},
   onShow:function(){this.loadMember();},
-  applyState:function(st){const c=((st.config||{}).courses||[]).find((c)=>Number(c.id)===this.data.id)||{},mine=(st.posts||[]).find((p)=>p.name==='我'&&Number(p.task)===this.data.id);this.setData({course:c,done:!!this.data.doneMap[c.id],myPostId:mine?mine.id:0});this.updatePosts();if(c.id&&this.autoPlay){this.autoPlay=false;this.playVideo();}},
+  applyState:function(st){
+    const config=st.config||{},c=(config.courses||[]).find((c)=>Number(c.id)===this.data.id)||{},mine=(st.posts||[]).find((p)=>p.name==='我'&&Number(p.task)===this.data.id);
+    const templates=(config.templatesByCourse||{})[String(c.id)]||[],assignment=[c.assignment||c.requirement||''].concat(templates.map(function(t){return (t.title||'')+(t.prompt?'：'+t.prompt:'');})).filter(Boolean).join(' ');
+    this.setData({course:c,assignmentText:assignment||'记录本节课的真实思考与行动。',done:!!this.data.doneMap[c.id],myPostId:mine?mine.id:0});
+    this.updatePosts();if(c.id&&this.autoPlay){this.autoPlay=false;this.playVideo();}
+  },
   updatePosts:function(){const that=this,posts=model.works(this.data.state.posts,this.data.id,this.data.workFilter);this.setData({visiblePosts:posts},function(){const id=that.notificationPostId;if(id&&posts.some(function(p){return Number(p.id)===id;})){that.notificationPostId=0;wx.pageScrollTo({selector:'#work-post-'+id,duration:0});}});},
   changeWorkFilter:function(e){this.setData({workFilter:e.currentTarget.dataset.tab});this.updatePosts();},
   back:function(){wx.navigateBack();},
