@@ -18,7 +18,7 @@ public class MemberIdentityMigrationService {
     "gcw_activity_log","gcw_answers","gcw_badge_boxes","gcw_course_view_events","gcw_course_views",
     "gcw_growth_feedback","gcw_learning_progress","gcw_notifications","gcw_points_ledger",
     "gcw_post_bookmarks","gcw_post_comments","gcw_post_likes","gcw_posts","gcw_questions",
-    "gcw_user_badges","gcw_weekly_reviews");
+    "gcw_user_badges","gcw_weekly_reviews","gcw_user_prefs");
   private static final Map<String,String> REFERENCES=Map.of(
     "gcw_posts","feedback_by","gcw_growth_feedback","author_id","gcw_announcements","created_by",
     "gcw_courses","created_by","gcw_member_groups","assistant_user_id","gcw_member_invites","bound_user_id",

@@ -2,6 +2,7 @@ package com.growthclub.member;
 
 import com.growthclub.common.ApiResponse;
 import com.growthclub.service.MemberService;
+import com.growthclub.service.MemberExperienceService;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.Map;
@@ -10,9 +11,16 @@ import java.util.Map;
 @RequestMapping("/member")
 public class MemberController {
   private final MemberService member;
-  public MemberController(MemberService member) { this.member = member; }
+  private final MemberExperienceService experience;
+  public MemberController(MemberService member,MemberExperienceService experience) { this.member = member;this.experience=experience; }
 
-  @GetMapping("/state") public ApiResponse<Map<String,Object>> state() { return ApiResponse.success(member.myState()); }
+  @GetMapping("/state") public ApiResponse<Map<String,Object>> state() { return ApiResponse.success(experience.enrichState(member.myState())); }
+  @GetMapping("/feed-badge") public ApiResponse<Map<String,Object>> feedBadge() { return ApiResponse.success(experience.feedBadge()); }
+  @PostMapping("/feed/read") public ApiResponse<Map<String,Object>> feedRead() { return ApiResponse.success(experience.touchFeed()); }
+  public record FeedPreference(boolean hide) {}
+  @PostMapping("/feed/preference") public ApiResponse<Map<String,Object>> feedPreference(@RequestBody FeedPreference r) { return ApiResponse.success(experience.setFeedBadge(r.hide())); }
+  @GetMapping("/courses/continue") public ApiResponse<Map<String,Object>> continueLearning() { return ApiResponse.success(experience.continueLearning()); }
+  @GetMapping("/courses/stats") public ApiResponse<Map<String,Object>> courseStats() { return ApiResponse.success(experience.courseStats()); }
   @GetMapping("/enums") public ApiResponse<Map<String,Object>> enums() { return ApiResponse.success(member.enums()); }
   @GetMapping("/identity") public ApiResponse<Map<String,Object>> identity() { return ApiResponse.success(member.identity()); }
 

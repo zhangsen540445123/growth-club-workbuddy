@@ -46,6 +46,7 @@ class AvatarAndBackupTest {
     admin(jdbc).restoreBackup(Map.of("schemaVersion","2.0","tables",Map.of("gcw_profiles",List.of())));
     verify(jdbc,never()).update("DELETE FROM gcw_files");
     verify(jdbc,never()).update("DELETE FROM gcw_file_blobs");
+    verify(jdbc,never()).update("DELETE FROM gcw_user_prefs");
   }
 
   @Test void newBackupRequiresBothTablesAndRestoresBlobsFirst() {
@@ -63,8 +64,16 @@ class AvatarAndBackupTest {
   @Test void exportedBackupIncludesFileTables() {
     JdbcTemplate jdbc=mock(JdbcTemplate.class);
     var backup=admin(jdbc).exportBackup();
-    assertEquals("2.1",backup.get("schemaVersion"));
+    assertEquals("2.2",backup.get("schemaVersion"));
     assertTrue(((Map<?,?>)backup.get("tables")).containsKey("gcw_files"));
     assertTrue(((Map<?,?>)backup.get("tables")).containsKey("gcw_file_blobs"));
+    assertTrue(((Map<?,?>)backup.get("tables")).containsKey("gcw_user_prefs"));
+  }
+  @Test void preferenceBackupIsRequiredInNewVersionAndRestoredWhenPresent(){
+    JdbcTemplate jdbc=mock(JdbcTemplate.class);var service=admin(jdbc);
+    assertThrows(ApiException.class,()->service.restoreBackup(Map.of("schemaVersion","2.2","tables",Map.of("gcw_files",List.of(),"gcw_file_blobs",List.of()))));
+    service.restoreBackup(Map.of("schemaVersion","2.2","tables",Map.of("gcw_files",List.of(),"gcw_file_blobs",List.of(),"gcw_user_prefs",List.of(Map.of("user_id","alice")))));
+    verify(jdbc).update("DELETE FROM gcw_user_prefs");
+    verify(jdbc).update(startsWith("INSERT INTO "),any(Object[].class));
   }
 }

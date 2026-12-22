@@ -32,7 +32,7 @@ import static org.mockito.Mockito.*;
 class MemberIdentityMigrationIntegrationTest {
   static final String OLD="migration-old-fixture",OPENID="migration-new-openid",NEW=WechatUserIds.fromOpenid(OPENID);
   static final String OLD_PHONE="13900009601",NEW_PHONE="13900009602";
-  static final List<String> TABLES=List.of("gcw_post_likes","gcw_post_comments","gcw_post_bookmarks","gcw_answers","gcw_weekly_reviews","gcw_activity_log","gcw_badge_boxes","gcw_course_view_events","gcw_course_views","gcw_growth_feedback","gcw_learning_progress","gcw_notifications","gcw_points_ledger","gcw_user_badges","gcw_posts","gcw_questions");
+  static final List<String> TABLES=List.of("gcw_post_likes","gcw_post_comments","gcw_post_bookmarks","gcw_answers","gcw_weekly_reviews","gcw_activity_log","gcw_badge_boxes","gcw_course_view_events","gcw_course_views","gcw_growth_feedback","gcw_learning_progress","gcw_notifications","gcw_points_ledger","gcw_user_badges","gcw_posts","gcw_questions","gcw_user_prefs");
   @DynamicPropertySource static void datasource(DynamicPropertyRegistry registry){
     String url=System.getenv("GCW_PARITY_DB_URL");
     if(!url.startsWith("jdbc:mysql://127.0.0.1:")||!url.contains("/gcw_parity"))throw new IllegalArgumentException("Requires isolated local gcw_parity database");
@@ -82,6 +82,7 @@ class MemberIdentityMigrationIntegrationTest {
     jdbc.update("INSERT INTO gcw_user_badges(user_id,badge_key) VALUES(?,'migration-fixture')",OLD);
     jdbc.update("INSERT INTO gcw_badge_boxes(user_id,badge_key) VALUES(?,'migration-fixture')",OLD);
     jdbc.update("INSERT INTO gcw_activity_log(user_id,kind) VALUES(?,'review')",OLD);
+    jdbc.update("INSERT INTO gcw_user_prefs(user_id,hide_feed_badge,last_seen_feed_at) VALUES(?,1,'2026-12-01')",OLD);
     jdbc.update("INSERT INTO gcw_announcements(title,created_by,audience,audience_ref,published) VALUES('Migration fixture',?,'member',?,1)",OLD,OLD);
     jdbc.update("INSERT INTO gcw_app_config VALUES('migration-fixture',JSON_OBJECT(),?,NOW(3))",OLD);
     jdbc.update("INSERT INTO gcw_audit_logs(actor_id,actor_name,action,target_id) VALUES(?,'Historical fixture','historical',?)",OLD,OLD);
@@ -115,6 +116,7 @@ class MemberIdentityMigrationIntegrationTest {
     assertEquals(NEW,jdbc.queryForObject("SELECT linked_profile_user_id FROM sys_admin_users WHERE username='migration-linked-admin'",String.class));
     assertEquals(NEW,jdbc.queryForObject("SELECT audience_ref FROM gcw_announcements WHERE title='Migration fixture'",String.class));
     assertEquals(NEW_PHONE,jdbc.queryForObject("SELECT contact FROM gcw_member_invites WHERE code='MIGRATION-INVITE'",String.class));
+    assertEquals(1,jdbc.queryForObject("SELECT hide_feed_badge FROM gcw_user_prefs WHERE user_id=?",Integer.class,NEW));
     assertNull(identities.findWechatIdentity("migration-old-openid").get("userId"));assertEquals(NEW,identities.findWechatIdentity(OPENID).get("userId"));
     assertNull(resolver.resolve(jwt.parse(oldToken)));assertNotNull(resolver.resolve(new AuthPrincipal(NEW,"member","member","New")));
     assertEquals(OLD,jdbc.queryForObject("SELECT actor_id FROM gcw_audit_logs WHERE action='historical' AND actor_id=?",String.class,OLD));

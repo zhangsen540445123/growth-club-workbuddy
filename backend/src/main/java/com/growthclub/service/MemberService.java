@@ -393,6 +393,7 @@ public class MemberService {
     mapper.upsertCourseView(courseId,uid); mapper.insertCourseViewEvent(courseId,uid); return Maps.map("ok",true,"position",pos==null?0:pos);
   }
   @Transactional public Map<String,Object> courseProgress(long courseId,double position,boolean completed) {
+    if(!Double.isFinite(position)||position<0)throw ApiException.badRequest("invalid_input","播放位置无效。");
     requireActiveMember(); Map<String,Object> c=mapper.findCourse(courseId); if (c==null||!Maps.flag(c.get("published"))) throw ApiException.notFound("course_not_found",ErrorMessages.of("course_not_found"));
     String uid=currentUserId(); if (mapper.findCourseView(courseId,uid)==null) return Maps.map("ok",false,"reason","no_view");
     mapper.updateCourseProgress(courseId,uid,position,completed?1:0); return Maps.map("ok",true,"completed",completed);

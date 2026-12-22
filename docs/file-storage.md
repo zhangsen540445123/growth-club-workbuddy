@@ -41,9 +41,11 @@ Do not downgrade to the legacy backend reader after accepting V4 uploads: it
 cannot resolve blob-backed logical paths. Recovery requires a compatible backend,
 or stopping uploads and restoring a matching database and volume backup.
 
-JSON backups now use schema version `2.1` and contain both file tables. A `2.1`
-backup must include both tables; entities are restored before upload references.
-Restoring older supported backups preserves existing file metadata. JSON exports
+JSON backups now use schema version 2.2 and contain both file tables and member
+feed preferences. Versions 2.1 and 2.2 require both file tables; entities are
+restored before upload references. Version 2.2 also requires the preferences
+table. Older supported backups retain existing file metadata and preferences
+when those optional tables are absent. JSON exports
 contain metadata only, not image/video bytes; copy the upload volume separately.
 
 ## Verification
