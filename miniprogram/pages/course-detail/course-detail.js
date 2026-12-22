@@ -1,10 +1,11 @@
 const memberUi=require('../../behaviors/member-ui');const model=require('../../utils/ui-model');const {request}=require('../../services/request');const {toast}=require('../../utils/errorMap');
+const {playback}=require('../../services/media-playback');
 function videoTime(value){value=Math.max(0,Math.floor(Number(value)||0));return Math.floor(value/60)+':'+String(value%60).padStart(2,'0');}
 Page({
   behaviors:[memberUi],
   data:{pageKey:'detail',id:0,course:{},assignmentText:'',done:false,myPostId:0,workFilter:'伙伴作业',workTabs:['伙伴作业','精选作业','我的作业'],visiblePosts:[],videoShow:false,videoPosition:0,videoHeight:150,videoPlaying:false,videoMuted:false,videoFailed:false,videoControlsVisible:true,videoCurrentText:'0:00',videoDurationText:'0:00',videoSeekValue:0,videoMenu:'',videoRate:1,videoRates:[0.25,0.5,0.75,1,1.25,1.5,1.75,2],videoRateScroll:48},
   onLoad:function(q){const postId=Number(q.postId)||0;this.notificationPostId=postId;this.autoPlay=q.play==='1';this.setData({id:Number(q.id)||0,workFilter:postId?'我的作业':'伙伴作业'});},
-  onShow:function(){this.loadMember();},
+  onShow:function(){this.loadMember();if(this.data.videoShow)this.refreshVideoAddress(false);},
   applyState:function(st){
     const config=st.config||{},c=(config.courses||[]).find((c)=>Number(c.id)===this.data.id)||{},mine=(st.posts||[]).find((p)=>p.name==='我'&&Number(p.task)===this.data.id);
     const templates=(config.templatesByCourse||{})[String(c.id)]||[],assignment=[c.assignment||c.requirement||''].concat(templates.map(function(t){return (t.title||'')+(t.prompt?'：'+t.prompt:'');})).filter(Boolean).join(' ');
@@ -16,12 +17,33 @@ Page({
   back:function(){wx.navigateBack();},
   playVideo:function(){
     const c=this.data.course,that=this;
-    if(!/^https?:\/\//i.test(c.url||''))return toast('正式课程链接尚未配置');
-    request('/member/courses/'+c.id+'/view',{method:'POST'}).then(function(r){
+    if(this.videoOpening)return;
+    if(c.sourceType!=='UPLOAD'&&!/^https?:\/\//i.test(c.url||''))return toast('正式课程链接尚未配置');
+    const turn=this.videoGeneration=(this.videoGeneration||0)+1;this.videoOpening=true;this.videoRecoveries=0;
+    playback(c.id).then(function(descriptor){return request('/member/courses/'+c.id+'/view',{method:'POST'}).then(function(r){return {descriptor:descriptor,view:r};});}).then(function(result){
+      if(turn!==that.videoGeneration)return;
+      const r=result.view,descriptor=result.descriptor;
       const position=Math.max(0,Number(r.position)||0);
       that.lastPosition=position;that.lastReportedPosition=position;that.videoCompleted=false;that.videoDuration=0;
-      that.setData({videoShow:true,videoPosition:position,videoHeight:150,videoPlaying:false,videoMuted:false,videoFailed:false,videoControlsVisible:true,videoCurrentText:'0:00',videoDurationText:'0:00',videoSeekValue:0,videoMenu:'',videoRate:1});
-    }).catch(toast);
+      that.setData({videoShow:true,videoUrl:descriptor.url,videoPosition:position,videoHeight:150,videoPlaying:false,videoMuted:false,videoFailed:false,videoControlsVisible:true,videoCurrentText:'0:00',videoDurationText:'0:00',videoSeekValue:0,videoMenu:'',videoRate:1});
+      that.scheduleVideoRenewal(descriptor);
+    }).catch(function(e){if(turn===that.videoGeneration)toast(e);}).finally(function(){if(turn===that.videoGeneration)that.videoOpening=false;});
+  },
+  scheduleVideoRenewal:function(descriptor){
+    clearTimeout(this.videoRenewTimer);const expires=Date.parse(descriptor.expiresAt);if(!isFinite(expires))return;
+    const that=this;this.videoRenewTimer=setTimeout(function(){if(that.data.videoShow)that.refreshVideoAddress(false);},Math.max(1000,expires-Date.now()-60000));
+  },
+  refreshVideoAddress:function(recovering){
+    if(!this.data.videoShow||this.videoRenewing)return this.videoRenewing;
+    if(recovering&&(this.videoRecoveries||0)>=1){this.showVideoFailure();return Promise.resolve();}
+    if(recovering)this.videoRecoveries=(this.videoRecoveries||0)+1;
+    const that=this,turn=this.videoGeneration,resume={position:this.lastPosition||0,playing:this.data.videoPlaying,rate:this.data.videoRate};
+    const pending=playback(this.data.id).then(function(descriptor){
+      if(turn!==that.videoGeneration||!that.data.videoShow)return;
+      if(descriptor.url!==that.data.videoUrl||recovering){that.videoResume=resume;that.setData({videoUrl:'',videoPosition:resume.position,videoFailed:false},function(){if(turn===that.videoGeneration)that.setData({videoUrl:descriptor.url});});}
+      that.scheduleVideoRenewal(descriptor);
+    }).catch(function(e){if(turn===that.videoGeneration){that.showVideoFailure();toast(e);}}).finally(function(){if(that.videoRenewing===pending)that.videoRenewing=null;});
+    this.videoRenewing=pending;return pending;
   },
   videoMetadata:function(e){
     const detail=e.detail||{},duration=Number(detail.duration)||0,position=this.data.videoPosition;
@@ -30,10 +52,11 @@ Page({
       const width=wx.getSystemInfoSync().windowWidth,sheetWidth=Math.min(480,width),padding=width<=360?24:32;
       this.setData({videoHeight:(sheetWidth-padding)*Number(detail.height)/Number(detail.width)});
     }
-    if(position>0&&position<duration-2)toast('已回到上次播放位置');
+    if(this.videoResume){const resume=this.videoResume;this.videoResume=null;const video=wx.createVideoContext('course-video',this);video.seek(resume.position);video.playbackRate(resume.rate);if(resume.playing)video.play();else video.pause();}
+    else if(position>0&&position<duration-2)toast('已回到上次播放位置');
     else if(position>0&&duration>0){this.lastPosition=0;this.lastReportedPosition=0;wx.createVideoContext('course-video',this).seek(0);}
   },
-  closeVideo:function(){clearTimeout(this.videoControlsTimer);if(!this.videoCompleted)this.reportVideo(false);this.setData({videoShow:false,videoMenu:''});},
+  closeVideo:function(){clearTimeout(this.videoControlsTimer);clearTimeout(this.videoRenewTimer);this.videoGeneration=(this.videoGeneration||0)+1;this.videoOpening=false;this.videoRenewing=null;this.videoResume=null;if(this.data.videoShow&&!this.videoCompleted)this.reportVideo(false);this.setData({videoShow:false,videoMenu:'',videoUrl:''});},
   videoProgress:function(e){
     const position=Number(e.detail.currentTime);if(!isFinite(position))return;
     this.lastPosition=position;this.setData({videoCurrentText:videoTime(position),videoSeekValue:this.videoDuration?Math.min(1000,Math.max(0,position/this.videoDuration*1000)):0});
@@ -45,7 +68,8 @@ Page({
     const that=this;clearTimeout(this.videoControlsTimer);this.setData({videoPlaying:true,videoControlsVisible:true,videoMenu:''});
     this.videoControlsTimer=setTimeout(function(){if(that.data.videoShow&&that.data.videoPlaying)that.setData({videoControlsVisible:false});},3000);
   },
-  videoError:function(){clearTimeout(this.videoControlsTimer);this.setData({videoFailed:true,videoPlaying:false,videoControlsVisible:true,videoCurrentText:videoTime(this.videoDuration?this.lastPosition:0),videoDurationText:videoTime(this.videoDuration),videoSeekValue:0,videoMenu:''});},
+  videoError:function(){if(this.data.videoShow)this.refreshVideoAddress(true);},
+  showVideoFailure:function(){clearTimeout(this.videoControlsTimer);clearTimeout(this.videoRenewTimer);this.setData({videoFailed:true,videoPlaying:false,videoControlsVisible:true,videoCurrentText:videoTime(this.videoDuration?this.lastPosition:0),videoDurationText:videoTime(this.videoDuration),videoSeekValue:0,videoMenu:''});},
   toggleVideoControls:function(){this.setData({videoControlsVisible:!this.data.videoControlsVisible,videoMenu:''});},
   toggleVideoPlay:function(){
     const video=wx.createVideoContext('course-video',this);
@@ -59,14 +83,14 @@ Page({
   selectVideoRate:function(e){const value=Number(e.currentTarget.dataset.rate);if(this.data.videoRates.indexOf(value)<0)return;if([0.5,1,1.25,1.5,2].indexOf(value)<0)return toast('当前微信平台不支持该播放速度');wx.createVideoContext('course-video',this).playbackRate(value);this.setData({videoRate:value,videoMenu:''});},
   pictureInPictureVideo:function(){this.setData({videoMenu:''});toast('微信小程序暂不支持手动开启画中画');},
   downloadVideo:function(){
-    const that=this;this.setData({videoMenu:''});wx.downloadFile({url:this.data.course.url,success:function(r){if(r.statusCode!==200)return toast('视频下载失败');wx.saveVideoToPhotosAlbum({filePath:r.tempFilePath,success:function(){toast('视频已保存');},fail:toast});},fail:toast});
+    const that=this;if(this.videoDownloading)return;this.videoDownloading=true;this.setData({videoMenu:''});playback(this.data.id,'download').then(function(descriptor){wx.downloadFile({url:descriptor.url,success:function(r){if(r.statusCode!==200)return toast('视频下载失败');wx.saveVideoToPhotosAlbum({filePath:r.tempFilePath,success:function(){toast('视频已保存');},fail:toast});},fail:toast,complete:function(){that.videoDownloading=false;}});}).catch(function(e){that.videoDownloading=false;toast(e);});
   },
   reportVideo:function(completed){
     if(!this.data.id)return Promise.resolve();
     return request('/member/courses/'+this.data.id+'/progress',{method:'POST',data:{position:Math.round(this.lastPosition||0),completed:!!completed}}).catch(function(){});
   },
-  onHide:function(){clearTimeout(this.videoControlsTimer);if(this.data.videoShow&&!this.videoCompleted)this.reportVideo(false);},
-  onUnload:function(){clearTimeout(this.videoControlsTimer);if(this.data.videoShow&&!this.videoCompleted)this.reportVideo(false);},
+  onHide:function(){clearTimeout(this.videoControlsTimer);clearTimeout(this.videoRenewTimer);if(this.data.videoShow){wx.createVideoContext('course-video',this).pause();if(!this.videoCompleted)this.reportVideo(false);}},
+  onUnload:function(){this.closeVideo();},
   toggleDone:function(){const that=this;request('/member/courses/mark',{method:'POST',data:{courseId:this.data.id,completed:!this.data.done}}).then(function(r){that.showReward(r);that.refresh();}).catch(toast);},
   submitAssignment:function(){this.setData({uiPanel:'assignment',uiCourseId:this.data.id});},
   uiDone:function(e){const r=e.detail||{};this.setData({uiPanel:'',workFilter:'我的作业'});this.showReward(r);this.refresh();},
