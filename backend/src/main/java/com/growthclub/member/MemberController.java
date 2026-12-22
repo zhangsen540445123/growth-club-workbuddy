@@ -5,6 +5,7 @@ import com.growthclub.service.MemberService;
 import com.growthclub.service.MemberExperienceService;
 import com.growthclub.service.AdminService;
 import com.growthclub.common.ApiException;
+import com.growthclub.auth.WeChatClient;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.Map;
@@ -15,7 +16,8 @@ public class MemberController {
   private final MemberService member;
   private final MemberExperienceService experience;
   private final AdminService admin;
-  public MemberController(MemberService member,MemberExperienceService experience,AdminService admin) { this.member = member;this.experience=experience;this.admin=admin; }
+  private final WeChatClient wechat;
+  public MemberController(MemberService member,MemberExperienceService experience,AdminService admin,WeChatClient wechat) { this.member = member;this.experience=experience;this.admin=admin;this.wechat=wechat; }
 
   @GetMapping("/state") public ApiResponse<Map<String,Object>> state() { return ApiResponse.success(experience.enrichState(member.myState())); }
   @GetMapping("/feed-badge") public ApiResponse<Map<String,Object>> feedBadge() { return ApiResponse.success(experience.feedBadge()); }
@@ -41,6 +43,12 @@ public class MemberController {
   @GetMapping("/posts") public ApiResponse<Map<String,Object>> posts(@RequestParam(defaultValue="1") int page, @RequestParam(defaultValue="30") int size) { return ApiResponse.success(member.postsPage(page,size)); }
   @GetMapping("/posts/search") public ApiResponse<Map<String,Object>> search(@RequestParam(defaultValue="") String q,@RequestParam(defaultValue="50") int limit) { return ApiResponse.success(member.searchPosts(q,limit)); }
   @GetMapping("/posts/{id}") public ApiResponse<Map<String,Object>> post(@PathVariable long id) { return ApiResponse.success(member.postById(id)); }
+  public record PostLinkRequest(String envVersion) {}
+  @PostMapping("/posts/{id}/link") public ApiResponse<Map<String,Object>> postLink(@PathVariable long id,@RequestBody PostLinkRequest r) {
+    var post=member.postById(id);
+    if(Boolean.TRUE.equals(post.get("private")))throw ApiException.forbidden("private_post","私人记录不能生成外链。");
+    return ApiResponse.success(Map.of("url",wechat.getPostLink(id,r.envVersion()==null?"release":r.envVersion())));
+  }
   @PostMapping("/posts/{id}/moderation") public ApiResponse<Map<String,Object>> moderate(@PathVariable long id,@RequestBody Map<String,Object> patch) {
     member.requireActiveMember();
     if(patch.keySet().stream().anyMatch(k->!List.of("pinned","featured","hidden","tag").contains(k)))throw ApiException.badRequest("invalid_input","不支持的动态操作。");

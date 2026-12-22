@@ -28,6 +28,7 @@ public class WeChatClient {
   private final RestTemplate rest;
   private final ObjectMapper mapper;
   private final Cache<String, String> accessTokenCache = Caffeine.newBuilder().expireAfterWrite(Duration.ofMinutes(100)).build();
+  private final Cache<String, String> postLinkCache = Caffeine.newBuilder().maximumSize(5000).expireAfterWrite(Duration.ofDays(20)).build();
 
   @Autowired
   public WeChatClient(AppProperties props, ObjectMapper mapper) {
@@ -96,6 +97,30 @@ public class WeChatClient {
       return normalizePhone(phone);
     } catch (ApiException e) { throw e; }
     catch (Exception e) { throw ApiException.badRequest("wechat_phone_failed", "获取手机号失败，请稍后重试。"); }
+  }
+
+  public String getPostLink(long postId, String envVersion) {
+    if (postId <= 0 || !java.util.List.of("develop", "trial", "release").contains(envVersion))
+      throw ApiException.badRequest("invalid_input", "不支持的小程序版本。");
+    String appId = props.wechat().appId(), secret = props.wechat().appSecret();
+    if (appId == null || appId.isBlank() || secret == null || secret.isBlank())
+      throw ApiException.badRequest("wechat_not_configured", "小程序链接尚未配置，请联系管理员。");
+    String cacheKey = appId + "/" + envVersion + "/" + postId;
+    return postLinkCache.get(cacheKey, key -> {
+      try {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_JSON);
+        var body = Map.of("path", "pages/index/index", "query", "post=" + postId,
+          "env_version", envVersion, "is_expire", true, "expire_type", 1, "expire_interval", 30);
+        JsonNode response = exchange("post_link", "https://api.weixin.qq.com/wxa/generate_urllink?access_token=" + getAccessToken(appId, secret),
+          HttpMethod.POST, new HttpEntity<>(body, headers));
+        String link = response.path("url_link").asText("");
+        if (response.path("errcode").asInt(0) != 0 || !link.startsWith("https://") || java.net.URI.create(link).getHost() == null)
+          throw ApiException.badRequest("wechat_link_failed", "小程序链接生成失败，请稍后重试；也可以生成分享长图。");
+        return link;
+      } catch (ApiException e) { throw e; }
+      catch (Exception e) { throw ApiException.badRequest("wechat_link_failed", "小程序链接生成失败，请稍后重试；也可以生成分享长图。"); }
+    });
   }
 
   private String getAccessToken(String appId, String secret) {

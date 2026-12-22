@@ -31,5 +31,7 @@ Component({properties:{reward:{type:Object,value:{}},panel:{type:String,value:''
     const uploader=kind==='vision'&&this.selectComponent&&this.selectComponent('#vision-uploader');
     const image=uploader?uploader.uploadPending(toast):Promise.resolve({path:value});
     return image.then(function(file){return request('/member/archive',{method:'POST',data:{kind:kind,value:kind==='vision'?file.path:value}});}).then(function(r){that.triggerEvent('done',r);that.close();toast('已保存');}).catch(toast).then(function(){that.setData({saving:false});});
-  },openReview:function(e){this.setData({reviewWeek:e.currentTarget.dataset.week||'',screen:'review'});},reviewHistory:function(){this.showPanel('history');},profileDone:function(e){this.triggerEvent('action',{action:'refresh'});}
+  },openReview:function(e){this.setData({reviewWeek:e.currentTarget.dataset.week||'',screen:'review'});},reviewHistory:function(){this.showPanel('history');},profileDone:function(e){this.triggerEvent('action',{action:'refresh'});},
+  toolAction:function(e){this.triggerEvent('action',{action:'posttool',command:e.detail});},
+  toolDone:function(){this.close();this.triggerEvent('action',{action:'refresh'});}
 }});

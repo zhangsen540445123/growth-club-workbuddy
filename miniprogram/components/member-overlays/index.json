@@ -8,6 +8,7 @@
     "feedback-sheet": "/components/feedback-sheet/index",
     "image-uploader": "/components/image-uploader/index",
     "profile-sheet": "/components/profile-sheet/index",
-    "reward-layer": "/components/reward-layer/index"
+    "reward-layer": "/components/reward-layer/index",
+    "post-tools": "/components/post-tools/index"
   }
 }
