@@ -54,9 +54,11 @@ public class MemberService {
   public Map<String,Object> myState() {
     requireActiveMember(); String uid=currentUserId(); int year=currentYear(); int month=LocalDate.now(ZoneId.of("Asia/Shanghai")).getMonthValue();
     Map<String,Object> profile=Maps.camelMap(mapper.findProfile(uid));
+    MembershipLabels.enrich(profile);
     enrichAvatar(profile);
     Map<String,Object> out=new LinkedHashMap<>();
     out.put("profile",profile);
+    out.put("identity",identity());
     out.put("meta",Maps.map("role","member","viewMode","member","currentYear",year,"currentMonth",month,"calendarMonth",month,"fingerprint",fingerprint(uid)));
     out.put("config",myConfig(uid,year,month));
     out.put("posts",postProjection(mapper.listMemberPosts(uid,300,0),uid));
@@ -99,7 +101,7 @@ public class MemberService {
     out.put("yearStartMonth",1); out.put("yearStartLabel","每年 1 月 1 日");
     out.put("businessYearNote","业务年度按自然年自然月推进，每年 1 月 1 日开启新年度，不从 12 月开始。");
     out.put("statuses",List.of("active","paused","expired"));
-    out.put("statusLabels",Map.of("active","有效","paused","暂停","expired","已过期"));
+    out.put("statusLabels",Map.of("active","有效","paused","暂停","expired","已停用"));
     out.put("questionStatuses",List.of("已提交","待筛选","已入选","暂缓","已回答"));
     out.put("audienceOptions",List.of("all","group","role","member"));
     out.put("audienceLabels",Map.of("all","全体会员","group","按小组","role","按角色","member","指定会员"));
@@ -189,6 +191,7 @@ public class MemberService {
       x.put("id",pid); x.put("name",uid.equals(p.get("userId"))?"我":Maps.keep(p.get("ownerName"),"会员")); x.put("owner_name",Maps.keep(p.get("ownerName"),"会员")); x.put("tag",p.get("tag")); x.put("title",p.get("title")); x.put("body",p.get("body"));
       x.put("likes",mapper.countLikesByPost(pid)); List<Map<String,Object>> replies=new ArrayList<>();
       for (Map<String,Object> c: mapper.listCommentsByPost(pid)) { Map<String,Object> r=new LinkedHashMap<>(); r.put("id",c.get("id")); r.put("owner",c.get("userId")); r.put("name",Maps.keep(c.get("authorName"),"伙伴")); r.put("text",c.get("body")); r.put("to",c.get("toName")); replies.add(r); }
+      x.put("ownerTag",authorTag(p.get("userId"))); x.put("feedbackTag",authorTag(p.get("feedbackBy")));
       x.put("replies",replies); x.put("featured",Maps.flag(p.get("featured"))); x.put("pinned",Maps.flag(p.get("pinned"))); x.put("private","private".equals(p.get("visibility"))); x.put("hidden",Maps.flag(p.get("hidden")));
       x.put("task",p.get("courseId")); x.put("image_path",p.get("imagePath")); x.put("image",null); x.put("createdAt",Maps.dateValue(p.get("createdAt")));
       x.put("feedback",p.get("feedback")); x.put("feedbackName",Maps.text(p.get("feedback")).isBlank()?null:Maps.keep(mapper.findFeedbackAuthorName(Maps.text(p.get("feedbackBy"))),"成长会团队"));
@@ -200,8 +203,8 @@ public class MemberService {
     List<Map<String,Object>> out=new ArrayList<>();
     for (Map<String,Object> q: mapper.listVisibleQuestions(uid)) {
       Map<String,Object> x=new LinkedHashMap<>(); x.put("id",q.get("id")); x.put("name",uid.equals(q.get("userId"))?"我":Maps.keep(q.get("authorName"),"伙伴")); x.put("body",q.get("body"));
-      x.put("public","public".equals(q.get("visibility"))); x.put("status",q.get("status")); List<Map<String,Object>> ans=new ArrayList<>();
-      for (Map<String,Object> a: mapper.listAnswers(Maps.longValue(q.get("id")))) ans.add(Maps.map("name",Maps.keep(a.get("authorName"),"伙伴"),"text",a.get("body"),"team",Maps.flag(a.get("isTeam"))));
+      x.put("authorTag",authorTag(q.get("userId"))); x.put("public","public".equals(q.get("visibility"))); x.put("status",q.get("status")); List<Map<String,Object>> ans=new ArrayList<>();
+      for (Map<String,Object> a: mapper.listAnswers(Maps.longValue(q.get("id")))) ans.add(Maps.map("name",Maps.keep(a.get("authorName"),"伙伴"),"authorTag",authorTag(a.get("userId")),"text",a.get("body"),"team",Maps.flag(a.get("isTeam"))));
       x.put("answers",ans); x.put("createdAt",Maps.dateValue(q.get("createdAt"))); out.add(x);
     }
     return out;
@@ -384,8 +387,24 @@ public class MemberService {
   public Map<String,Object> identity() {
     AuthPrincipal p=SecurityUtils.current(); Map<String,Object> out=new LinkedHashMap<>();
     out.put("signedIn",true); out.put("uid",p.id()); out.put("bound",true); out.put("role",p.role()); out.put("roleLabel",roleLabel(p.role())); out.put("name",p.displayName());
-    if (p.isMemberAccount()) { Map<String,Object> profile=mapper.findProfile(p.id()); out.put("contact",profile==null?null:profile.get("contact")); out.put("memberNo",profile==null?null:profile.get("memberNo")); out.put("status",profile==null?null:profile.get("status")); out.put("active",profile!=null&&"active".equals(profile.get("status"))); }
+    if (p.isMemberAccount()) {
+      Map<String,Object> profile=Maps.camelMap(mapper.findProfile(p.id()));
+      out.put("contact",profile.get("contact")); out.put("memberNo",profile.get("memberNo")); out.put("status",profile.get("status")); out.put("active","active".equals(profile.get("status")));
+      out.put("memberYear",profile.get("memberYear"));out.put("joinedYear",profile.get("joinedYear"));
+      out.put("memberTier",MembershipLabels.tier(profile.get("joinedYear")));out.put("customTag",profile.get("customTag"));
+      out.put("displayTag",MembershipLabels.displayTag(profile));out.put("canSetTag",CurrentIdentityResolver.staff(p.role()));
+    } else {out.put("displayTag",MembershipLabels.roleLabel(p.role()));out.put("canSetTag",false);}
     out.put("permissions",permissions(p.role()).get("mine")); return out;
+  }
+  public String authorTag(Object userId){
+    return MembershipLabels.displayTag(identityMapper.findAuthorIdentity(Maps.text(userId)));
+  }
+  @Transactional public Map<String,Object> updateMyTag(String tag){
+    requireActiveMember();
+    if(!isStaff())throw ApiException.forbidden("tag_auto_for_members","会员等级按加入年份自动计算，团队成员可以设置对外标签。");
+    String value=MembershipLabels.customTag(tag);
+    identityMapper.updateCustomTag(currentUserId(),value);
+    return Maps.map("ok",true,"customTag",value,"displayTag",MembershipLabels.displayTag(identityMapper.findProfileByUserId(currentUserId())));
   }
   public Map<String,Object> markNotificationRead(long id) {
     String uid=currentUserId(); notificationMapper.markRead(id,uid); return Maps.map("ok",true);

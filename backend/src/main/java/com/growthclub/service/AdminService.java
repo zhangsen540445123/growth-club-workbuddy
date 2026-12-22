@@ -48,7 +48,9 @@ public class AdminService {
     boolean assistant="assistant".equals(role);
     Map<String,Object> out=new LinkedHashMap<>();
     out.put("profile",Maps.camelMap(identityMapper.findProfileByUserId(p.id())));
-    out.put("role",role); out.put("members",hasPerm("view_member_list")||hasPerm("manage_members")?Maps.camelList(identityMapper.listProfiles()):List.of());
+    List<Map<String,Object>> members=hasPerm("view_member_list")||hasPerm("manage_members")?Maps.camelList(identityMapper.listProfiles()):List.of();
+    members.forEach(MembershipLabels::enrich);
+    out.put("role",role); out.put("members",members);
     out.put("invites",hasPerm("manage_invites")?Maps.camelList(identityMapper.listInvites(null)):List.of());
     out.put("groups",Maps.camelList(identityMapper.listGroups()));
     out.put("courses",courses(assistant));
@@ -91,7 +93,7 @@ public class AdminService {
   public Map<String,Object> stats() {
     member.requireStaff();
     return Maps.map("members",mapper.countMembers(),"activeMembers",mapper.countActiveMembers(),"pendingInvites",mapper.countPendingInvites(),
-      "pendingFeedback",mapper.countPendingFeedback(),"draftCourses",mapper.countDraftCourses(),"expiringMembers",mapper.countExpiringMembers(),
+      "pendingFeedback",mapper.countPendingFeedback(),"draftCourses",mapper.countDraftCourses(),"expiringMembers",0,
       "publishedCourses",mapper.countPublishedCourses(),"courses",mapper.countCourses(),"assignments",mapper.countAssignments(),
       "posts",mapper.countPosts(),"hiddenPosts",mapper.countHiddenPosts(),"featuredPosts",mapper.countFeaturedPosts(),
       "pendingQuestions",mapper.countPendingQuestions(),"questions",mapper.countQuestions(),"completions",mapper.countCompletions(),
@@ -212,21 +214,25 @@ public class AdminService {
     member.requirePermission("manage_invites"); String role=trim(p.get("role")); if (role.isEmpty()) role="member";
     if (!List.of("admin","operator","assistant","member").contains(role)) throw ApiException.badRequest("invalid_role",ErrorMessages.of("invalid_role"));
     String contact=trim(p.get("contact")); if (!contact.isEmpty()&&!contact.matches("^1[0-9]{10}$")) throw ApiException.badRequest("invalid_contact_phone",ErrorMessages.of("invalid_contact_phone"));
-    LocalDate validUntil=p.get("valid_until")==null||trim(p.get("valid_until")).isEmpty()?LocalDate.now().plusYears(1):LocalDate.parse(trim(p.get("valid_until")));
+    int year=MembershipLabels.year(p.containsKey("member_year")?p.get("member_year"):p.get("memberYear"),MembershipLabels.calendarYear());
     String no="TMP", code="GCW-INVITE"; int id=(int)(System.currentTimeMillis()%1000000); no=String.format("GCW-%d-%04d",currentYear(),id); code="GCW-"+UUID.randomUUID().toString().replace("-","").substring(0,8).toUpperCase();
-    Map<String,Object> invite=Maps.map("code",code,"memberNo",no,"displayName",trim(p.get("display_name")).isEmpty()?"测试会员":trim(p.get("display_name")),"role",role,"groupNo",Maps.nullableInt(p.get("group_no")),"rights",trim(p.get("rights")).isEmpty()?null:trim(p.get("rights")),"validFrom",LocalDate.now(),"validUntil",validUntil,"contact",contact.isEmpty()?null:contact);
+    Map<String,Object> invite=Maps.map("code",code,"memberNo",no,"displayName",trim(p.get("display_name")).isEmpty()?"测试会员":trim(p.get("display_name")),"role",role,"groupNo",Maps.nullableInt(p.get("group_no")),"rights",trim(p.get("rights")).isEmpty()?null:trim(p.get("rights")),"validFrom",null,"validUntil",null,"contact",contact.isEmpty()?null:contact,"memberYear",year,"customTag",null);
     identityMapper.insertInvite(invite);
-    audit.log(actor().id(),actorName(),"create_invite","gcw_member_invites",String.valueOf(invite.get("id")),Maps.map("code",code,"member_no",no,"role",role,"contact",contact));
-    return Maps.map("ok",true,"id",invite.get("id"),"code",code,"member_no",no,"role",role,"contact",contact);
+    audit.log(actor().id(),actorName(),"create_invite","gcw_member_invites",String.valueOf(invite.get("id")),Maps.map("code",code,"member_no",no,"role",role,"contact",contact,"member_year",year));
+    return Maps.map("ok",true,"id",invite.get("id"),"code",code,"member_no",no,"role",role,"contact",contact,"member_year",year);
   }
   @Transactional public Map<String,Object> deleteInvite(long id,boolean force) {
     member.requirePermission("manage_invites"); Map<String,Object> inv=identityMapper.findInviteById(id); if (inv==null) throw ApiException.notFound("not_found",ErrorMessages.of("not_found"));
     if (!force && "bound".equals(inv.get("status"))) throw ApiException.badRequest("bound_requires_force",ErrorMessages.of("bound_requires_force"));
-    boolean deactivated=false; if (force&&inv.get("boundUserId")!=null) { deactivated=jdbc.update("UPDATE gcw_profiles SET status='paused',updated_at=NOW(3) WHERE user_id=?",inv.get("boundUserId"))>0; }
+    boolean deactivated=false; if (force&&"bound".equals(inv.get("status"))&&inv.get("boundUserId")!=null) { deactivated=jdbc.update("UPDATE gcw_profiles SET status='expired',updated_at=NOW(3) WHERE user_id=?",inv.get("boundUserId"))>0; }
     identityMapper.deleteInvite(id); audit.log(actor().id(),actorName(),"delete_invite","gcw_member_invites",String.valueOf(id),Maps.map("force",force,"deactivated",deactivated));
     return Maps.map("ok",true,"deactivated",deactivated);
   }
   @Transactional public Map<String,Object> importMembers(List<Map<String,Object>> members) {
+    return importMembers(members,MembershipLabels.calendarYear());
+  }
+  @Transactional public Map<String,Object> importMembers(List<Map<String,Object>> members,int batchYear) {
+    MembershipLabels.year(batchYear,MembershipLabels.calendarYear());
     member.requirePermission("manage_invites"); member.requirePermission("manage_members"); if (members==null||members.size()>200) throw ApiException.badRequest("too_many_members",ErrorMessages.of("too_many_members"));
     int created=0; List<Map<String,Object>> items=new ArrayList<>(), skipped=new ArrayList<>();
     for (Map<String,Object> m: members) {
@@ -236,16 +242,19 @@ public class AdminService {
       if ("admin".equals(rl)){ try{member.requirePermission("manage_roles");}catch(Exception e){skipped.add(Maps.map("contact",ct,"reason","当前角色无权发放管理员邀请码"));continue;} }
       Integer dup=jdbc.queryForObject("SELECT (SELECT COUNT(*) FROM gcw_member_invites WHERE contact=?) + (SELECT COUNT(*) FROM gcw_profiles WHERE contact=?)",Integer.class,ct,ct);
       if (dup!=null&&dup>0) { skipped.add(Maps.map("contact",ct,"reason","手机号已登记，跳过避免重复")); continue; }
-      String vu=trim(m.get("valid_until")); int gn=Maps.integer(m.get("group_no"),0); String rights=trim(m.get("rights"));
-      Map<String,Object> r=createInviteInternal(nm,rl,vu.isEmpty()?null:vu,gn==0?null:gn,rights.isEmpty()?null:rights,ct);
-      items.add(Maps.map("code",r.get("code"),"member_no",r.get("member_no"),"display_name",nm,"contact",ct,"role",rl,"valid_until",vu.isEmpty()?null:vu,"group_no",gn==0?null:gn,"rights",rights.isEmpty()?null:rights)); created++;
+      int year;
+      try{year=MembershipLabels.year(m.containsKey("member_year")?m.get("member_year"):m.get("memberYear"),batchYear);}
+      catch(ApiException e){skipped.add(Maps.map("contact",ct,"reason",e.getMessage()));continue;}
+      int gn=Maps.integer(m.get("group_no"),0); String rights=trim(m.get("rights"));
+      Map<String,Object> r=createInviteInternal(nm,rl,year,gn==0?null:gn,rights.isEmpty()?null:rights,ct);
+      items.add(Maps.map("code",r.get("code"),"member_no",r.get("member_no"),"display_name",nm,"contact",ct,"role",rl,"member_year",year,"group_no",gn==0?null:gn,"rights",rights.isEmpty()?null:rights)); created++;
     }
-    audit.log(actor().id(),actorName(),"import_members","gcw_member_invites",String.valueOf(created),Maps.map("created",created,"skipped",skipped));
-    return Maps.map("ok",true,"created",created,"items",items,"skipped",skipped);
+    audit.log(actor().id(),actorName(),"import_members","gcw_member_invites",String.valueOf(created),Maps.map("created",created,"skipped",skipped,"member_year",batchYear));
+    return Maps.map("ok",true,"created",created,"items",items,"skipped",skipped,"member_year",batchYear);
   }
-  private Map<String,Object> createInviteInternal(String nm,String role,String validUntil,Integer groupNo,String rights,String contact) {
+  private Map<String,Object> createInviteInternal(String nm,String role,int year,Integer groupNo,String rights,String contact) {
     int tmp=(int)(System.currentTimeMillis()%1000000); String no=String.format("GCW-%d-%04d",currentYear(),tmp); String code="GCW-"+UUID.randomUUID().toString().replace("-","").substring(0,8).toUpperCase();
-    Map<String,Object> inv=Maps.map("code",code,"memberNo",no,"displayName",nm,"role",role,"groupNo",groupNo,"rights",rights,"validFrom",LocalDate.now(),"validUntil",validUntil==null?LocalDate.now().plusYears(1):LocalDate.parse(validUntil),"contact",contact);
+    Map<String,Object> inv=Maps.map("code",code,"memberNo",no,"displayName",nm,"role",role,"groupNo",groupNo,"rights",rights,"validFrom",null,"validUntil",null,"contact",contact,"memberYear",year,"customTag",null);
     identityMapper.insertInvite(inv); return Maps.map("code",code,"member_no",no,"id",inv.get("id"));
   }
   @Transactional public Map<String,Object> saveMember(Map<String,Object> p) {
@@ -253,12 +262,16 @@ public class AdminService {
     if (uid.isEmpty()) return createInvite(p);
     Map<String,Object> cur=identityMapper.findProfileByUserId(uid); if (cur==null) throw ApiException.notFound("not_found",ErrorMessages.of("not_found"));
     Object nameObj=p.containsKey("displayName")?p.get("displayName"):p.get("display_name"); String nm=nameObj==null?Maps.text(cur.get("displayName")):trim(nameObj);
-    Object validFrom=p.containsKey("validFrom")?p.get("validFrom"):p.get("valid_from");
-    Object validUntil=p.containsKey("validUntil")?p.get("validUntil"):p.get("valid_until");
-    int n=jdbc.update("UPDATE gcw_profiles SET display_name=?,status=?,valid_from=COALESCE(?,valid_from),valid_until=COALESCE(?,valid_until),group_no=COALESCE(?,group_no),rights=COALESCE(?,rights),contact=COALESCE(?,contact),updated_at=NOW(3) WHERE user_id=?",
-      nm,p.get("status")==null?cur.get("status"):p.get("status"),trim(validFrom).isEmpty()?null:java.sql.Date.valueOf(trim(validFrom)),trim(validUntil).isEmpty()?null:java.sql.Date.valueOf(trim(validUntil)),Maps.nullableInt(p.get("group_no")),p.get("rights")==null?cur.get("rights"):p.get("rights"),ct.isEmpty()?null:ct,uid);
+    int year=MembershipLabels.year(p.containsKey("memberYear")?p.get("memberYear"):p.get("member_year"),Maps.integer(cur.get("memberYear"),MembershipLabels.calendarYear()));
+    int joined=MembershipLabels.year(p.containsKey("joinedYear")?p.get("joinedYear"):p.get("joined_year"),Maps.integer(cur.get("joinedYear"),year));
+    String status=p.get("status")==null?Maps.text(cur.get("status")):trim(p.get("status"));
+    if(!List.of("active","paused","expired").contains(status))throw ApiException.badRequest("invalid_status",ErrorMessages.of("invalid_status"));
+    String tag=Maps.text(cur.get("customTag"));
+    if(!"member".equals(cur.get("role"))&&(p.containsKey("customTag")||p.containsKey("custom_tag")))tag=MembershipLabels.customTag(p.containsKey("customTag")?p.get("customTag"):p.get("custom_tag"));
+    int n=jdbc.update("UPDATE gcw_profiles SET display_name=?,status=?,member_year=?,joined_year=?,custom_tag=?,group_no=COALESCE(?,group_no),rights=COALESCE(?,rights),contact=COALESCE(?,contact),updated_at=NOW(3) WHERE user_id=?",
+      nm,status,year,joined,tag,Maps.nullableInt(p.get("group_no")),p.get("rights")==null?cur.get("rights"):p.get("rights"),ct.isEmpty()?null:ct,uid);
     if (n==0) throw ApiException.notFound("not_found",ErrorMessages.of("not_found")); int synced=member.syncDisplayNames(uid,nm);
-    audit.log(actor().id(),actorName(),"save_member","gcw_profiles",uid,Maps.map("synced",synced)); return Maps.map("ok",true,"user_id",uid,"synced",synced);
+    audit.log(actor().id(),actorName(),"save_member","gcw_profiles",uid,Maps.map("synced",synced,"member_year",year,"joined_year",joined,"custom_tag",tag)); return Maps.map("ok",true,"user_id",uid,"synced",synced);
   }
   @Transactional public Map<String,Object> deactivateMember(String userId) {
     member.requirePermission("manage_members"); String uid=trim(userId);
@@ -269,7 +282,7 @@ public class AdminService {
       self=account==null?null:Maps.text(account.get("linkedProfileUserId"));
     }
     if (uid.equals(self)) throw ApiException.badRequest("cannot_deactivate_self",ErrorMessages.of("cannot_deactivate_self"));
-    jdbc.update("UPDATE gcw_profiles SET status='expired',valid_until=CURRENT_DATE(),updated_at=NOW(3) WHERE user_id=?",uid);
+    jdbc.update("UPDATE gcw_profiles SET status='expired',updated_at=NOW(3) WHERE user_id=?",uid);
     jdbc.update("UPDATE gcw_member_invites SET status='revoked' WHERE bound_user_id=? AND status='bound'",uid);
     audit.log(actor().id(),actorName(),"delete_member","gcw_profiles",uid,Maps.map("action","deactivate_and_unbind"));
     return Maps.map("ok",true);

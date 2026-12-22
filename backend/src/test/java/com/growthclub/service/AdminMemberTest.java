@@ -18,7 +18,7 @@ class AdminMemberTest {
   }
   @AfterEach void logout() { SecurityContextHolder.clearContext(); }
 
-  @Test void acceptsBothDateFieldConventions() {
+  @Test void ignoresBothLegacyDateFieldConventions() {
     for (boolean camel : List.of(true,false)) {
       var identity=mock(IdentityMapper.class);
       when(identity.findProfileByUserId("member")).thenReturn(Map.of("displayName","Member","status","active"));
@@ -28,8 +28,9 @@ class AdminMemberTest {
       service.saveMember(Map.of("user_id","member",camel?"validUntil":"valid_until","2028-01-01",camel?"validFrom":"valid_from","2026-01-01"));
       var args=ArgumentCaptor.forClass(Object[].class);
       verify(jdbc).update(anyString(),args.capture());
-      assertEquals(java.sql.Date.valueOf("2026-01-01"),args.getValue()[2]);
-      assertEquals(java.sql.Date.valueOf("2028-01-01"),args.getValue()[3]);
+      assertEquals(com.growthclub.common.MembershipLabels.calendarYear(),args.getValue()[2]);
+      assertEquals(com.growthclub.common.MembershipLabels.calendarYear(),args.getValue()[3]);
+      assertFalse(Arrays.stream(args.getValue()).anyMatch(java.sql.Date.class::isInstance));
     }
   }
 }

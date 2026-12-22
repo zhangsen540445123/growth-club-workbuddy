@@ -58,7 +58,7 @@ class MemberDeactivationIntegrationTest {
     mvc.perform(post("/admin/members/"+USER+"/deactivate").header("Authorization",token("-94060","admin","admin")))
       .andExpect(status().isOk()).andExpect(jsonPath("$.data.ok").value(true));
     assertEquals("expired",jdbc.queryForObject("SELECT status FROM gcw_profiles WHERE user_id=?",String.class,USER));
-    assertEquals(jdbc.queryForObject("SELECT CURRENT_DATE()",Date.class),jdbc.queryForObject("SELECT valid_until FROM gcw_profiles WHERE user_id=?",Date.class,USER));
+    assertEquals(Date.valueOf("2099-12-31"),jdbc.queryForObject("SELECT valid_until FROM gcw_profiles WHERE user_id=?",Date.class,USER));
     assertEquals("revoked",jdbc.queryForObject("SELECT status FROM gcw_member_invites WHERE id=-94060",String.class));
     assertEquals("pending",jdbc.queryForObject("SELECT status FROM gcw_member_invites WHERE id=-94061",String.class));
     assertEquals("revoked",jdbc.queryForObject("SELECT status FROM gcw_member_invites WHERE id=-94062",String.class));

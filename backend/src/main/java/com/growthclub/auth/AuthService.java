@@ -2,6 +2,7 @@ package com.growthclub.auth;
 
 import com.growthclub.common.ApiException;
 import com.growthclub.common.JsonSupport;
+import com.growthclub.common.Maps;
 import com.growthclub.mapper.AdminMapper;
 import com.growthclub.mapper.IdentityMapper;
 import com.growthclub.security.AuthPrincipal;
@@ -86,22 +87,16 @@ public class AuthService {
     }
     Map<String,Object> invite = identityMapper.findPendingInviteByContact(phone);
     if (invite == null) throw ApiException.badRequest("not_registered", "找不到用户信息，请联系运营确认手机号是否已导入名册。");
-    LocalDate today = LocalDate.now();
-    if (invite.get("validFrom") != null && ((java.sql.Date)invite.get("validFrom")).toLocalDate().isAfter(today)) {
-      throw ApiException.badRequest("invite_expired", "会员名册尚未生效，请联系运营。");
-    }
-    if (invite.get("validUntil") != null && ((java.sql.Date)invite.get("validUntil")).toLocalDate().isBefore(today)) {
-      throw ApiException.badRequest("invite_expired", "会员名册已过期，请联系运营。");
-    }
+    LocalDate today = LocalDate.now(java.time.ZoneId.of("Asia/Shanghai"));
     String userId = "wx_" + sha256Hex(openid).substring(0, 30);
     long inviteId = ((Number)invite.get("id")).longValue();
     String memberNo = invite.get("memberNo") == null ? String.format("GCW-%d-%04d", LocalDate.now().getYear(), inviteId) : String.valueOf(invite.get("memberNo"));
     Integer groupNo = invite.get("groupNo") == null ? null : ((Number)invite.get("groupNo")).intValue();
-    LocalDate validFrom = invite.get("validFrom") == null ? today : ((java.sql.Date)invite.get("validFrom")).toLocalDate();
-    LocalDate validUntil = invite.get("validUntil") == null ? null : ((java.sql.Date)invite.get("validUntil")).toLocalDate();
+    int memberYear=Maps.integer(invite.get("memberYear"),today.getYear());
     identityMapper.insertProfile(userId, memberNo, String.valueOf(invite.get("displayName")), avatar,
-      String.valueOf(invite.get("role")), validFrom, validUntil, groupNo, LocalDate.now().getYear(),
+      String.valueOf(invite.get("role")), null, null, groupNo, memberYear,
       invite.get("rights") == null ? null : String.valueOf(invite.get("rights")), phone);
+    if(invite.get("customTag")!=null)identityMapper.updateCustomTag(userId,String.valueOf(invite.get("customTag")));
     identityMapper.bindInvite(inviteId, userId);
     identityMapper.bindWechatIdentity(openid, userId);
     notificationService.send(userId, "已识别你的会员身份", "欢迎加入成长会，会员编号 " + memberNo, "identity", "member", memberNo);
@@ -120,7 +115,7 @@ public class AuthService {
     adminMapper.touchLogin(id);
     AuthPrincipal principal = new AuthPrincipal(String.valueOf(id), "admin", String.valueOf(row.get("role")), String.valueOf(row.get("displayName")));
     principal=identities.resolve(principal);
-    if(principal==null)throw ApiException.unauthorized("login_failed","账号已停用、过期或不具备后台身份。");
+    if(principal==null)throw ApiException.unauthorized("login_failed","账号已停用或不具备后台身份。");
     String token = jwtService.issue(principal);
     Map<String,Object> out = new LinkedHashMap<>();
     out.put("token", token);
@@ -141,11 +136,13 @@ public class AuthService {
   }
 
   private Map<String,Object> buildBoundLogin(String userId, String openid) {
+    if(identities.resolve(new AuthPrincipal(userId,"member","member",""))==null)
+      throw ApiException.forbidden("membership_required","账号已停用，请联系运营。");
     Map<String,Object> profile = identityMapper.findProfileByUserId(userId);
     if (profile == null) throw ApiException.forbidden("membership_required", "找不到用户信息，请联系运营确认手机号是否已导入名册。");
     String status = String.valueOf(profile.get("status"));
     if (!"active".equals(status) || identityMapper.countActiveProfile(userId) == 0) {
-      throw ApiException.forbidden("membership_required", "账号已停用或过期，请联系运营。");
+      throw ApiException.forbidden("membership_required", "账号已停用，请联系运营。");
     }
     String role = String.valueOf(profile.get("role"));
     String name = String.valueOf(profile.get("displayName"));

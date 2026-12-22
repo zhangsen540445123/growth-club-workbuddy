@@ -47,6 +47,8 @@ public class MemberController {
   public record AvatarRequest(String path) {}
   @PostMapping("/profile/avatar") public ApiResponse<Map<String,Object>> avatar(@RequestBody AvatarRequest r) { return ApiResponse.success(member.updateMyAvatar(r.path())); }
   public record ProfileRequest(String displayName) {}
+  public record TagRequest(String tag) {}
+  @PostMapping("/profile/tag") public ApiResponse<Map<String,Object>> tag(@RequestBody TagRequest r) { return ApiResponse.success(member.updateMyTag(r.tag())); }
   @PostMapping("/profile") public ApiResponse<Map<String,Object>> profile(@RequestBody ProfileRequest r) { return ApiResponse.success(member.updateMyProfile(r.displayName())); }
   public record PhoneRequest(String phoneCode) {}
   @PostMapping("/profile/phone") public ApiResponse<Map<String,Object>> phone(@RequestBody PhoneRequest r) { return ApiResponse.success(member.updateMyPhone(r.phoneCode())); }
