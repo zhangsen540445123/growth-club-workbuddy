@@ -1,6 +1,7 @@
 {
   "navigationBarTitleText": "课程",
   "usingComponents": {
+    "continue-learning": "/components/continue-learning/index",
     "ui-icon": "/components/ui-icon/index",
     "page-header": "/components/page-header/index",
     "member-overlays": "/components/member-overlays/index",

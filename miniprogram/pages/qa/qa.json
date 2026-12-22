@@ -1,6 +1,7 @@
 {
   "navigationBarTitleText": "答疑",
   "usingComponents": {
+    "continue-learning": "/components/continue-learning/index",
     "feedback-sheet": "/components/feedback-sheet/index",
     "ui-icon": "/components/ui-icon/index",
     "page-header": "/components/page-header/index",

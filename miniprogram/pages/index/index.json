@@ -1,6 +1,7 @@
 {
   "navigationBarTitleText": "成长会",
   "usingComponents": {
+    "continue-learning": "/components/continue-learning/index",
     "post-card": "/components/post-card/index",
     "plus-menu": "/components/plus-menu/index",
     "notice-sheet": "/components/notice-sheet/index",
