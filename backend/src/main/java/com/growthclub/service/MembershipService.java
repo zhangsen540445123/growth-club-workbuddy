@@ -14,6 +14,12 @@ public class MembershipService {
   public MembershipService(IdentityMapper profiles,AuditService audit){this.profiles=profiles;this.audit=audit;}
 
   @Transactional
+  public void rollAll(String actorId,String actorName){
+    int year=MembershipLabels.calendarYear(),rows=profiles.rollAllMembershipYears(year);
+    if(rows>0)audit.log(actorId,actorName,"roll_member_year","gcw_profiles",String.valueOf(year),Maps.map("rows",rows,"year",year));
+  }
+
+  @Transactional
   public void rollYear(String userId){
     int year=MembershipLabels.calendarYear();
     Map<String,Object> before=profiles.findProfileByUserId(userId);

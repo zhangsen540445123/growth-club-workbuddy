@@ -295,6 +295,16 @@ public class AdminService {
     int n=jdbc.update("UPDATE gcw_profiles SET role=?,updated_at=NOW(3) WHERE user_id=?",role,userId); if (n==0) throw ApiException.notFound("not_found",ErrorMessages.of("not_found"));
     audit.log(actor().id(),actorName(),"set_role","gcw_profiles",userId,Maps.map("role",role)); return Maps.map("ok",true);
   }
+  @Transactional public Map<String,Object> bulkMemberYear(int year,List<String> userIds) {
+    member.requirePermission("manage_members");MembershipLabels.year(year,MembershipLabels.calendarYear());
+    if(userIds==null||userIds.isEmpty()||userIds.size()>5000||userIds.stream().anyMatch(id->id==null||id.isBlank()))
+      throw ApiException.badRequest("invalid_input",ErrorMessages.of("invalid_input"));
+    var ids=userIds.stream().distinct().toList();
+    var args=new ArrayList<Object>();args.add(year);args.addAll(ids);
+    int rows=jdbc.update("UPDATE gcw_profiles SET member_year=?,updated_at=NOW(3) WHERE status='active' AND user_id IN ("+String.join(",",Collections.nCopies(ids.size(),"?"))+")",args.toArray());
+    audit.log(actor().id(),actorName(),"bulk_year","gcw_profiles",String.valueOf(year),Maps.map("year",year,"rows",rows,"user_ids",ids));
+    return Maps.map("ok",true,"year",year,"rows",rows);
+  }
   @Transactional public Map<String,Object> setPost(long id,Map<String,Object> patch) {
     member.requireStaff(); boolean canPin=hasPerm("pin_post"),canFeat=hasPerm("feature_post"),canMod=hasPerm("moderate_post");
     if (patch.containsKey("pinned")&&!canPin) throw ApiException.forbidden("forbidden_pin",ErrorMessages.of("forbidden_pin"));
@@ -430,24 +440,31 @@ public class AdminService {
     return Maps.camelList(jdbc.queryForList("SELECT COALESCE(p.display_name,v.user_id) AS name,c.title AS course,v.view_count AS viewCount,COALESCE(v.watched_seconds,0) AS watchedSeconds,v.completed,v.last_viewed_at AS lastViewedAt FROM gcw_course_views v LEFT JOIN gcw_courses c ON c.id=v.course_id LEFT JOIN gcw_profiles p ON p.user_id=v.user_id ORDER BY v.last_viewed_at DESC LIMIT 20"));
   }
 
-  public Map<String,Object> exportCsv(String kind) {
-    member.requirePermission("export_csv"); StringBuilder csv=new StringBuilder("\ufeff");
+  @Transactional public Map<String,Object> exportCsv(String kind) {return exportCsv(kind,null);}
+  @Transactional public Map<String,Object> exportCsv(String kind,Integer year) {
+    member.requirePermission("export_csv"); StringBuilder csv=new StringBuilder("\ufeff");int rows=0,cy=MembershipLabels.calendarYear();
+    if(year!=null)MembershipLabels.year(year,cy);
     if ("members".equals(kind)) {
-      csv.append("会员编号,昵称,角色,联系方式,状态,有效期至,小组,权益说明\n");
-      for (Map<String,Object> row: identityMapper.listProfiles()) csv.append(csvRow(row.get("memberNo"),row.get("displayName"),row.get("role"),row.get("contact"),row.get("status"),row.get("validUntil"),row.get("groupNo"),row.get("rights"))).append("\n");
+      csv.append("会员编号,昵称,角色,联系方式,年度,加入年份,参加年数,对外标签,状态,小组,权益说明\n");
+      for (Map<String,Object> row: identityMapper.listProfiles()) {
+        int joined=Maps.integer(row.get("joinedYear"),cy),memberYear=Maps.integer(row.get("memberYear"),cy);
+        if(year!=null&&!(year<cy?joined<=year:memberYear==year))continue;
+        csv.append(csvRow(row.get("memberNo"),row.get("displayName"),row.get("role"),row.get("contact"),year!=null&&year<cy?year:memberYear,row.get("joinedYear"),MembershipLabels.tier(row.get("joinedYear")).get("years"),MembershipLabels.displayTag(row),row.get("status"),row.get("groupNo"),row.get("rights"))).append("\n");rows++;
+      }
     } else if ("invites".equals(kind)) {
-      csv.append("邀请码,会员编号,姓名,角色,联系方式,状态,有效期至\n");
+      csv.append("会员编号,姓名,角色,年度,手机号\n");
       Map<String,String> roles=Map.of("admin","管理员","operator","运营","assistant","助教","member","会员");
-      for (Map<String,Object> row: identityMapper.listInvites(null)) csv.append(csvRow(row.get("code"),row.get("memberNo"),row.get("displayName"),roles.getOrDefault(Maps.text(row.get("role")),Maps.text(row.get("role"))),row.get("contact"),row.get("status"),row.get("validUntil"))).append("\n");
+      for (Map<String,Object> row: identityMapper.listInvites(null))if("pending".equals(row.get("status"))) {csv.append(csvRow(row.get("memberNo"),row.get("displayName"),roles.getOrDefault(Maps.text(row.get("role")),Maps.text(row.get("role"))),row.get("memberYear"),row.get("contact"))).append("\n");rows++;}
     } else if ("courses".equals(kind)) {
       csv.append("课程ID,年度,月份,课程名称,已发布,排序,学习人数,打开次数,自报完成,真实完播,作业提交,已点评,精选\n");
-      for (Map<String,Object> c: mapper.courseStats()) csv.append(csvRow(c.get("id"),c.get("year"),c.get("month"),c.get("title"),c.get("published"),c.get("sortOrder"),c.get("viewUsers"),c.get("viewTimes"),c.get("completions"),c.get("videoCompletions"),c.get("assignments"),c.get("commentedAssignments"),c.get("featuredAssignments"))).append("\n");
+      for (Map<String,Object> c: mapper.courseStats()) {csv.append(csvRow(c.get("id"),c.get("year"),c.get("month"),c.get("title"),c.get("published"),c.get("sortOrder"),c.get("viewUsers"),c.get("viewTimes"),c.get("completions"),c.get("videoCompletions"),c.get("assignments"),c.get("commentedAssignments"),c.get("featuredAssignments"))).append("\n");rows++;}
     } else if ("assignments".equals(kind)) {
       csv.append("作业ID,会员,课程,标签,可见范围,精选,团队点评,点评人,提交时间\n");
-      for (Map<String,Object> p: mapper.listAdminPosts("assignment",null,null,10000,0,null)) csv.append(csvRow(p.get("id"),p.get("ownerName"),p.get("courseId"),p.get("tag"),p.get("visibility"),p.get("featured"),p.get("feedback"),displayNameByUserId(Maps.text(p.get("feedbackBy"))),Maps.dateValue(p.get("createdAt")))).append("\n");
+      for (Map<String,Object> p: mapper.listAdminPosts("assignment",null,null,10000,0,null)) {csv.append(csvRow(p.get("id"),p.get("ownerName"),p.get("courseId"),p.get("tag"),p.get("visibility"),p.get("featured"),p.get("feedback"),displayNameByUserId(Maps.text(p.get("feedbackBy"))),Maps.dateValue(p.get("createdAt")))).append("\n");rows++;}
     } else throw ApiException.badRequest("invalid_input",ErrorMessages.of("invalid_input"));
-    String date=LocalDate.now().format(DateTimeFormatter.BASIC_ISO_DATE);
-    return Maps.map("ok",true,"kind",kind,"rows",Math.max(0,csv.toString().split("\n").length-1),"csv",csv.toString(),"filename","growth-club-"+kind+"-"+date+".csv");
+    String date=LocalDate.now(ZoneId.of("Asia/Shanghai")).format(DateTimeFormatter.BASIC_ISO_DATE);
+    audit.log(actor().id(),actorName(),"export_csv","gcw_profiles",kind,Maps.map("kind",kind,"rows",rows,"year",year));
+    return Maps.map("ok",true,"kind",kind,"rows",rows,"csv",csv.toString(),"filename","growth-club-"+kind+("members".equals(kind)&&year!=null?"-"+year:"")+"-"+date+".csv");
   }
   private String csvRow(Object... values){StringBuilder b=new StringBuilder();for(int i=0;i<values.length;i++){if(i>0)b.append(',');String v=values[i]==null?"":String.valueOf(values[i]);b.append('"').append(v.replace("\"","\"\"")).append('"');}return b.toString();}
   private static final List<String> BACKUP_TABLES=List.of("gcw_years","gcw_member_groups","gcw_profiles","gcw_member_invites","gcw_month_themes","gcw_courses","gcw_assignment_templates","gcw_growth_rules","gcw_badges","gcw_posts","gcw_learning_progress","gcw_weekly_reviews","gcw_questions","gcw_answers","gcw_post_likes","gcw_post_comments","gcw_post_bookmarks","gcw_review_questions","gcw_announcements","gcw_notifications","gcw_growth_feedback","gcw_points_ledger","gcw_user_badges","gcw_badge_boxes","gcw_activity_log","gcw_audit_logs","gcw_app_config","gcw_role_permissions","gcw_tags","gcw_course_views","gcw_course_view_events","gcw_file_blobs","gcw_files");

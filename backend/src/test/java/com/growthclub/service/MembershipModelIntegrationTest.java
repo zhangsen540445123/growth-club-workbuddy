@@ -31,6 +31,7 @@ class MembershipModelIntegrationTest {
   @Autowired CurrentIdentityResolver resolver;
   @Autowired MemberService member;
   @Autowired AdminService admin;
+  @Autowired MembershipService membership;
   @Autowired org.apache.ibatis.session.SqlSession sqlSession;
   @BeforeEach void fixtures(){
     jdbc.update("INSERT INTO gcw_profiles(user_id,member_no,display_name,role,status,joined_year,member_year,valid_from,valid_until) VALUES(?,'MEMBERSHIP-MODEL','Model fixture','member','active',2020,2024,'2090-01-01','2001-01-01')",USER);
@@ -73,5 +74,23 @@ class MembershipModelIntegrationTest {
     assertEquals("陪伴教练",member.identity().get("displayTag"));
     assertEquals("assistant",identity.findProfileByUserId(USER).get("role"));
     member.updateMyTag(" ");assertEquals("助教",member.identity().get("displayTag"));
+  }
+  @Test void loginRollsAllActiveMembersAndLeavesDisabledYearsAndJoinedYears(){
+    jdbc.update("INSERT INTO gcw_profiles(user_id,member_no,display_name,status,joined_year,member_year) VALUES('membership-disabled','MEMBERSHIP-DISABLED','Disabled','expired',2021,2023)");
+    membership.rollAll("1","Fixture");membership.rollAll("1","Fixture");
+    assertEquals(MembershipLabels.calendarYear(),jdbc.queryForObject("SELECT member_year FROM gcw_profiles WHERE user_id=?",Integer.class,USER));
+    assertEquals(2020,jdbc.queryForObject("SELECT joined_year FROM gcw_profiles WHERE user_id=?",Integer.class,USER));
+    assertEquals(2023,jdbc.queryForObject("SELECT member_year FROM gcw_profiles WHERE user_id='membership-disabled'",Integer.class));
+    assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM gcw_audit_logs WHERE action='roll_member_year' AND target_id=?",Integer.class,String.valueOf(MembershipLabels.calendarYear())));
+  }
+  @Test void bulkYearTouchesOnlySelectedActiveMembersAndKeepsJoinedYear(){
+    jdbc.update("INSERT INTO gcw_profiles(user_id,member_no,display_name,status,joined_year,member_year) VALUES('membership-paused','MEMBERSHIP-PAUSED','Paused','paused',2021,2023)");
+    var result=admin.bulkMemberYear(2027,List.of(USER,USER,"membership-paused"));
+    assertEquals(1,result.get("rows"));
+    assertEquals(2027,jdbc.queryForObject("SELECT member_year FROM gcw_profiles WHERE user_id=?",Integer.class,USER));
+    assertEquals(2020,jdbc.queryForObject("SELECT joined_year FROM gcw_profiles WHERE user_id=?",Integer.class,USER));
+    assertEquals(2023,jdbc.queryForObject("SELECT member_year FROM gcw_profiles WHERE user_id='membership-paused'",Integer.class));
+    assertThrows(ApiException.class,()->admin.bulkMemberYear(2101,List.of(USER)));
+    assertThrows(ApiException.class,()->admin.bulkMemberYear(2027,List.of()));
   }
 }

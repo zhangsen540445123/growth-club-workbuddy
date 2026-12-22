@@ -33,6 +33,10 @@ public class AdminController {
   @PostMapping("/members") public ApiResponse<Map<String,Object>> saveMember(@RequestBody Map<String,Object> p){return ApiResponse.success(admin.saveMember(p));}
   @PostMapping("/members/{userId}/deactivate") public ApiResponse<Map<String,Object>> deactivateMember(@PathVariable String userId){return ApiResponse.success(admin.deactivateMember(userId));}
   @PostMapping("/members/role") public ApiResponse<Map<String,Object>> role(@RequestBody Map<String,Object> p){return ApiResponse.success(admin.setRole(str(p.get("userId")),str(p.get("role"))));}
+  @PostMapping("/members/bulk-year") public ApiResponse<Map<String,Object>> bulkYear(@RequestBody Map<String,Object> p){
+    if(!(p.get("userIds") instanceof List<?> ids)||ids.stream().anyMatch(id->!(id instanceof String)))throw ApiException.badRequest("invalid_input",ErrorMessages.of("invalid_input"));
+    return ApiResponse.success(admin.bulkMemberYear(intval(p.get("year")),ids.stream().map(String::valueOf).toList()));
+  }
   @PostMapping("/posts/{id}") public ApiResponse<Map<String,Object>> setPost(@PathVariable long id,@RequestBody Map<String,Object> p){Map<String,Object> patch=p.get("patch") instanceof Map<?,?> m?cast(m):p;return ApiResponse.success(admin.setPost(id,patch));}
   @PostMapping("/posts/{id}/feedback") public ApiResponse<Map<String,Object>> feedback(@PathVariable long id,@RequestBody Map<String,Object> p){return ApiResponse.success(admin.commentPost(id,str(p.get("body"))));}
   @PostMapping("/team-posts") public ApiResponse<Map<String,Object>> teamPost(@RequestBody Map<String,Object> p){return ApiResponse.success(admin.teamPost(str(p.get("title")),str(p.get("body")),bool(p.get("pinned"))));}
@@ -49,7 +53,7 @@ public class AdminController {
   @PostMapping("/years") public ApiResponse<Map<String,Object>> year(@RequestBody Map<String,Object> p){return ApiResponse.success(admin.saveYear(intval(p.get("year")),str(p.get("theme")),bool(p.get("active"))));}
   @PostMapping("/years/{year}/activate") public ApiResponse<Map<String,Object>> activateYear(@PathVariable int year){return ApiResponse.success(admin.setActiveYear(year));}
   @GetMapping("/course-stats") public ApiResponse<Map<String,Object>> courseStats(){return ApiResponse.success(admin.courseStats());}
-  @PostMapping("/export-csv") public ApiResponse<Map<String,Object>> exportCsv(@RequestBody Map<String,Object> p){return ApiResponse.success(admin.exportCsv(str(p.get("kind"))));}
+  @PostMapping("/export-csv") public ApiResponse<Map<String,Object>> exportCsv(@RequestBody Map<String,Object> p){return ApiResponse.success(admin.exportCsv(str(p.get("kind")),p.get("year")==null?null:intval(p.get("year"))));}
   @GetMapping("/export") public ApiResponse<Map<String,Object>> exportBackup(){return ApiResponse.success(admin.exportBackup());}
   @PostMapping("/restore/preview") public ApiResponse<Map<String,Object>> preview(@RequestBody Map<String,Object> p){@SuppressWarnings("unchecked") Map<String,Object> backup=p.get("backup") instanceof Map<?,?> m?cast(m):p;return ApiResponse.success(admin.restorePreview(backup));}
   @PostMapping("/restore") public ApiResponse<Map<String,Object>> restore(@RequestBody Map<String,Object> p){@SuppressWarnings("unchecked") Map<String,Object> backup=p.get("backup") instanceof Map<?,?> m?cast(m):p;return ApiResponse.success(admin.restoreBackup(backup));}

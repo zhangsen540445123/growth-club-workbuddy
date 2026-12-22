@@ -1,2 +1,79 @@
-<template><div class="card"><div class="row between"><h2>会员名册</h2><button v-if="can(state,'manage_invites')" class="primary" @click="$router.push({path:'/invites',query:{import:'1'}})">批量导入会员</button><button v-if="can(state,'manage_invites')" @click="$router.push({path:'/invites',query:{create:'1'}})">＋ 生成邀请码</button><button v-if="can(state,'export_csv')" @click="exportCsv">导出 CSV</button></div><p class="muted">云端真实身份；手机号是确认身份的唯一标识。换号需运营停用旧身份并重新导入。</p><div class="row"><input v-model="search" class="grow" placeholder="搜索昵称 / 编号 / 联系方式"/><select v-model="role" class="filter"><option value="">全部角色</option><option v-for="(label,key) in roles" :key="key" :value="key">{{label}}</option></select><select v-model="status" class="filter"><option value="">全部状态</option><option v-for="(label,key) in statuses" :key="key" :value="key">{{label}}</option></select></div><div class="table-scroll" tabindex="0" role="region" aria-label="数据表格"><table><tr><th>会员编号 / 昵称</th><th>身份</th><th>联系方式</th><th>状态 / 有效期</th><th>权益</th><th>操作</th></tr><tr v-for="m in rows" :key="m.userId||m.user_id"><td><b>{{m.displayName||m.display_name}}</b><br><small>{{m.memberNo||m.member_no||'—'}}</small></td><td>{{roles[m.role]||m.role}}</td><td>{{m.contact||'—'}}</td><td>{{statuses[m.status]||m.status}}<br><small :style="soon(m)?'color:#e88943':''">{{fmt(m.validUntil||m.valid_until)}}{{soon(m)?' · 30 天内到期':''}}</small></td><td>{{m.rights}}</td><td class="row"><button v-if="can(state,'manage_members')" @click="edit(m)">编辑</button><button v-if="can(state,'manage_roles')" @click="editRole(m)">角色</button><button v-if="can(state,'manage_members')" class="danger" @click="deactivate(m)">停用身份</button></td></tr></table></div><p class="muted">显示 {{rows.length}} / {{(state.members||[]).length}} 位会员</p></div><div v-if="modal" class="drawer-mask" @click.self="modal=null"><div class="drawer"><div class="row between"><h2>{{roleMode?'设置角色':'会员资料'}}</h2><button @click="modal=null">关闭</button></div><template v-if="roleMode"><p class="muted">{{modal.displayName||modal.display_name}} · {{modal.memberNo||modal.member_no||''}}</p><label>角色</label><select v-model="modal.role"><option v-for="(label,key) in roles" :key="key" :value="key">{{label}}</option></select></template><template v-else><label>昵称（改名后历史内容署名同步更新）</label><input v-model="modal.displayName"/><label>登录手机号</label><input v-model="modal.contact" type="tel" maxlength="11"/><label>状态</label><select v-model="modal.status"><option v-for="(label,key) in statuses" :key="key" :value="key">{{label}}</option></select><label>有效期至</label><input v-model="modal.validUntil" type="date"/><label>权益说明</label><textarea v-model="modal.rights"></textarea><p class="muted">修改手机号只更新名册登记，不会迁移或合并登录身份；换号需停用旧身份并重新导入新号码。</p></template><button class="primary" @click="save">{{roleMode?'保存角色':'保存'}}</button></div></div></template>
-<script setup>import {ref,computed} from 'vue';import api from '../api';import {can} from '../permissions';const props=defineProps({state:{type:Object,default:()=>({})}});const emit=defineEmits(['refresh']);const search=ref(''),role=ref(''),status=ref(''),modal=ref(null),roleMode=ref(false);const roles={admin:'管理员',operator:'运营',assistant:'助教',member:'会员'},statuses={active:'有效',paused:'暂停',expired:'已过期'};const rows=computed(()=>(props.state.members||[]).filter(m=>(!search.value||[m.displayName,m.display_name,m.memberNo,m.member_no,m.contact,m.rights].join('').includes(search.value))&&(!role.value||m.role===role.value)&&(!status.value||m.status===status.value)));function fmt(d){return d?String(d).slice(0,10):'—';}function soon(m){const d=m.validUntil||m.valid_until;return !!d&&(new Date(d)-new Date())/86400000<=30;}function edit(m){roleMode.value=false;modal.value={...m,user_id:m.userId||m.user_id,displayName:m.displayName||m.display_name,validUntil:fmt(m.validUntil||m.valid_until)==='—'?'':fmt(m.validUntil||m.valid_until)};}function editRole(m){edit(m);roleMode.value=true;}async function save(){try{await api.post(roleMode.value?'/admin/members/role':'/admin/members',roleMode.value?{userId:modal.value.user_id,role:modal.value.role}:modal.value);modal.value=null;emit('refresh');}catch(e){alert(e.message);}}async function deactivate(m){if(!confirm('确定停用「'+(m.displayName||m.display_name)+'」的会员身份并撤销已绑定的邀请码吗？历史内容会保留，且不会迁移到新登录身份。'))return;try{await api.post('/admin/members/'+encodeURIComponent(m.userId||m.user_id)+'/deactivate');emit('refresh');}catch(e){alert(e.message);}}async function exportCsv(){try{const r=await api.post('/admin/export-csv',{kind:'members'});const a=document.createElement('a'),url=URL.createObjectURL(new Blob([r.csv],{type:'text/csv;charset=utf-8'}));a.href=url;a.download=r.filename;a.click();URL.revokeObjectURL(url);}catch(e){alert(e.message);}}</script>
+<template>
+  <div class="card">
+    <div class="row between">
+      <h2>会员名册</h2>
+      <button v-if="can(state,'manage_invites')&&can(state,'manage_members')" class="primary" @click="intake.open('import')">批量导入会员</button>
+      <button v-if="can(state,'manage_invites')" @click="intake.open('create')">＋ 添加新用户</button>
+      <button v-if="can(state,'export_csv')" @click="exportCsv">导出 CSV</button>
+      <button v-if="can(state,'manage_members')" @click="openBulk">批量设置年度</button>
+    </div>
+    <p class="muted">云端真实身份；手机号是确认身份的唯一标识，在册即可登录、不设有效期。年度标签每年 1 月 1 日自动滚动，加入年份与会员等级不变。</p>
+    <div class="row">
+      <input v-model="search" class="grow" placeholder="搜索昵称 / 编号 / 联系方式"/>
+      <select v-model="role" class="filter"><option value="">全部角色</option><option v-for="(label,key) in roles" :key="key" :value="key">{{label}}</option></select>
+      <select v-model="status" class="filter"><option value="">全部状态</option><option v-for="(label,key) in statuses" :key="key" :value="key">{{label}}</option></select>
+    </div>
+    <div class="table-scroll" tabindex="0" role="region" aria-label="会员名册"><table>
+      <tr><th>会员编号 / 昵称</th><th>身份</th><th>年度 / 对外标签</th><th>联系方式</th><th>状态</th><th>权益</th><th>操作</th></tr>
+      <tr v-for="item in rows" :key="item.userId">
+        <td><b>{{item.displayName}}</b><br><small>{{item.memberNo||'—'}}</small></td>
+        <td>{{roles[item.role]||item.role}}</td><td>{{item.memberYear||'—'}}<br><small>{{memberTag(item)}}</small></td>
+        <td>{{item.contact||'—'}}</td><td>{{statuses[item.status]||item.status}}</td><td>{{item.rights}}</td>
+        <td class="row"><button v-if="can(state,'manage_members')" @click="edit(item)">编辑</button><button v-if="can(state,'manage_roles')" @click="edit(item,true)">角色</button><button v-if="can(state,'manage_members')" class="danger" :disabled="busy" @click="deactivate(item)">停用身份</button></td>
+      </tr>
+    </table></div>
+    <p class="muted">显示 {{rows.length}} / {{(state.members||[]).length}} 位会员</p>
+    <details v-if="can(state,'view_logs')" style="margin-top:14px"><summary>身份与标签变更记录（最近 {{tagLogs.length}} 条）</summary>
+      <div v-for="item in tagLogs" :key="item.id" class="listrow"><span class="grow"><small>{{formatTime(item.createdAt)}} · {{item.actorName||'系统'}} · {{item.action}}</small><br><small>{{logText(item)}}</small></span></div>
+      <p v-if="!tagLogs.length" class="muted">暂无变更记录</p>
+    </details>
+  </div>
+  <MemberIntake ref="intake" :state="state" @refresh="emit('refresh')"/>
+  <div v-if="modal||bulkIds" class="drawer-mask" @click.self="close"><div class="drawer">
+    <div class="row between"><h2>{{bulkIds?'批量设置年度':roleMode?'设置角色':'会员资料'}}</h2><button :disabled="busy" @click="close">关闭</button></div>
+    <form v-if="bulkIds" @submit.prevent="saveBulk">
+      <p class="muted">把当前筛选出的 {{bulkIds.length}} 位会员统一设为指定年度；仅更新有效会员，加入年份与会员等级不变。</p>
+      <label>会籍年度</label><select v-model.number="bulkYear"><option v-for="year in years" :key="year" :value="year">{{year}} 年度</option></select>
+      <button class="primary" :disabled="busy">{{busy?'保存中…':'应用到 '+bulkIds.length+' 位会员'}}</button>
+    </form>
+    <form v-else @submit.prevent="save">
+      <template v-if="roleMode"><p class="muted">{{modal.displayName}} · {{modal.memberNo||''}}</p><label>角色</label><select v-model="modal.role"><option v-for="(label,key) in roles" :key="key" :value="key">{{label}}</option></select></template>
+      <template v-else>
+        <label>昵称（改名后历史内容署名同步更新）</label><input v-model="modal.displayName" required/>
+        <label>登录手机号</label><input v-model="modal.contact" type="tel" maxlength="24"/>
+        <template v-if="modal.role!=='member'"><label>对外呈现标签（{{roles[modal.role]}}专属，最多 24 字）</label><input v-model="modal.customTag" maxlength="48" placeholder="例如：社群主理人 / 操盘手、运营官"/><p class="muted">该标签显示在动态署名、我的页、名册与导出表中；留空则显示角色名。会员等级按加入年份自动计算，不能自定义。</p></template>
+        <label>会籍年度（年度标签）</label><input v-model.number="modal.memberYear" type="number" min="2000" max="2100" required/>
+        <label>加入年份（年资与等级按此计算）</label><input v-model.number="modal.joinedYear" type="number" min="2000" max="2100" required/>
+        <label>状态</label><select v-model="modal.status"><option v-for="(label,key) in statuses" :key="key" :value="key">{{label}}</option></select>
+        <label>权益说明</label><textarea v-model="modal.rights"></textarea>
+        <p class="muted">这里改手机号只更新名册登记，不会迁移登录身份。</p>
+      </template>
+      <button class="primary" :disabled="busy">{{busy?'保存中…':roleMode?'保存角色':'保存'}}</button>
+    </form>
+    <p v-if="error" class="notice" role="alert">{{error}}</p>
+  </div></div>
+</template>
+<script setup>
+import {ref,computed,onMounted} from 'vue';
+import {useRoute} from 'vue-router';
+import api from '../api';
+import {can} from '../permissions';
+import {roles,statuses,yearOptions,downloadText} from '../member-roster';
+import MemberIntake from './MemberIntake.vue';
+const props=defineProps({state:{type:Object,default:()=>({})},viewYear:Number}),emit=defineEmits(['refresh']),route=useRoute();
+const intake=ref(null),search=ref(''),role=ref(''),status=ref(''),modal=ref(null),roleMode=ref(false),busy=ref(false),error=ref('');
+const bulkIds=ref(null),bulkYear=ref(new Date().getFullYear()),years=computed(()=>yearOptions(props.state));
+const rows=computed(()=>(props.state.members||[]).filter(item=>(!search.value||[item.displayName,item.memberNo,item.contact,item.rights].join('').includes(search.value.trim()))&&(!props.viewYear||Number(item.memberYear)===props.viewYear)&&(!role.value||item.role===role.value)&&(!status.value||item.status===status.value)));
+const tagLogs=computed(()=>(props.state.logs||[]).filter(item=>['set_my_tag','save_member','migrate_contact','bulk_year','export_csv','roll_member_year'].includes(item.action)).slice(0,10));
+function memberTag(item){return item.role!=='member'?item.displayTag||item.customTag||roles[item.role]:'第 '+(item.memberTier?.years||Math.max(1,new Date().getFullYear()-(item.joinedYear||new Date().getFullYear())+1))+' 年 · '+(item.displayTag||item.memberTier?.label||'萌新会员');}
+function formatTime(value){return value?String(value).slice(0,16).replace('T',' '):'';}
+function logText(item){let detail=item.detail||{};if(typeof detail==='string'){try{detail=JSON.parse(detail);}catch{detail={};}}return detail.custom_tag!=null?'标签：'+detail.custom_tag:detail.old_contact?'换号：'+detail.old_contact+' → '+detail.new_contact:detail.year?'年度：'+detail.year+'（'+(detail.rows||0)+' 人）':detail.kind?'导出：'+detail.kind:'年度自动滚动 / 资料编辑';}
+function edit(item,roleOnly=false){error.value='';roleMode.value=roleOnly;modal.value={...item,user_id:item.userId,memberYear:item.memberYear||props.state.meta?.currentYear||new Date().getFullYear(),joinedYear:item.joinedYear||item.memberYear||new Date().getFullYear()};}
+function close(){if(!busy.value){modal.value=null;bulkIds.value=null;error.value='';}}
+async function save(){if(busy.value)return;busy.value=true;error.value='';try{await api.post(roleMode.value?'/admin/members/role':'/admin/members',roleMode.value?{userId:modal.value.user_id,role:modal.value.role}:modal.value);modal.value=null;emit('refresh');}catch(e){error.value=e.message;}finally{busy.value=false;}}
+async function deactivate(item){if(!confirm('确定停用「'+item.displayName+'」的会员身份吗？历史内容会保留；如果只是换号，请使用换号迁移。'))return;busy.value=true;try{await api.post('/admin/members/'+encodeURIComponent(item.userId)+'/deactivate');emit('refresh');}catch(e){alert(e.message);}finally{busy.value=false;}}
+async function exportCsv(){try{const result=await api.post('/admin/export-csv',{kind:'members',year:props.viewYear||null});downloadText(result.filename,result.csv);emit('refresh');}catch(e){alert(e.message);}}
+function openBulk(){if(!rows.value.length)return alert('当前筛选结果为空');error.value='';bulkIds.value=rows.value.map(item=>item.userId);bulkYear.value=props.viewYear||props.state.meta?.currentYear||new Date().getFullYear();}
+async function saveBulk(){if(busy.value||!confirm('把 '+bulkIds.value.length+' 位会员统一设为 '+bulkYear.value+' 年度？加入年份和等级不变。'))return;busy.value=true;error.value='';try{const result=await api.post('/admin/members/bulk-year',{year:bulkYear.value,userIds:bulkIds.value});bulkIds.value=null;emit('refresh');alert('已更新 '+result.rows+' 位会员的年度标签');}catch(e){error.value=e.message;}finally{busy.value=false;}}
+onMounted(()=>{if(route.query.create)intake.value.open('create');else if(route.query.import)intake.value.open('import');});
+</script>

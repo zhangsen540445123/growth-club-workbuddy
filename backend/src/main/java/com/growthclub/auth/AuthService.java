@@ -10,6 +10,7 @@ import com.growthclub.security.AuthPrincipal;
 import com.growthclub.security.JwtService;
 import com.growthclub.security.CurrentIdentityResolver;
 import com.growthclub.service.NotificationService;
+import com.growthclub.service.MembershipService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,20 +31,23 @@ public class AuthService {
   private final NotificationService notificationService;
   private final JsonSupport json;
   private final CurrentIdentityResolver identities;
+  private final MembershipService membership;
 
   public AuthService(WeChatClient wechatClient, IdentityMapper identityMapper, AdminMapper adminMapper,
                      JwtService jwtService, PasswordEncoder passwordEncoder,
-                     NotificationService notificationService, JsonSupport json,CurrentIdentityResolver identities) {
+                     NotificationService notificationService, JsonSupport json,CurrentIdentityResolver identities,MembershipService membership) {
     this.wechatClient = wechatClient; this.identityMapper = identityMapper; this.adminMapper = adminMapper;
     this.jwtService = jwtService; this.passwordEncoder = passwordEncoder;
     this.notificationService = notificationService; this.json = json;
     this.identities=identities;
+    this.membership=membership;
   }
 
   @Transactional
   public Map<String,Object> wechatLogin(String code, String nickName, String avatarUrl) {
     WeChatClient.Session session = wechatClient.exchangeCode(code);
     String openid = session.openid();
+    membership.rollAll(null,"系统");
     String nickname = clean(nickName, 128);
     String avatar = clean(avatarUrl, 1024);
     identityMapper.upsertWechatIdentity(openid, session.unionid(), nickname, avatar);
@@ -102,6 +106,7 @@ public class AuthService {
     return buildBoundLogin(userId, openid);
   }
 
+  @Transactional
   public Map<String,Object> adminLogin(String username, String password) {
     Map<String,Object> row = adminMapper.findByUsername(username == null ? "" : username.trim());
     if (row == null || !"active".equals(String.valueOf(row.get("status")))) {
@@ -115,6 +120,7 @@ public class AuthService {
     AuthPrincipal principal = new AuthPrincipal(String.valueOf(id), "admin", String.valueOf(row.get("role")), String.valueOf(row.get("displayName")));
     principal=identities.resolve(principal);
     if(principal==null)throw ApiException.unauthorized("login_failed","账号已停用或不具备后台身份。");
+    membership.rollAll(principal.id(),principal.displayName());
     String token = jwtService.issue(principal);
     Map<String,Object> out = new LinkedHashMap<>();
     out.put("token", token);

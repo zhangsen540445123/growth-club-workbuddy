@@ -20,6 +20,9 @@ public interface IdentityMapper {
   @Update("UPDATE gcw_profiles SET member_year=#{year},updated_at=NOW(3) WHERE user_id=#{userId} AND status='active' AND (member_year IS NULL OR member_year<>#{year})")
   int rollMembershipYear(@Param("userId") String userId,@Param("year") int year);
 
+  @Update("UPDATE gcw_profiles SET member_year=#{year},updated_at=NOW(3) WHERE status='active' AND (member_year IS NULL OR member_year<>#{year})")
+  int rollAllMembershipYears(@Param("year") int year);
+
   @Update("UPDATE gcw_profiles SET custom_tag=#{tag},updated_at=NOW(3) WHERE user_id=#{userId} AND role IN ('admin','operator','assistant')")
   int updateCustomTag(@Param("userId") String userId,@Param("tag") String tag);
 
