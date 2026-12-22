@@ -1,4 +1,5 @@
-FROM node:22-alpine AS build
+# Vite assets are platform-independent; keep Node.js off QEMU.
+FROM --platform=$BUILDPLATFORM node:22-alpine AS build
 WORKDIR /workspace
 COPY package*.json ./
 RUN npm install --no-audit --no-fund

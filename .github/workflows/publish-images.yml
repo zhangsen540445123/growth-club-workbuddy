@@ -48,6 +48,7 @@ jobs:
     name: Build ${{ matrix.label }}
     needs: detect-changes
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -121,6 +122,7 @@ jobs:
           password: ${{ secrets.GITHUB_TOKEN }}
       - name: Build and push image
         if: steps.gate.outputs.should_build == 'true'
+        timeout-minutes: 15
         uses: docker/build-push-action@v6
         with:
           context: ${{ matrix.context }}
@@ -129,8 +131,8 @@ jobs:
           push: true
           tags: ${{ steps.prep.outputs.tags }}
           labels: ${{ steps.prep.outputs.labels }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          cache-from: type=gha,scope=${{ matrix.group }}
+          cache-to: type=gha,scope=${{ matrix.group }},mode=max
       - name: Skip unrelated image
         if: steps.gate.outputs.should_build != 'true'
         run: echo "No relevant trigger files changed for ${{ matrix.image_name }}."
