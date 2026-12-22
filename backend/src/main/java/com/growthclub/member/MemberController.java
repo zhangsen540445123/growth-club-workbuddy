@@ -28,6 +28,8 @@ public class MemberController {
   }
   @DeleteMapping("/posts/{id}") public ApiResponse<Map<String,Object>> deletePost(@PathVariable long id) { return ApiResponse.success(member.deletePost(id)); }
   @GetMapping("/posts") public ApiResponse<Map<String,Object>> posts(@RequestParam(defaultValue="1") int page, @RequestParam(defaultValue="30") int size) { return ApiResponse.success(member.postsPage(page,size)); }
+  @GetMapping("/posts/search") public ApiResponse<Map<String,Object>> search(@RequestParam(defaultValue="") String q,@RequestParam(defaultValue="50") int limit) { return ApiResponse.success(member.searchPosts(q,limit)); }
+  @GetMapping("/posts/{id}") public ApiResponse<Map<String,Object>> post(@PathVariable long id) { return ApiResponse.success(member.postById(id)); }
   public record CommentRequest(long postId, String body, String toName) {}
   @PostMapping("/comments") public ApiResponse<Map<String,Object>> comment(@RequestBody CommentRequest r) { return ApiResponse.success(member.addComment(r.postId(),r.body(),r.toName())); }
   @DeleteMapping("/comments/{id}") public ApiResponse<Map<String,Object>> deleteComment(@PathVariable long id) { return ApiResponse.success(member.deleteComment(id)); }

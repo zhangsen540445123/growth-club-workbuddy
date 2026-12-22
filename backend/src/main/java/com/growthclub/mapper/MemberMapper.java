@@ -305,6 +305,12 @@ public interface MemberMapper {
   List<Map<String,Object>> listMemberPosts(@Param("userId") String userId, @Param("size") int size, @Param("offset") int offset);
   @Select("SELECT COUNT(*) FROM gcw_posts p WHERE p.user_id=#{userId} OR (p.visibility='public' AND p.hidden=0)")
   int countVisiblePosts(@Param("userId") String userId);
+  String MEMBER_POST_COLUMNS="p.id,p.user_id AS userId,p.owner_name AS ownerName,p.tag,p.title,p.body,p.image_path AS imagePath,p.visibility,p.kind,p.course_id AS courseId,p.pinned,p.featured,p.hidden,p.feedback,p.feedback_by AS feedbackBy,p.feedback_at AS feedbackAt,p.created_at AS createdAt,p.updated_at AS updatedAt";
+  String MEMBER_POST_VISIBILITY="(p.user_id=#{userId} OR (p.visibility='public' AND p.hidden=0))";
+  @Select("SELECT "+MEMBER_POST_COLUMNS+" FROM gcw_posts p WHERE "+MEMBER_POST_VISIBILITY+" AND LOCATE(#{query},CONCAT(COALESCE(p.title,''),' ',COALESCE(p.body,''),' ',COALESCE(p.tag,''),' ',COALESCE(p.owner_name,''))) > 0 ORDER BY p.created_at DESC,p.id DESC LIMIT #{size}")
+  List<Map<String,Object>> searchMemberPosts(@Param("userId") String userId,@Param("query") String query,@Param("size") int size);
+  @Select("SELECT "+MEMBER_POST_COLUMNS+" FROM gcw_posts p WHERE p.id=#{id} AND "+MEMBER_POST_VISIBILITY)
+  Map<String,Object> findMemberPost(@Param("id") long id,@Param("userId") String userId);
   @Select("SELECT COUNT(*) FROM gcw_post_likes WHERE post_id=#{postId}")
   int countLikesByPost(@Param("postId") long postId);
   @Select("SELECT id,post_id AS postId,user_id AS userId,author_name AS authorName,body,to_name AS toName,created_at AS createdAt FROM gcw_post_comments WHERE post_id=#{postId} ORDER BY created_at")

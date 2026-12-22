@@ -13,14 +13,20 @@ App({
     ready: false,
     loginTask: null
   },
-  onLaunch: function () {
+  onLaunch: function (options) {
+    this.capturePostTarget(options);
     this.restoreState();
     const pending = getPending();
     this.globalData.pendingToken = pending.pendingToken || '';
     this.globalData.openid = pending.openid || '';
     this.globalData.pendingProfile = pending.profile || null;
   },
-  onShow: function () {
+  capturePostTarget: function (options) {
+    const post=options&&options.query&&options.query.post;
+    if (/^\d+$/.test(String(post||''))) this.globalData.postTarget=String(post);
+  },
+  onShow: function (options) {
+    this.capturePostTarget(options);
     const app = this;
     if (!this.statePoller) this.statePoller = createPoller(function () {
       const page = getCurrentPages().slice(-1)[0];

@@ -200,6 +200,20 @@ public class MemberService {
     }
     return out;
   }
+  public Map<String,Object> searchPosts(String query,int limit) {
+    requireActiveMember();
+    String q=query==null?"":query.trim();
+    if(q.isEmpty())return Maps.map("items",List.of(),"query",q);
+    if(q.length()>200)throw ApiException.badRequest("invalid_input","搜索关键词不能超过 200 字。");
+    String uid=currentUserId();
+    return Maps.map("items",postProjection(mapper.searchMemberPosts(uid,q,Math.clamp(limit,1,100)),uid),"query",q);
+  }
+  public Map<String,Object> postById(long id) {
+    requireActiveMember();String uid=currentUserId();
+    Map<String,Object> post=mapper.findMemberPost(id,uid);
+    if(post==null)throw ApiException.notFound("post_not_visible",ErrorMessages.of("post_not_visible"));
+    return postProjection(List.of(post),uid).getFirst();
+  }
   private List<Map<String,Object>> myQuestions(String uid) {
     List<Map<String,Object>> out=new ArrayList<>();
     for (Map<String,Object> q: mapper.listVisibleQuestions(uid)) {
