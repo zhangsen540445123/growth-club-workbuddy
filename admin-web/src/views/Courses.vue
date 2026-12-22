@@ -1,2 +1,47 @@
-<template><div class="card"><div class="row between"><h2>全年学习旅程</h2><button class="primary" @click="editCourse(null)">＋ 新建课程与作业</button></div><div class="row" style="margin:20px 0"><button v-for="n in 12" :key="n" :class="{primary:month===n}" @click="month=n">{{n}}月</button></div><div class="row"><input v-model="monthTitle" class="grow" placeholder="本月主题"/><button @click="saveMonth">保存月主题</button></div></div><div class="card"><div class="table-scroll" tabindex="0" role="region" aria-label="数据表格"><table><thead><tr><th>课程 / 作业</th><th>发布状态</th><th>作业记录</th><th>操作</th></tr></thead><tbody><tr v-for="c in courses" :key="c.id"><td><b>{{c.title}}</b><br><small>{{c.description}}</small></td><td><span class="tag">{{c.published?'已发布':'草稿'}}</span></td><td>{{(state.posts||[]).filter(p=>Number(p.task)===Number(c.id)).length}}</td><td class="row"><button @click="editCourse(c)">编辑</button><button @click="toggle(c)">{{c.published?'下架':'发布'}}</button></td></tr><tr v-if="!courses.length"><td colspan="4" class="empty">本月暂无课程，点击新建开始。</td></tr></tbody></table></div></div><div v-if="modal" class="drawer-mask" @click.self="modal=null"><div class="drawer"><div class="row between"><h2>配置课程与作业</h2><button @click="modal=null">关闭</button></div><label>课程名称</label><input v-model="modal.title"/><label>所属月份</label><select v-model.number="modal.month"><option v-for="n in 12" :key="n" :value="n">{{n}}月</option></select><label>课程视频链接（小鹅通等 HTTPS/HTTP 链接）</label><input v-model="modal.url" placeholder="https://..."/><label>课程说明</label><textarea v-model="modal.description"></textarea><label>课后作业要求（会员在学习单元内看到）</label><textarea v-model="modal.assignment"></textarea><label>排序（数字越小越靠前，会员端课程列表同序）</label><input v-model.number="modal.sort_order" type="number"/><div class="row" style="margin-top:20px"><button @click="save(false)">保存草稿</button><button class="primary" @click="save(true)">保存并发布</button></div><p class="muted" style="margin-top:12px">发布后会员前台的月份列表与打卡入口同步显示；所属年度为顶部选择的年度。</p></div></div></template>
-<script setup>import {ref,computed,watch} from 'vue';import api from '../api';const props=defineProps({state:{type:Object,default:()=>({})},viewYear:Number});const emit=defineEmits(['refresh']);const month=ref(props.state?.meta?.currentMonth||new Date().getMonth()+1),monthTitle=ref(''),modal=ref(null);const courses=computed(()=>(props.state.courses||[]).filter(c=>Number(c.year)===Number(props.viewYear)&&Number(c.month)===month.value));watch(()=>[props.state,props.viewYear,month.value],()=>{monthTitle.value=(props.state.monthThemes||[]).find(m=>Number(m.year)===Number(props.viewYear)&&Number(m.month)===month.value)?.title||'';},{immediate:true});function editCourse(c){modal.value=c?{...c,url:c.url||c.videoUrl||'',sort_order:c.sort_order??c.sortOrder??0}:{title:'',year:props.viewYear,month:month.value,url:'',description:'',assignment:'',sort_order:0};}async function save(published){try{await api.post('/admin/courses',{...modal.value,year:props.viewYear,published});modal.value=null;emit('refresh');}catch(e){alert(e.message);}}async function toggle(c){try{await api.post('/admin/courses/'+c.id+'/publish',{published:!c.published});emit('refresh');}catch(e){alert(e.message);}}async function saveMonth(){try{await api.post('/admin/month-themes',{year:props.viewYear,month:month.value,title:monthTitle.value,published:true});emit('refresh');}catch(e){alert(e.message);}}</script>
+<template>
+  <div class="card">
+    <div class="row between"><h2>全年学习旅程</h2><button class="primary" @click="editCourse(null)">＋ 新建课程与作业</button></div>
+    <div class="row" style="margin:20px 0"><button v-for="n in 12" :key="n" :class="{primary:month===n}" @click="month=n">{{n}}月</button></div>
+    <div class="row"><input v-model="monthTitle" class="grow" placeholder="本月主题"/><button @click="saveMonth">保存月主题</button></div>
+  </div>
+  <div class="card">
+    <div class="table-scroll" tabindex="0" role="region" aria-label="数据表格">
+      <table><thead><tr><th>课程 / 作业</th><th>发布状态</th><th>作业记录</th><th>操作</th></tr></thead>
+        <tbody><tr v-for="c in courses" :key="c.id"><td><b>{{c.title}}</b><br><small>{{c.description}}</small></td><td><span class="tag">{{c.published?'已发布':'草稿'}}</span></td><td>{{(state.posts||[]).filter(p=>Number(p.task)===Number(c.id)).length}}</td><td class="row"><button @click="editCourse(c)">编辑</button><button @click="toggle(c)">{{c.published?'下架':'发布'}}</button></td></tr><tr v-if="!courses.length"><td colspan="4" class="empty">本月暂无课程，点击新建开始。</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+  <div v-if="modal" class="drawer-mask" @click.self="close"><div class="drawer">
+    <div class="row between"><h2>配置课程与作业</h2><button :disabled="saving" @click="close">关闭</button></div>
+    <label>课程名称</label><input v-model="modal.title"/>
+    <label>所属月份</label><select v-model.number="modal.month"><option v-for="n in 12" :key="n" :value="n">{{n}}月</option></select>
+    <CourseVideo v-model="video"/>
+    <label>课程说明</label><textarea v-model="modal.description"></textarea>
+    <label>课后作业要求（会员在学习单元内看到）</label><textarea v-model="modal.assignment"></textarea>
+    <label>排序（数字越小越靠前，会员端课程列表同序）</label><input v-model.number="modal.sort_order" type="number"/>
+    <div class="row" style="margin-top:20px"><button :disabled="saving" @click="save(false)">保存草稿</button><button class="primary" :disabled="saving" @click="save(true)">{{saving?'保存中…':'保存并发布'}}</button></div>
+    <p class="muted" style="margin-top:12px">发布后会员前台的月份列表与打卡入口同步显示；所属年度为顶部选择的年度。</p>
+  </div></div>
+</template>
+<script setup>
+import {ref,computed,watch} from 'vue';
+import api from '../api';
+import CourseVideo from '../components/CourseVideo.vue';
+const props=defineProps({state:{type:Object,default:()=>({})},viewYear:Number});
+const emit=defineEmits(['refresh']);
+const month=ref(props.state?.meta?.currentMonth||new Date().getMonth()+1),monthTitle=ref(''),modal=ref(null),saving=ref(false),video=ref({});
+const courses=computed(()=>(props.state.courses||[]).filter(c=>Number(c.year)===Number(props.viewYear)&&Number(c.month)===month.value));
+watch(()=>[props.state,props.viewYear,month.value],()=>{monthTitle.value=(props.state.monthThemes||[]).find(m=>Number(m.year)===Number(props.viewYear)&&Number(m.month)===month.value)?.title||'';},{immediate:true});
+function editCourse(c){
+  video.value={sourceType:c?.sourceType||'EXTERNAL',url:c?.url||c?.videoUrl||'',mediaAssetId:c?.mediaAssetId||null};
+  modal.value=c?{...c,sort_order:c.sort_order??c.sortOrder??0}:{title:'',year:props.viewYear,month:month.value,description:'',assignment:'',sort_order:0};
+}
+function close(){if(!saving.value)modal.value=null;}
+async function save(published){
+  if(saving.value)return;saving.value=true;
+  try{await api.post('/admin/courses',{...modal.value,...video.value,year:props.viewYear,published});modal.value=null;emit('refresh');}
+  catch(e){alert(e.message);}finally{saving.value=false;}
+}
+async function toggle(c){try{await api.post('/admin/courses/'+c.id+'/publish',{published:!c.published});emit('refresh');}catch(e){alert(e.message);}}
+async function saveMonth(){try{await api.post('/admin/month-themes',{year:props.viewYear,month:month.value,title:monthTitle.value,published:true});emit('refresh');}catch(e){alert(e.message);}}
+</script>
