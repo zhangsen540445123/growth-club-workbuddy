@@ -3,6 +3,7 @@ package com.growthclub.auth;
 import com.growthclub.common.ApiException;
 import com.growthclub.common.JsonSupport;
 import com.growthclub.common.Maps;
+import com.growthclub.common.PhoneContacts;
 import com.growthclub.mapper.AdminMapper;
 import com.growthclub.mapper.IdentityMapper;
 import com.growthclub.security.AuthPrincipal;
@@ -77,16 +78,14 @@ public class AuthService {
       if (avatar != null) identityMapper.updateProfileAvatarIfEmpty(boundUserId, avatar);
       return buildBoundLogin(boundUserId, openid);
     }
-    String phone = wechatClient.getPhoneNumber(phoneCode);
-    if (phone == null || !phone.matches("^1[0-9]{10}$")) {
-      throw ApiException.badRequest("invalid_contact_phone", "请填写正确的 11 位手机号。");
-    }
-    Map<String,Object> existing = identityMapper.findProfileByContact(phone);
-    if (existing != null) {
-      throw ApiException.badRequest("contact_mismatch", "该手机号已绑定其他微信账号，请联系运营。");
-    }
-    Map<String,Object> invite = identityMapper.findPendingInviteByContact(phone);
-    if (invite == null) throw ApiException.badRequest("not_registered", "找不到用户信息，请联系运营确认手机号是否已导入名册。");
+    String phone = PhoneContacts.validate(wechatClient.getPhoneNumber(phoneCode),true);
+    var registry=PhoneContacts.lock(identityMapper);
+    identity=identityMapper.lockWechatIdentity(openid);
+    if(value(identity.get("userId"))!=null)return buildBoundLogin(value(identity.get("userId")),openid);
+    Map<String,Object> candidate=registry.pending(phone);
+    if(candidate==null)throw ApiException.badRequest("not_registered","找不到用户信息，请联系运营确认手机号是否已导入名册。");
+    registry.requireAvailable(phone,null,Maps.longValue(candidate.get("id")));
+    Map<String,Object> invite=identityMapper.findInviteById(Maps.longValue(candidate.get("id")));
     LocalDate today = LocalDate.now(java.time.ZoneId.of("Asia/Shanghai"));
     String userId = "wx_" + sha256Hex(openid).substring(0, 30);
     long inviteId = ((Number)invite.get("id")).longValue();
@@ -97,7 +96,7 @@ public class AuthService {
       String.valueOf(invite.get("role")), null, null, groupNo, memberYear,
       invite.get("rights") == null ? null : String.valueOf(invite.get("rights")), phone);
     if(invite.get("customTag")!=null)identityMapper.updateCustomTag(userId,String.valueOf(invite.get("customTag")));
-    identityMapper.bindInvite(inviteId, userId);
+    if(identityMapper.bindInvite(inviteId, userId)!=1)throw ApiException.badRequest("contact_mismatch","名册状态已变化，请重新登录。");
     identityMapper.bindWechatIdentity(openid, userId);
     notificationService.send(userId, "已识别你的会员身份", "欢迎加入成长会，会员编号 " + memberNo, "identity", "member", memberNo);
     return buildBoundLogin(userId, openid);

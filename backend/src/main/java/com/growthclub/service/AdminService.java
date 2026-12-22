@@ -213,13 +213,13 @@ public class AdminService {
   @Transactional public Map<String,Object> createInvite(Map<String,Object> p) {
     member.requirePermission("manage_invites"); String role=trim(p.get("role")); if (role.isEmpty()) role="member";
     if (!List.of("admin","operator","assistant","member").contains(role)) throw ApiException.badRequest("invalid_role",ErrorMessages.of("invalid_role"));
-    String contact=trim(p.get("contact")); if (!contact.isEmpty()&&!contact.matches("^1[0-9]{10}$")) throw ApiException.badRequest("invalid_contact_phone",ErrorMessages.of("invalid_contact_phone"));
+    String contact=PhoneContacts.validate(p.get("contact"),false);
+    PhoneContacts.lock(identityMapper).requireAvailable(contact,null,null);
     int year=MembershipLabels.year(p.containsKey("member_year")?p.get("member_year"):p.get("memberYear"),MembershipLabels.calendarYear());
-    String no="TMP", code="GCW-INVITE"; int id=(int)(System.currentTimeMillis()%1000000); no=String.format("GCW-%d-%04d",currentYear(),id); code="GCW-"+UUID.randomUUID().toString().replace("-","").substring(0,8).toUpperCase();
-    Map<String,Object> invite=Maps.map("code",code,"memberNo",no,"displayName",trim(p.get("display_name")).isEmpty()?"测试会员":trim(p.get("display_name")),"role",role,"groupNo",Maps.nullableInt(p.get("group_no")),"rights",trim(p.get("rights")).isEmpty()?null:trim(p.get("rights")),"validFrom",null,"validUntil",null,"contact",contact.isEmpty()?null:contact,"memberYear",year,"customTag",null);
-    identityMapper.insertInvite(invite);
-    audit.log(actor().id(),actorName(),"create_invite","gcw_member_invites",String.valueOf(invite.get("id")),Maps.map("code",code,"member_no",no,"role",role,"contact",contact,"member_year",year));
-    return Maps.map("ok",true,"id",invite.get("id"),"code",code,"member_no",no,"role",role,"contact",contact,"member_year",year);
+    String name=Maps.keep(p.get("display_name"),"测试会员").trim();
+    Map<String,Object> invite=createInviteInternal(name,role,year,Maps.nullableInt(p.get("group_no")),p.get("rights")==null?null:trim(p.get("rights")),contact.isEmpty()?null:contact);
+    audit.log(actor().id(),actorName(),"create_invite","gcw_member_invites",String.valueOf(invite.get("id")),Maps.map("code",invite.get("code"),"member_no",invite.get("member_no"),"role",role,"contact",contact,"member_year",year));
+    invite.putAll(Maps.map("ok",true,"role",role,"contact",contact,"member_year",year));return invite;
   }
   @Transactional public Map<String,Object> deleteInvite(long id,boolean force) {
     member.requirePermission("manage_invites"); Map<String,Object> inv=identityMapper.findInviteById(id); if (inv==null) throw ApiException.notFound("not_found",ErrorMessages.of("not_found"));
@@ -236,12 +236,11 @@ public class AdminService {
     member.requirePermission("manage_invites"); member.requirePermission("manage_members"); if (members==null||members.size()>200) throw ApiException.badRequest("too_many_members",ErrorMessages.of("too_many_members"));
     int created=0; List<Map<String,Object>> items=new ArrayList<>(), skipped=new ArrayList<>();
     for (Map<String,Object> m: members) {
-      String nm=trim(m.get("display_name")); if (nm.isEmpty()) nm="测试会员"; String ct=trim(m.get("contact")); String rl=trim(m.get("role")); if (rl.isEmpty()) rl="member";
+      String nm=trim(m.get("display_name")); if (nm.isEmpty()) nm="测试会员"; String ct=PhoneContacts.normalize(m.get("contact")); String rl=trim(m.get("role")); if (rl.isEmpty()) rl="member";
       if (!ct.matches("^1[0-9]{10}$")) { skipped.add(Maps.map("contact",ct,"reason","请填 11 位手机号，本系统只用手机号登录")); continue; }
       if (!List.of("admin","operator","assistant","member").contains(rl)) { skipped.add(Maps.map("contact",ct,"reason","角色不在允许范围")); continue; }
       if ("admin".equals(rl)){ try{member.requirePermission("manage_roles");}catch(Exception e){skipped.add(Maps.map("contact",ct,"reason","当前角色无权发放管理员邀请码"));continue;} }
-      Integer dup=jdbc.queryForObject("SELECT (SELECT COUNT(*) FROM gcw_member_invites WHERE contact=?) + (SELECT COUNT(*) FROM gcw_profiles WHERE contact=?)",Integer.class,ct,ct);
-      if (dup!=null&&dup>0) { skipped.add(Maps.map("contact",ct,"reason","手机号已登记，跳过避免重复")); continue; }
+      if (PhoneContacts.lock(identityMapper).owner(ct,null,null)!=null) { skipped.add(Maps.map("contact",ct,"reason","手机号已登记，跳过避免重复")); continue; }
       int year;
       try{year=MembershipLabels.year(m.containsKey("member_year")?m.get("member_year"):m.get("memberYear"),batchYear);}
       catch(ApiException e){skipped.add(Maps.map("contact",ct,"reason",e.getMessage()));continue;}
@@ -253,13 +252,17 @@ public class AdminService {
     return Maps.map("ok",true,"created",created,"items",items,"skipped",skipped,"member_year",batchYear);
   }
   private Map<String,Object> createInviteInternal(String nm,String role,int year,Integer groupNo,String rights,String contact) {
-    int tmp=(int)(System.currentTimeMillis()%1000000); String no=String.format("GCW-%d-%04d",currentYear(),tmp); String code="GCW-"+UUID.randomUUID().toString().replace("-","").substring(0,8).toUpperCase();
+    String no="TMP-"+UUID.randomUUID().toString().replace("-","");String code="GCW-"+UUID.randomUUID().toString().replace("-","").substring(0,8).toUpperCase();
     Map<String,Object> inv=Maps.map("code",code,"memberNo",no,"displayName",nm,"role",role,"groupNo",groupNo,"rights",rights,"validFrom",null,"validUntil",null,"contact",contact,"memberYear",year,"customTag",null);
-    identityMapper.insertInvite(inv); return Maps.map("code",code,"member_no",no,"id",inv.get("id"));
+    identityMapper.insertInvite(inv);
+    no=String.format("GCW-%d-%04d",MembershipLabels.calendarYear(),Maps.longValue(inv.get("id")));
+    jdbc.update("UPDATE gcw_member_invites SET member_no=? WHERE id=?",no,inv.get("id"));
+    return Maps.map("code",code,"member_no",no,"id",inv.get("id"));
   }
   @Transactional public Map<String,Object> saveMember(Map<String,Object> p) {
-    member.requirePermission("manage_members"); String uid=trim(p.get("user_id")); String ct=trim(p.get("contact")); if (!ct.isEmpty()&&!ct.matches("^1[0-9]{10}$")) throw ApiException.badRequest("invalid_contact_phone",ErrorMessages.of("invalid_contact_phone"));
+    member.requirePermission("manage_members"); String uid=trim(p.get("user_id")); String ct=PhoneContacts.validate(p.get("contact"),false);
     if (uid.isEmpty()) return createInvite(p);
+    PhoneContacts.lock(identityMapper).requireAvailable(ct,uid,null);
     Map<String,Object> cur=identityMapper.findProfileByUserId(uid); if (cur==null) throw ApiException.notFound("not_found",ErrorMessages.of("not_found"));
     Object nameObj=p.containsKey("displayName")?p.get("displayName"):p.get("display_name"); String nm=nameObj==null?Maps.text(cur.get("displayName")):trim(nameObj);
     int year=MembershipLabels.year(p.containsKey("memberYear")?p.get("memberYear"):p.get("member_year"),Maps.integer(cur.get("memberYear"),MembershipLabels.calendarYear()));
@@ -467,6 +470,7 @@ public class AdminService {
     if (hasFiles!=hasBlobs || ("2.1".equals(ver)&&!hasFiles)
         || (hasFiles&&(!(tables.get("gcw_files") instanceof List<?>)||!(tables.get("gcw_file_blobs") instanceof List<?>))))
       throw ApiException.badRequest("invalid_input","文件备份必须同时包含上传记录和实体文件记录。");
+    identityMapper.lockIdentityChanges();
     jdbc.execute("SET FOREIGN_KEY_CHECKS=0");
     try {
       if (hasFiles) { jdbc.update("DELETE FROM gcw_files"); jdbc.update("DELETE FROM gcw_file_blobs"); }

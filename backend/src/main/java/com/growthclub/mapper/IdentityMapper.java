@@ -11,6 +11,12 @@ public interface IdentityMapper {
   @Select("SELECT id FROM gcw_identity_guard WHERE id=1 FOR UPDATE")
   Integer lockIdentityChanges();
 
+  @Select("SELECT user_id AS userId,contact FROM gcw_profiles WHERE contact IS NOT NULL ORDER BY user_id FOR UPDATE")
+  List<Map<String,Object>> lockProfileContacts();
+
+  @Select("SELECT id,contact,status,bound_user_id AS boundUserId FROM gcw_member_invites WHERE contact IS NOT NULL ORDER BY id FOR UPDATE")
+  List<Map<String,Object>> lockInviteContacts();
+
   @Update("UPDATE gcw_profiles SET member_year=#{year},updated_at=NOW(3) WHERE user_id=#{userId} AND status='active' AND (member_year IS NULL OR member_year<>#{year})")
   int rollMembershipYear(@Param("userId") String userId,@Param("year") int year);
 
@@ -62,6 +68,10 @@ public interface IdentityMapper {
 
   @Select("SELECT openid, unionid, nickname, avatar_url AS avatarUrl, user_id AS userId FROM gcw_wechat_identities WHERE openid=#{openid}")
   Map<String,Object> findWechatIdentity(@Param("openid") String openid);
+
+  @Select("SELECT openid,avatar_url AS avatarUrl,user_id AS userId FROM gcw_wechat_identities WHERE openid=#{openid} FOR UPDATE")
+  @Options(flushCache=Options.FlushCachePolicy.TRUE,useCache=false)
+  Map<String,Object> lockWechatIdentity(@Param("openid") String openid);
 
   @Insert("INSERT INTO gcw_wechat_identities(openid,unionid,nickname,avatar_url,user_id) VALUES(#{openid},#{unionid},#{nickname},#{avatarUrl},NULL) ON DUPLICATE KEY UPDATE unionid=COALESCE(VALUES(unionid),unionid), nickname=COALESCE(VALUES(nickname),nickname), avatar_url=COALESCE(VALUES(avatar_url),avatar_url)")
   int upsertWechatIdentity(@Param("openid") String openid, @Param("unionid") String unionid,

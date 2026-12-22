@@ -354,13 +354,9 @@ public class MemberService {
   }
   @Transactional public Map<String,Object> updateMyPhone(String phoneCode) {
     requireActiveMember();
-    String phone=wechatClient.getPhoneNumber(phoneCode);
-    if (phone==null||!phone.matches("^1[0-9]{10}$")) throw ApiException.badRequest("invalid_contact_phone",ErrorMessages.of("invalid_contact_phone"));
+    String phone=PhoneContacts.validate(wechatClient.getPhoneNumber(phoneCode),true);
     String uid=currentUserId();
-    Map<String,Object> existing=identityMapper.findProfileByContact(phone);
-    if (existing!=null && !uid.equals(String.valueOf(existing.get("userId")))) {
-      throw ApiException.badRequest("contact_mismatch",ErrorMessages.of("contact_mismatch"));
-    }
+    PhoneContacts.lock(identityMapper).requireAvailable(phone,uid,null);
     identityMapper.updateContact(uid,phone);
     return Maps.map("ok",true,"contact",phone);
   }
