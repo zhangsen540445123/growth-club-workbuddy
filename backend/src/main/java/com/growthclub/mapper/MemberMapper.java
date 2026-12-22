@@ -255,7 +255,10 @@ public interface MemberMapper {
 
   @Select("SELECT user_id AS userId, week_start AS weekStart, answers, draft, visibility, post_id AS postId, created_at AS createdAt, updated_at AS updatedAt FROM gcw_weekly_reviews WHERE user_id=#{userId}")
   List<Map<String,Object>> listReviews(@Param("userId") String userId);
-  @Select("SELECT user_id AS userId, week_start AS weekStart, answers, draft, visibility, post_id AS postId, created_at AS createdAt, updated_at AS updatedAt FROM gcw_weekly_reviews WHERE user_id=#{userId} AND week_start=#{weekStart}")
+  // Serialize the first submission too, before a weekly review row exists.
+  @Select("SELECT user_id FROM gcw_profiles WHERE user_id=#{userId} FOR UPDATE")
+  String lockReviewOwner(@Param("userId") String userId);
+  @Select("SELECT user_id AS userId, week_start AS weekStart, answers, draft, visibility, post_id AS postId, created_at AS createdAt, updated_at AS updatedAt FROM gcw_weekly_reviews WHERE user_id=#{userId} AND week_start=#{weekStart} FOR UPDATE")
   Map<String,Object> findReview(@Param("userId") String userId, @Param("weekStart") Object weekStart);
   @Insert("INSERT INTO gcw_weekly_reviews(user_id,week_start,answers,draft,visibility,post_id) VALUES(#{userId},#{weekStart},#{answers},#{draft},#{visibility},#{postId}) ON DUPLICATE KEY UPDATE answers=VALUES(answers),draft=VALUES(draft),visibility=VALUES(visibility),post_id=VALUES(post_id),updated_at=NOW(3)")
   int upsertReview(Map<String,Object> row);
@@ -308,7 +311,7 @@ public interface MemberMapper {
   Map<String,Object> latestReview(@Param("userId") String userId);
   @Select("SELECT CONCAT(COUNT(*),':',COALESCE(MAX(updated_at),'-')) FROM gcw_posts")
   String postFingerprint(@Param("userId") String userId);
-  @Insert("INSERT INTO gcw_weekly_reviews(user_id,week_start,draft,visibility) VALUES(#{userId},#{weekStart},#{draft},#{visibility}) ON DUPLICATE KEY UPDATE draft=VALUES(draft),visibility=VALUES(visibility),updated_at=NOW(3)")
+  @Insert("INSERT INTO gcw_weekly_reviews(user_id,week_start,draft,visibility) VALUES(#{userId},#{weekStart},#{draft},#{visibility}) ON DUPLICATE KEY UPDATE updated_at=IF(draft IS NOT NULL OR answers IS NULL OR JSON_LENGTH(answers)=0,NOW(3),updated_at),draft=IF(draft IS NOT NULL OR answers IS NULL OR JSON_LENGTH(answers)=0,VALUES(draft),draft)")
   int insertReviewDraft(@Param("userId") String userId, @Param("weekStart") Object weekStart, @Param("draft") String draft, @Param("visibility") String visibility);
   @Update("UPDATE gcw_posts SET tag=#{tag},title=#{title},body=#{body},visibility=#{visibility},updated_at=NOW(3) WHERE id=#{id} AND user_id=#{userId} AND kind<>'official'")
   int updateReviewPost(Map<String,Object> row);

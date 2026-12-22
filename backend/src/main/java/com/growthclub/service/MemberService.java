@@ -299,13 +299,13 @@ public class MemberService {
     requireActiveMember(); String uid=currentUserId(); String vis=Maps.keep(visibility,"private");
     if (!List.of("private","public").contains(vis)) throw ApiException.badRequest("invalid_input",ErrorMessages.of("invalid_input"));
     LocalDate ws=parseWeek(week);
+    mapper.lockReviewOwner(uid);
     if (draft) { Map<String,Object> d=Maps.map("answers",answers==null?List.of():answers,"visibility",vis); mapper.insertReviewDraft(uid,ws,json.write(d),vis); return Maps.map("ok",true,"draft",true); }
-    boolean any=answers!=null&&answers.stream().anyMatch(a->a!=null&&!a.trim().isEmpty()); if (!any) throw ApiException.badRequest("empty_review","至少回答一题即可。");
-    List<String> questions=mapper.listReviewQuestions(); StringBuilder sb=new StringBuilder();
-    for (int i=0;i<questions.size();i++) { String a=answers!=null&&i<answers.size()&&answers.get(i)!=null?answers.get(i).trim():""; if (!a.isEmpty()) { if (!sb.isEmpty()) sb.append("\n\n"); sb.append(questions.get(i)).append("\n").append(a); } }
+    String body=answers==null?"":answers.stream().filter(Objects::nonNull).map(String::trim).filter(a->!a.isEmpty()).collect(java.util.stream.Collectors.joining("\n\n"));
+    if (body.isEmpty()) throw ApiException.badRequest("empty_review","先写下一句话吧。");
     long pid; Map<String,Object> existing=mapper.findReview(uid,ws);
-    if (existing!=null&&existing.get("postId")!=null) { pid=Maps.longValue(existing.get("postId")); Map<String,Object> post=Maps.map("id",pid,"userId",uid,"tag","周复盘","title",ws+" · 周复盘","body",sb.toString(),"visibility",vis,"courseId",null,"imagePath",null); mapper.updateReviewPost(post); }
-    else { Map<String,Object> post=Maps.map("userId",uid,"ownerName",Maps.keep(displayName(),"会员"),"tag","周复盘","title",ws+" · 周复盘","body",sb.toString(),"imagePath",null,"visibility",vis,"kind","review","courseId",null); mapper.insertPost(post); pid=((Number)post.get("id")).longValue(); }
+    if (existing!=null&&existing.get("postId")!=null) { pid=Maps.longValue(existing.get("postId")); Map<String,Object> post=Maps.map("id",pid,"userId",uid,"tag","周复盘","title",ws+" · 周复盘","body",body,"visibility",vis,"courseId",null,"imagePath",null); mapper.updateReviewPost(post); }
+    else { Map<String,Object> post=Maps.map("userId",uid,"ownerName",Maps.keep(displayName(),"会员"),"tag","周复盘","title",ws+" · 周复盘","body",body,"imagePath",null,"visibility",vis,"kind","review","courseId",null); mapper.insertPost(post); pid=((Number)post.get("id")).longValue(); }
     mapper.upsertReview(Maps.map("userId",uid,"weekStart",ws,"answers",json.write(answers==null?List.of():answers),"draft",null,"visibility",vis,"postId",pid));
     return merge(Maps.map("ok",true,"post_id",pid),growth.award(uid,"review",ws.toString()));
   }

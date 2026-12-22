@@ -1,2 +1,7 @@
 @import "../../styles/base.wxss";
 :host{display:block}.activity-summary{margin-top:12px}
+.review-sheet .sheet-title{position:sticky;top:0;z-index:3;background:#f8f8f2}
+.review-hint{background:#f2f4ee;border:1px solid #e5e9df;border-radius:12px;padding:12px 14px;margin:12px 0;color:#9aa69a}
+.review-hint-title{display:block;color:#8b9887;font-size:13px;margin-bottom:6px}
+.review-hint-question{margin:4px 0;font-size:13px;line-height:1.5}
+.ui-textarea.review-free{min-height:220px;height:220px}
