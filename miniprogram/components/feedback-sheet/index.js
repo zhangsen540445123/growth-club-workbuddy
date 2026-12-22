@@ -17,11 +17,11 @@ Component({
     detached:function(){if(this.reviewSync)this.reviewSync.dispose();}
   },
   properties:{show:{type:Boolean,value:false},mode:{type:String,value:'question'},title:{type:String,value:''},questions:{type:Array,value:[]},state:{type:Object,value:{}},questionId:{type:Number,value:0},reviewWeek:{type:String,value:''}},
-  data:{body:'',visLabels:['成长会会员可见','仅授权答疑团队'],visIndex:1,week:'',weekDisplay:'',maxWeek:'',reviewText:'',reviewFocused:false,keyboardHeight:0,visibility:'private',revVisLabels:['仅自己可见','分享给成长会伙伴'],activity:[],draftStatus:'内容自动保存为仅本账号可见的草稿',reviewDraftStatus:'自动保存草稿 · 想怎么写都可以',saving:false},
+  data:{body:'',visLabels:['成长会会员可见','仅授权答疑团队'],visIndex:1,week:'',weekDisplay:'',maxWeek:'',reviewText:'',reviewFocused:false,reviewHintHidden:false,keyboardHeight:0,visibility:'private',revVisLabels:['仅自己可见','分享给成长会伙伴'],activity:[],draftStatus:'内容自动保存为仅本账号可见的草稿',reviewDraftStatus:'自动保存草稿 · 想怎么写都可以',saving:false},
   observers:{
     'show,mode,reviewWeek':function(show,mode,w){
       if(!show){if(this.reviewSync)this.reviewSync.flush();return;}
-      this.setData({saving:false,reviewFocused:false,keyboardHeight:0});
+      this.setData({saving:false,reviewFocused:false,reviewHintHidden:false,keyboardHeight:0});
       if(mode==='question'){
         const d=readDrafts()['question:new']||{};
         this.setData({body:d.body||'',visIndex:d.visibility==='public'?0:1,draftStatus:'内容自动保存为仅本账号可见的草稿'});
@@ -40,7 +40,7 @@ Component({
       const drafts=Object.assign({},this.data.state.drafts||{},readDrafts());
       const d=drafts['review:'+w]||(this.data.state.reviews||{})[w]||{};
       const answers=Array.isArray(d.answers)?d.answers:[d.answers||''];
-      this.setData({week:w,weekDisplay:String(w).replace(/-/g,'/'),maxWeek:monday(),reviewText:answers.filter(function(a){return a!=null&&String(a).trim();}).join(String.fromCharCode(10,10)),visibility:d.visibility||'private',reviewFocused:false,reviewDraftStatus:'自动保存草稿 · 想怎么写都可以'});
+      this.setData({week:w,weekDisplay:String(w).replace(/-/g,'/'),maxWeek:monday(),reviewText:answers.filter(function(a){return a!=null&&String(a).trim();}).join(String.fromCharCode(10,10)),visibility:d.visibility||'private',reviewFocused:false,reviewHintHidden:false,reviewDraftStatus:'自动保存草稿 · 想怎么写都可以'});
       this.loadActivity(w);
     },
     bodyInput:function(e){
@@ -67,8 +67,8 @@ Component({
       if(this.reviewSync)this.reviewSync.schedule(Object.assign({week:this.data.week,draft:true},payload));
     },
     answerInput:function(e){if(this.data.saving)return;this.setData({reviewText:e.detail.value});this.persist();},
-    reviewFocus:function(e){this.setData({reviewFocused:true,keyboardHeight:Number(e.detail.height)||0});},
-    reviewBlur:function(){this.setData({reviewFocused:false,keyboardHeight:0});},
+    reviewFocus:function(e){this.setData({reviewFocused:true,reviewHintHidden:true,keyboardHeight:Number(e.detail.height)||0});},
+    reviewBlur:function(){this.setData({reviewFocused:false,reviewHintHidden:!!this.data.reviewText.trim(),keyboardHeight:0});},
     keyboardChange:function(e){this.setData({keyboardHeight:Number(e.detail.height)||0});},
     revVisChange:function(e){if(this.data.saving)return;this.setData({visibility:Number(e.detail.value)===1?'public':'private'});this.persist();},
     loadActivity:function(w){
