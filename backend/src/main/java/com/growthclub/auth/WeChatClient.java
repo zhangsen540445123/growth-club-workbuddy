@@ -110,7 +110,8 @@ public class WeChatClient {
       try {
         HttpHeaders headers = new HttpHeaders();
         headers.setContentType(MediaType.APPLICATION_JSON);
-        var body = Map.of("path", "pages/index/index", "query", "post=" + postId,
+        // The configured default page captures post from launch/show query options.
+        var body = Map.of("query", "post=" + postId,
           "env_version", envVersion, "is_expire", true, "expire_type", 1, "expire_interval", 30);
         JsonNode response = exchange("post_link", "https://api.weixin.qq.com/wxa/generate_urllink?access_token=" + getAccessToken(appId, secret),
           HttpMethod.POST, new HttpEntity<>(body, headers));

@@ -22,7 +22,7 @@ class WeChatPostLinkTest {
     token();
     server.expect(requestTo("https://api.weixin.qq.com/wxa/generate_urllink?access_token=fixture-token"))
       .andExpect(method(HttpMethod.POST))
-      .andExpect(content().json("{\"path\":\"pages/index/index\",\"query\":\"post=42\",\"env_version\":\"trial\",\"is_expire\":true,\"expire_type\":1,\"expire_interval\":30}",true))
+      .andExpect(content().json("{\"query\":\"post=42\",\"env_version\":\"trial\",\"is_expire\":true,\"expire_type\":1,\"expire_interval\":30}",true))
       .andRespond(withSuccess("{\"errcode\":0,\"url_link\":\"https://wxaurl.cn/fixture\"}",MediaType.APPLICATION_JSON));
     assertEquals("https://wxaurl.cn/fixture",client.getPostLink(42,"trial"));
     assertEquals("https://wxaurl.cn/fixture",client.getPostLink(42,"trial"));server.verify();
