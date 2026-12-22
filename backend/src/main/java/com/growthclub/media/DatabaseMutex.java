@@ -17,7 +17,7 @@ public class DatabaseMutex {
     try {
       connection = dataSource.getConnection();
       String key;
-      try (var sql = connection.prepareStatement("SELECT CONCAT(LEFT(DATABASE(),12), ':', LEFT(?,50))")) {
+      try (var sql = connection.prepareStatement("SELECT SHA2(CONCAT(DATABASE(),CHAR(0),?),256)")) {
         sql.setString(1, name);
         try (var result = sql.executeQuery()) { result.next(); key = result.getString(1); }
       }

@@ -62,6 +62,13 @@ class MediaUploadIntegrationTest {
   void part(String owner,String id,int index,byte[] bytes){uploads.put(owner,id,index,bytes.length,hash(bytes),new ByteArrayInputStream(bytes));}
   String ready(String owner,byte[] bytes){String id=create(owner,bytes);for(int i=0;i<(bytes.length+7)/8;i++)part(owner,id,i,Arrays.copyOfRange(bytes,i*8,Math.min(bytes.length,(i+1)*8)));uploads.complete(owner,id);jobs.processNext();assertEquals("READY",uploads.get(owner,id).get("state"));return Maps.text(uploads.get(owner,id).get("assetId"));}
   int count(String table){return jdbc.queryForObject("SELECT COUNT(*) FROM "+table,Integer.class);}
+  @Test void longResourceNamesHaveIndependentLocks(){
+    String prefix="long-resource:"+"x".repeat(55);
+    try(var first=mutex.acquire(prefix+"a",0);var second=mutex.acquire(prefix+"b",0)){
+      first.check();second.check();
+      assertEquals("media_busy",assertThrows(ApiException.class,()->mutex.acquire(prefix+"a",0)).getErrorCode());
+    }
+  }
   @Test void resumeUsesPersistedPartsAndDoesNotExtendExpiryOnReadOrDuplicate(){
     byte[] bytes="first---second--last".getBytes();String id=create("admin:a",bytes);
     part("admin:a",id,0,Arrays.copyOfRange(bytes,0,8));Object expiry=uploads.get("admin:a",id).get("expiresAt");
