@@ -1,0 +1,1 @@
+Component({properties:{src:{type:String,value:''},initial:{type:String,value:'我'},size:{type:Number,value:56},ornament:{type:Object,value:null}},data:{failed:false},observers:{src:function(){this.setData({failed:false});}},methods:{error:function(){this.setData({failed:true});}}});

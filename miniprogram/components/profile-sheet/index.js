@@ -3,10 +3,11 @@ const { toast } = require('../../utils/errorMap');
 const { mediaUrl } = require('../../utils/page');
 const { saveAvatar: persistAvatar } = require('../../services/avatar');
 const { handlePhoneAuthFailure } = require('../../services/auth');
+const {membership}=require('../../utils/membership');
 
 Component({
   properties: { show: { type: Boolean, value: false }, state: { type: Object, value: {} } },
-  data: { name: '', avatar: '', initial: '我', avatarPath: '', phone: '', role: '会员', validUntil: '—', saving: false, avatarUploading: false },
+  data: { name: '', avatar: '', initial: '我', avatarPath: '', phone: '', role: '会员', saving: false, avatarUploading: false,staff:false,memberYear:'',joinedYear:'',memberYears:'',displayTag:'',customTag:'',ornament:null,badgeEnabled:true,tagSaving:false,prefSaving:false },
   observers: {
     'show,state': function (show, st) {
       if (!show) { this._wasShown = false; return; }
@@ -14,8 +15,9 @@ Component({
       const data = {
         name: p.displayName || p.display_name || '我', initial: String(p.displayName || p.display_name || '我').slice(-1),
         phone: String(p.contact || '').replace(/^(\d{3})\d{4}(\d{4})$/, '$1****$2'),
-        role: labels[p.role] || '会员', validUntil: String(p.validUntil || p.valid_until || '—').slice(0, 10)
+        role: labels[p.role] || '会员'
       };
+      Object.assign(data,membership(st),{badgeEnabled:!((st||{}).feedBadge||{}).hide});
       if (!this.data.saving && !this.data.avatarUploading && (!this._wasShown || !this.data.avatarPath)) {
         data.avatarPath = ''; data.avatar = mediaUrl(p.avatar, p.avatarUrl);
       }
@@ -27,6 +29,16 @@ Component({
     noop: function () {},
     close: function () { this.triggerEvent('close'); },
     nameInput: function (e) { this.setData({ name: e.detail.value }); },
+    tagInput:function(e){this.setData({customTag:e.detail.value});},
+    badgeChange:function(e){this.setData({badgeEnabled:!!e.detail.value});},
+    saveTag:function(){
+      if(this.data.tagSaving)return;const that=this;this.setData({tagSaving:true});
+      return request('/member/profile/tag',{method:'POST',data:{tag:this.data.customTag}}).then(function(){return that.refresh();}).then(function(){toast('对外标签已更新');}).catch(toast).then(function(){that.setData({tagSaving:false});});
+    },
+    savePreference:function(){
+      if(this.data.prefSaving)return;const that=this;this.setData({prefSaving:true});
+      return request('/member/feed/preference',{method:'POST',data:{hide:!this.data.badgeEnabled}}).then(function(){return that.refresh();}).then(function(){toast(that.data.badgeEnabled?'已开启新动态红点':'已关闭新动态红点');}).catch(toast).then(function(){that.setData({prefSaving:false});});
+    },
     refresh: function () {
       const that = this;
       return getApp().refreshState().then(function () { that.triggerEvent('done'); });
