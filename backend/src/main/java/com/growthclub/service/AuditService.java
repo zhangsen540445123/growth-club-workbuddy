@@ -11,8 +11,11 @@ public class AuditService {
   public AuditService(JdbcTemplate jdbc, JsonSupport json) { this.jdbc=jdbc; this.json=json; }
   public void log(String actorId, String actorName, String action, String table, String targetId, Object detail) {
     try {
-      jdbc.update("INSERT INTO gcw_audit_logs(actor_id,actor_name,action,target_table,target_id,detail) VALUES(?,?,?,?,?,?)",
-        actorId, actorName, action, table, targetId, detail == null ? null : json.write(detail));
+      logRequired(actorId,actorName,action,table,targetId,detail);
     } catch (Exception ignored) { /* audit must never break business response */ }
+  }
+  public void logRequired(String actorId,String actorName,String action,String table,String targetId,Object detail){
+    jdbc.update("INSERT INTO gcw_audit_logs(actor_id,actor_name,action,target_table,target_id,detail) VALUES(?,?,?,?,?,?)",
+      actorId,actorName,action,table,targetId,detail==null?null:json.write(detail));
   }
 }

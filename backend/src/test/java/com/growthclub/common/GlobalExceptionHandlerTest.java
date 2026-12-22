@@ -32,7 +32,7 @@ class GlobalExceptionHandlerTest {
   @BeforeEach void setUp() {
     events.start();
     logger.addAppender(events);
-    mvc = MockMvcBuilders.standaloneSetup(new Endpoints(), new AdminController(admin))
+    mvc = MockMvcBuilders.standaloneSetup(new Endpoints(), new AdminController(admin,null))
       .setControllerAdvice(new GlobalExceptionHandler())
       .addFilters(new RequestLoggingFilter()).build();
   }

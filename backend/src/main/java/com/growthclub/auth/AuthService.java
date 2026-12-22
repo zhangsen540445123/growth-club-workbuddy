@@ -4,6 +4,7 @@ import com.growthclub.common.ApiException;
 import com.growthclub.common.JsonSupport;
 import com.growthclub.common.Maps;
 import com.growthclub.common.PhoneContacts;
+import com.growthclub.common.WechatUserIds;
 import com.growthclub.mapper.AdminMapper;
 import com.growthclub.mapper.IdentityMapper;
 import com.growthclub.security.AuthPrincipal;
@@ -11,12 +12,11 @@ import com.growthclub.security.JwtService;
 import com.growthclub.security.CurrentIdentityResolver;
 import com.growthclub.service.NotificationService;
 import com.growthclub.service.MembershipService;
+import com.growthclub.service.VerifiedPhoneService;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
 import java.time.LocalDate;
 import java.util.LinkedHashMap;
 import java.util.Map;
@@ -32,15 +32,17 @@ public class AuthService {
   private final JsonSupport json;
   private final CurrentIdentityResolver identities;
   private final MembershipService membership;
+  private final VerifiedPhoneService verifiedPhones;
 
   public AuthService(WeChatClient wechatClient, IdentityMapper identityMapper, AdminMapper adminMapper,
                      JwtService jwtService, PasswordEncoder passwordEncoder,
-                     NotificationService notificationService, JsonSupport json,CurrentIdentityResolver identities,MembershipService membership) {
+                     NotificationService notificationService, JsonSupport json,CurrentIdentityResolver identities,MembershipService membership,VerifiedPhoneService verifiedPhones) {
     this.wechatClient = wechatClient; this.identityMapper = identityMapper; this.adminMapper = adminMapper;
     this.jwtService = jwtService; this.passwordEncoder = passwordEncoder;
     this.notificationService = notificationService; this.json = json;
     this.identities=identities;
     this.membership=membership;
+    this.verifiedPhones=verifiedPhones;
   }
 
   @Transactional
@@ -83,6 +85,7 @@ public class AuthService {
       return buildBoundLogin(boundUserId, openid);
     }
     String phone = PhoneContacts.validate(wechatClient.getPhoneNumber(phoneCode),true);
+    verifiedPhones.remember(openid,phone);
     var registry=PhoneContacts.lock(identityMapper);
     identity=identityMapper.lockWechatIdentity(openid);
     if(value(identity.get("userId"))!=null)return buildBoundLogin(value(identity.get("userId")),openid);
@@ -91,7 +94,7 @@ public class AuthService {
     registry.requireAvailable(phone,null,Maps.longValue(candidate.get("id")));
     Map<String,Object> invite=identityMapper.findInviteById(Maps.longValue(candidate.get("id")));
     LocalDate today = LocalDate.now(java.time.ZoneId.of("Asia/Shanghai"));
-    String userId = "wx_" + sha256Hex(openid).substring(0, 30);
+    String userId = WechatUserIds.fromOpenid(openid);
     long inviteId = ((Number)invite.get("id")).longValue();
     String memberNo = invite.get("memberNo") == null ? String.format("GCW-%d-%04d", LocalDate.now().getYear(), inviteId) : String.valueOf(invite.get("memberNo"));
     Integer groupNo = invite.get("groupNo") == null ? null : ((Number)invite.get("groupNo")).intValue();
@@ -173,12 +176,4 @@ public class AuthService {
     return s.length() > maxLength ? s.substring(0, maxLength) : s;
   }
 
-  private static String sha256Hex(String s) {
-    try {
-      byte[] b = MessageDigest.getInstance("SHA-256").digest(s.getBytes(StandardCharsets.UTF_8));
-      StringBuilder sb = new StringBuilder();
-      for (byte x : b) sb.append(String.format("%02x", x));
-      return sb.toString();
-    } catch (Exception e) { throw new IllegalStateException(e); }
-  }
 }

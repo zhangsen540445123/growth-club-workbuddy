@@ -15,6 +15,10 @@ public interface MemberMapper {
   @Select("SELECT COUNT(*) FROM gcw_profiles WHERE user_id=#{userId} AND status='active'")
   int countActiveProfile(@Param("userId") String userId);
 
+  @Select("SELECT user_id FROM gcw_profiles WHERE user_id=#{userId} AND status='active' FOR UPDATE")
+  @Options(flushCache=Options.FlushCachePolicy.TRUE,useCache=false)
+  String lockActiveProfile(@Param("userId") String userId);
+
   @Select("SELECT COALESCE(MAX(year), YEAR(CURRENT_DATE())) FROM gcw_years WHERE status='active' AND year<=YEAR(CURRENT_DATE())") Integer currentYear();
   @Select("SELECT COALESCE(MAX(year), YEAR(CURRENT_DATE())) FROM gcw_years WHERE status='active'") Integer maxActiveYear();
   @Select("SELECT * FROM gcw_years ORDER BY year DESC")

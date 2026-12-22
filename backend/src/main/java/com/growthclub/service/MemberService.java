@@ -36,7 +36,8 @@ public class MemberService {
   }
   public void requireActiveMember() {
     AuthPrincipal p=SecurityUtils.current();
-    if (!p.isMemberAccount() || mapper.countActiveProfile(p.id())==0)
+    boolean transactional=org.springframework.transaction.support.TransactionSynchronizationManager.isActualTransactionActive();
+    if (!p.isMemberAccount() || (transactional?mapper.lockActiveProfile(p.id())==null:mapper.countActiveProfile(p.id())==0))
       throw ApiException.forbidden("membership_required", ErrorMessages.of("membership_required"));
   }
   public void requireStaff() { if (!isStaff()) throw ApiException.forbidden("forbidden", ErrorMessages.of("forbidden")); }
@@ -327,6 +328,7 @@ public class MemberService {
     AuthPrincipal p=SecurityUtils.current(); boolean staff=isStaff(); Map<String,Object> q=mapper.findQuestion(qid);
     if (q==null) throw ApiException.notFound("question_not_found",ErrorMessages.of("question_not_found"));
     if ("private".equals(q.get("visibility"))&&!staff) throw ApiException.forbidden("forbidden",ErrorMessages.of("forbidden"));
+    if(p.isMemberAccount())requireActiveMember();
     if (staff) requirePermission("manage_questions"); else requireActiveMember();
     mapper.insertAnswer(Maps.map("questionId",qid,"userId",authorId,"authorName",Maps.keep(authorName,"伙伴"),"body",body.trim(),"isTeam",staff?1:0));
     mapper.setQuestionStatus(qid,"已回答"); notificationMapper.insert(String.valueOf(q.get("userId")),"你的提问有了回应",truncate(Maps.text(q.get("body")),80),"answer","question",String.valueOf(qid));
@@ -343,7 +345,7 @@ public class MemberService {
     return Maps.map("ok",true,"badge_key",badgeKey,"name",b.get("name"),"description",b.get("description"),"icon",b.get("icon"));
   }
   @Transactional public Map<String,Object> updateMyAvatar(String path) {
-    requireActiveMember(); String uid=currentUserId(); if (path==null||!path.startsWith("shared/"+uid+"/growth-club-workbuddy/")) throw ApiException.badRequest("invalid_image_path",ErrorMessages.of("invalid_image_path"));
+    requireActiveMember(); String uid=currentUserId(); if (path==null||path.isBlank()) throw ApiException.badRequest("invalid_image_path",ErrorMessages.of("invalid_image_path"));
     Map<String,Object> file=fileMapper.findByPath(path);
     if (file==null || !uid.equals(file.get("ownerUserId")) || !"image".equals(file.get("kind")))
       throw ApiException.badRequest("invalid_image_path",ErrorMessages.of("invalid_image_path"));
@@ -353,10 +355,11 @@ public class MemberService {
     return out;
   }
   @Transactional public Map<String,Object> updateMyPhone(String phoneCode) {
-    requireActiveMember();
+    if(!SecurityUtils.current().isMemberAccount()||mapper.countActiveProfile(currentUserId())==0)throw ApiException.forbidden("membership_required",ErrorMessages.of("membership_required"));
     String phone=PhoneContacts.validate(wechatClient.getPhoneNumber(phoneCode),true);
     String uid=currentUserId();
     PhoneContacts.lock(identityMapper).requireAvailable(phone,uid,null);
+    requireActiveMember();
     identityMapper.updateContact(uid,phone);
     return Maps.map("ok",true,"contact",phone);
   }
@@ -402,10 +405,12 @@ public class MemberService {
     identityMapper.updateCustomTag(currentUserId(),value);
     return Maps.map("ok",true,"customTag",value,"displayTag",MembershipLabels.displayTag(identityMapper.findProfileByUserId(currentUserId())));
   }
-  public Map<String,Object> markNotificationRead(long id) {
+  @Transactional public Map<String,Object> markNotificationRead(long id) {
+    requireActiveMember();
     String uid=currentUserId(); notificationMapper.markRead(id,uid); return Maps.map("ok",true);
   }
-  public Map<String,Object> markAllNotificationsRead() {
+  @Transactional public Map<String,Object> markAllNotificationsRead() {
+    requireActiveMember();
     String uid=currentUserId(); notificationMapper.markAllRead(uid); return Maps.map("ok",true);
   }
 

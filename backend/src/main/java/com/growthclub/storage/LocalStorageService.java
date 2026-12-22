@@ -4,6 +4,7 @@ import com.growthclub.common.*;
 import com.growthclub.config.AppProperties;
 import com.growthclub.mapper.FileBlobMapper;
 import com.growthclub.mapper.FileMapper;
+import com.growthclub.security.SecurityUtils;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.io.FileSystemResource;
@@ -72,6 +73,9 @@ public class LocalStorageService implements StorageService {
           "visibility", "public".equals(visibility) ? "public" : "private");
       // The database lock also serializes publishers across application instances.
       transactions.executeWithoutResult(status -> {
+        var actor=SecurityUtils.currentOrNull();
+        if(actor!=null&&actor.isMemberAccount()&&files.lockActiveOwner(ownerUserId)==null)
+          throw ApiException.forbidden("membership_required","会员身份已变化，请重新登录后上传。");
         String physical = "blobs/" + hash.substring(0, 2) + "/" + hash + "-" + bytes;
         blobs.ensure(hash, bytes, physical);
         Map<String,Object> blob = Objects.requireNonNull(blobs.lock(hash, bytes));

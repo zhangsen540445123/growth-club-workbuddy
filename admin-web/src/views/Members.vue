@@ -5,9 +5,10 @@
       <button v-if="can(state,'manage_invites')&&can(state,'manage_members')" class="primary" @click="intake.open('import')">批量导入会员</button>
       <button v-if="can(state,'manage_invites')" @click="intake.open('create')">＋ 添加新用户</button>
       <button v-if="can(state,'export_csv')" @click="exportCsv">导出 CSV</button>
+      <button v-if="state.role==='admin'" @click="openMigration">换号迁移</button>
       <button v-if="can(state,'manage_members')" @click="openBulk">批量设置年度</button>
     </div>
-    <p class="muted">云端真实身份；手机号是确认身份的唯一标识，在册即可登录、不设有效期。年度标签每年 1 月 1 日自动滚动，加入年份与会员等级不变。</p>
+    <p class="muted">云端真实身份；手机号是确认身份的唯一标识，在册即可登录、不设有效期。年度标签每年 1 月 1 日自动滚动，加入年份与会员等级不变。换号请用「换号迁移」：本人先用新号完成微信手机号授权，运营在这里把历史整体迁过去，两个号合并、内容不丢。</p>
     <div class="row">
       <input v-model="search" class="grow" placeholder="搜索昵称 / 编号 / 联系方式"/>
       <select v-model="role" class="filter"><option value="">全部角色</option><option v-for="(label,key) in roles" :key="key" :value="key">{{label}}</option></select>
@@ -23,12 +24,23 @@
       </tr>
     </table></div>
     <p class="muted">显示 {{rows.length}} / {{(state.members||[]).length}} 位会员</p>
-    <details v-if="can(state,'view_logs')" style="margin-top:14px"><summary>身份与标签变更记录（最近 {{tagLogs.length}} 条）</summary>
+    <details v-if="can(state,'view_logs')" class="member-tag-log" style="margin-top:14px"><summary>身份与标签变更记录（最近 {{tagLogs.length}} 条）</summary>
       <div v-for="item in tagLogs" :key="item.id" class="listrow"><span class="grow"><small>{{formatTime(item.createdAt)}} · {{item.actorName||'系统'}} · {{item.action}}</small><br><small>{{logText(item)}}</small></span></div>
       <p v-if="!tagLogs.length" class="muted">暂无变更记录</p>
     </details>
   </div>
   <MemberIntake ref="intake" :state="state" @refresh="emit('refresh')"/>
+  <div v-if="migrationOpen" class="drawer-mask" @click.self="closeMigration"><div class="drawer">
+    <div class="row between"><h2>换号迁移（保留历史）</h2><button :disabled="busy" @click="closeMigration">关闭</button></div>
+    <form @submit.prevent="migrate">
+      <p class="muted">本人先用新微信身份完成手机号授权一次。若提示「找不到用户信息」，可继续在这里把旧身份整体迁到新身份。同一微信换手机号可在小程序资料中更新。</p>
+      <label>旧手机号（当前名册登记号）</label><input v-model="oldPhone" type="tel" maxlength="24" required/>
+      <label>新手机号（本人已授权过）</label><input v-model="newPhone" type="tel" maxlength="24" required/>
+      <p class="muted">迁移后：会员编号、角色、加入年份、动态、作业、点评、勋章、生长值、周复盘、通知全部保留；旧微信身份自动失效，审计日志保留原始记录。此操作不可自动撤销，请先核对两个号码。新身份已有业务数据时不会覆盖。</p>
+      <button class="primary" :disabled="busy">{{busy?'迁移中…':'确认迁移'}}</button>
+    </form>
+    <p v-if="error" class="notice" role="alert">{{error}}</p>
+  </div></div>
   <div v-if="modal||bulkIds" class="drawer-mask" @click.self="close"><div class="drawer">
     <div class="row between"><h2>{{bulkIds?'批量设置年度':roleMode?'设置角色':'会员资料'}}</h2><button :disabled="busy" @click="close">关闭</button></div>
     <form v-if="bulkIds" @submit.prevent="saveBulk">
@@ -46,7 +58,7 @@
         <label>加入年份（年资与等级按此计算）</label><input v-model.number="modal.joinedYear" type="number" min="2000" max="2100" required/>
         <label>状态</label><select v-model="modal.status"><option v-for="(label,key) in statuses" :key="key" :value="key">{{label}}</option></select>
         <label>权益说明</label><textarea v-model="modal.rights"></textarea>
-        <p class="muted">这里改手机号只更新名册登记，不会迁移登录身份。</p>
+        <p class="muted">这里改手机号只更新名册登记，不会迁移登录身份。真正的换号请用名册上方「换号迁移」，历史内容才会一起过去。</p>
       </template>
       <button class="primary" :disabled="busy">{{busy?'保存中…':roleMode?'保存角色':'保存'}}</button>
     </form>
@@ -63,6 +75,7 @@ import MemberIntake from './MemberIntake.vue';
 const props=defineProps({state:{type:Object,default:()=>({})},viewYear:Number}),emit=defineEmits(['refresh']),route=useRoute();
 const intake=ref(null),search=ref(''),role=ref(''),status=ref(''),modal=ref(null),roleMode=ref(false),busy=ref(false),error=ref('');
 const bulkIds=ref(null),bulkYear=ref(new Date().getFullYear()),years=computed(()=>yearOptions(props.state));
+const migrationOpen=ref(false),oldPhone=ref(''),newPhone=ref('');
 const rows=computed(()=>(props.state.members||[]).filter(item=>(!search.value||[item.displayName,item.memberNo,item.contact,item.rights].join('').includes(search.value.trim()))&&(!props.viewYear||Number(item.memberYear)===props.viewYear)&&(!role.value||item.role===role.value)&&(!status.value||item.status===status.value)));
 const tagLogs=computed(()=>(props.state.logs||[]).filter(item=>['set_my_tag','save_member','migrate_contact','bulk_year','export_csv','roll_member_year'].includes(item.action)).slice(0,10));
 function memberTag(item){return item.role!=='member'?item.displayTag||item.customTag||roles[item.role]:'第 '+(item.memberTier?.years||Math.max(1,new Date().getFullYear()-(item.joinedYear||new Date().getFullYear())+1))+' 年 · '+(item.displayTag||item.memberTier?.label||'萌新会员');}
@@ -75,5 +88,18 @@ async function deactivate(item){if(!confirm('确定停用「'+item.displayName+'
 async function exportCsv(){try{const result=await api.post('/admin/export-csv',{kind:'members',year:props.viewYear||null});downloadText(result.filename,result.csv);emit('refresh');}catch(e){alert(e.message);}}
 function openBulk(){if(!rows.value.length)return alert('当前筛选结果为空');error.value='';bulkIds.value=rows.value.map(item=>item.userId);bulkYear.value=props.viewYear||props.state.meta?.currentYear||new Date().getFullYear();}
 async function saveBulk(){if(busy.value||!confirm('把 '+bulkIds.value.length+' 位会员统一设为 '+bulkYear.value+' 年度？加入年份和等级不变。'))return;busy.value=true;error.value='';try{const result=await api.post('/admin/members/bulk-year',{year:bulkYear.value,userIds:bulkIds.value});bulkIds.value=null;emit('refresh');alert('已更新 '+result.rows+' 位会员的年度标签');}catch(e){error.value=e.message;}finally{busy.value=false;}}
+function openMigration(){error.value='';oldPhone.value='';newPhone.value='';migrationOpen.value=true;}
+function closeMigration(){if(!busy.value){migrationOpen.value=false;error.value='';}}
+async function migrate(){
+  if(busy.value)return;error.value='';
+  if(!confirm('确认把 '+oldPhone.value+' 的全部历史迁移到 '+newPhone.value+' 吗？'))return;busy.value=true;
+  try{const result=await api.post('/admin/members/migrate-contact',{oldPhone:oldPhone.value,newPhone:newPhone.value});
+    if(!result.ok)throw new Error(result.reason==='new_phone_not_signed_in'?'新手机号还没有完成微信手机号授权，请本人先授权一次，再回来迁移。':'迁移未完成，请核对两个号码后重试。');
+    migrationOpen.value=false;emit('refresh');alert('迁移完成：'+result.name+'（'+result.member_no+'）的历史已保留到新号码 '+result.contact+'。请本人用新微信重新打开小程序。');
+  }catch(e){error.value=e.message;}finally{busy.value=false;}
+}
 onMounted(()=>{if(route.query.create)intake.value.open('create');else if(route.query.import)intake.value.open('import');});
 </script>
+<style scoped>
+.member-tag-log{background:#fff;border:1px solid var(--line);border-radius:13px;padding:22px;margin-bottom:16px}
+</style>

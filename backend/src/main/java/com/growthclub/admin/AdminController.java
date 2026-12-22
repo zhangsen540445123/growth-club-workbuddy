@@ -4,6 +4,7 @@ import com.growthclub.common.ApiResponse;
 import com.growthclub.common.ApiException;
 import com.growthclub.common.ErrorMessages;
 import com.growthclub.service.AdminService;
+import com.growthclub.service.MemberIdentityMigrationService;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.Map;
@@ -12,7 +13,8 @@ import java.util.Map;
 @RequestMapping("/admin")
 public class AdminController {
   private final AdminService admin;
-  public AdminController(AdminService admin) { this.admin=admin; }
+  private final MemberIdentityMigrationService migrations;
+  public AdminController(AdminService admin,MemberIdentityMigrationService migrations) { this.admin=admin;this.migrations=migrations; }
 
   @GetMapping("/state") public ApiResponse<Map<String,Object>> state(){return ApiResponse.success(admin.state());}
   @GetMapping("/stats") public ApiResponse<Map<String,Object>> stats(){return ApiResponse.success(admin.stats());}
@@ -33,6 +35,7 @@ public class AdminController {
   @PostMapping("/members") public ApiResponse<Map<String,Object>> saveMember(@RequestBody Map<String,Object> p){return ApiResponse.success(admin.saveMember(p));}
   @PostMapping("/members/{userId}/deactivate") public ApiResponse<Map<String,Object>> deactivateMember(@PathVariable String userId){return ApiResponse.success(admin.deactivateMember(userId));}
   @PostMapping("/members/role") public ApiResponse<Map<String,Object>> role(@RequestBody Map<String,Object> p){return ApiResponse.success(admin.setRole(str(p.get("userId")),str(p.get("role"))));}
+  @PostMapping("/members/migrate-contact") public ApiResponse<Map<String,Object>> migrateContact(@RequestBody Map<String,Object> p){return ApiResponse.success(migrations.migrate(str(p.get("oldPhone")),str(p.get("newPhone"))));}
   @PostMapping("/members/bulk-year") public ApiResponse<Map<String,Object>> bulkYear(@RequestBody Map<String,Object> p){
     if(!(p.get("userIds") instanceof List<?> ids)||ids.stream().anyMatch(id->!(id instanceof String)))throw ApiException.badRequest("invalid_input",ErrorMessages.of("invalid_input"));
     return ApiResponse.success(admin.bulkMemberYear(intval(p.get("year")),ids.stream().map(String::valueOf).toList()));
