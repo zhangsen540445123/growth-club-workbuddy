@@ -16,7 +16,7 @@ import java.security.MessageDigest;
 import java.util.*;
 
 @Service
-public class MediaUploads {
+public class MediaUploads implements MediaUploadCoordinator {
   private static final Logger log=LoggerFactory.getLogger(MediaUploads.class);
   private final JdbcTemplate jdbc;
   private final MediaProperties props;

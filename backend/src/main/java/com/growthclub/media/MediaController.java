@@ -10,10 +10,10 @@ import java.util.*;
 
 @RestController
 public class MediaController {
-  private final MediaUploads uploads;
+  private final MediaUploadCoordinator uploads;
   private final CourseMedia courses;
   private final MemberService member;
-  public MediaController(MediaUploads uploads,CourseMedia courses,MemberService member){this.uploads=uploads;this.courses=courses;this.member=member;}
+  public MediaController(MediaUploadCoordinator uploads,CourseMedia courses,MemberService member){this.uploads=uploads;this.courses=courses;this.member=member;}
   private String owner(){member.requirePermission("manage_courses");return CourseMedia.owner();}
   @PostMapping("/admin/media/uploads") public ApiResponse<?> create(@RequestBody Map<String,Object> body){return ApiResponse.success(uploads.create(owner(),body));}
   @GetMapping("/admin/media/uploads") public ApiResponse<?> list(){return ApiResponse.success(uploads.list(owner()));}
