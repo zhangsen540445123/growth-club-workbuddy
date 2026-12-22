@@ -156,12 +156,15 @@ public class MemberService {
     out.put("months",months); out.put("templates",Maps.camelList(mapper.listActiveTemplates()));
     Map<String,Object> byCourse=new LinkedHashMap<>();
     for (Map<String,Object> c: courses) byCourse.put(String.valueOf(c.get("id")),Maps.camelList(mapper.listTemplatesByCourse(Maps.longValue(c.get("id")))));
-    out.put("templatesByCourse",byCourse); out.put("notices",Maps.camelList(mapper.listVisibleAnnouncements(uid)));
+    out.put("templatesByCourse",byCourse);
+    List<Map<String,Object>> notices=Maps.camelList(mapper.listVisibleAnnouncements(uid));
+    for(var notice:notices){notice.put("authorName",Maps.keep(mapper.findFeedbackAuthorName(Maps.text(notice.get("createdBy"))),"成长会团队"));notice.put("authorTag",authorTag(notice.get("createdBy")));}
+    out.put("notices",notices);
     out.put("categories",enums().get("categories")); out.put("reviewQuestions",mapper.listReviewQuestions());
     List<Map<String,Object>> fb=Maps.camelList(mapper.listPublishedFeedback(uid));
     out.put("feedback",fb.isEmpty()?"":Maps.text(fb.get(0).get("body")));
     List<Map<String,Object>> history=new ArrayList<>();
-    for (Map<String,Object> f: fb) { Map<String,Object> h=new LinkedHashMap<>(); h.put("text",f.get("body")); h.put("date",dateOnly(f.get("publishedAt"))); h.put("source",f.get("source")); h.put("title",f.get("title")); history.add(h); }
+    for (Map<String,Object> f: fb) { Map<String,Object> h=new LinkedHashMap<>(); h.put("text",f.get("body")); h.put("date",dateOnly(f.get("publishedAt"))); h.put("source",f.get("source")); h.put("title",f.get("title"));h.put("authorName",Maps.keep(mapper.findFeedbackAuthorName(Maps.text(f.get("authorId"))),"成长会团队"));h.put("authorTag",authorTag(f.get("authorId"))); history.add(h); }
     out.put("feedbackHistory",history);
     out.put("coach",scalarConfig(mapper.findConfig("coach"),"服务记录及正式链接待成长会配置。"));
     out.put("group",scalarConfig(mapper.findConfig("group"),"寻找一起行动的伙伴"));

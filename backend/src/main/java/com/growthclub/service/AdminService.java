@@ -307,10 +307,14 @@ public class AdminService {
   }
   @Transactional public Map<String,Object> setPost(long id,Map<String,Object> patch) {
     member.requireStaff(); boolean canPin=hasPerm("pin_post"),canFeat=hasPerm("feature_post"),canMod=hasPerm("moderate_post");
+    if(actor().isMemberAccount())member.requireActiveMember();
+    if(patch==null||patch.isEmpty()||patch.keySet().stream().anyMatch(k->!List.of("pinned","featured","hidden","visibility","tag","title","body").contains(k)))
+      throw ApiException.badRequest("invalid_input",ErrorMessages.of("invalid_input"));
+    if(patch.containsKey("visibility")&&!List.of("public","private").contains(Maps.text(patch.get("visibility"))))throw ApiException.badRequest("invalid_input",ErrorMessages.of("invalid_input"));
     if (patch.containsKey("pinned")&&!canPin) throw ApiException.forbidden("forbidden_pin",ErrorMessages.of("forbidden_pin"));
     if (patch.containsKey("featured")&&!canFeat) throw ApiException.forbidden("forbidden_feature",ErrorMessages.of("forbidden_feature"));
     boolean mod=patch.keySet().stream().anyMatch(k->List.of("hidden","visibility","tag","title","body").contains(k)); if (mod&&!canMod) throw ApiException.forbidden("forbidden_moderate",ErrorMessages.of("forbidden_moderate"));
-    Map<String,Object> p=mapper.findPost(id); if (p==null) throw ApiException.notFound("not_found",ErrorMessages.of("not_found"));
+    Map<String,Object> p=mapper.lockPost(id); if (p==null) throw ApiException.notFound("not_found",ErrorMessages.of("not_found"));
     String tag=patch.containsKey("tag")?trim(patch.get("tag")):Maps.text(p.get("tag")); if (patch.containsKey("tag")&&!Maps.flag(Optional.ofNullable(mapper.findTagByLabel(tag)).map(x->x.get("enabled")).orElse(0))) throw ApiException.badRequest("invalid_tag",ErrorMessages.of("invalid_tag"));
     jdbc.update("UPDATE gcw_posts SET featured=?,pinned=?,hidden=?,tag=?,title=?,body=?,visibility=?,updated_at=NOW(3) WHERE id=?",
       patch.containsKey("featured")?(Maps.flag(patch.get("featured"))?1:0):(Maps.flag(p.get("featured"))?1:0),patch.containsKey("pinned")?(Maps.flag(patch.get("pinned"))?1:0):(Maps.flag(p.get("pinned"))?1:0),patch.containsKey("hidden")?(Maps.flag(patch.get("hidden"))?1:0):(Maps.flag(p.get("hidden"))?1:0),tag,patch.containsKey("title")?trim(patch.get("title")):p.get("title"),patch.containsKey("body")?trim(patch.get("body")):p.get("body"),patch.containsKey("visibility")?trim(patch.get("visibility")):p.get("visibility"),id);

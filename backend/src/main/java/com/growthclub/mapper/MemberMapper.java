@@ -79,7 +79,7 @@ public interface MemberMapper {
 
   @Select("SELECT id, title, body, audience, audience_ref, published, published_at, created_by, created_at, updated_at FROM gcw_announcements ORDER BY created_at DESC")
   List<Map<String,Object>> listAllAnnouncements();
-  @Select("SELECT a.id, a.title, a.body, a.published, a.published_at, a.created_at, a.audience, a.audience_ref FROM gcw_announcements a WHERE a.published=1 AND (COALESCE(a.audience,'all')='all' OR (a.audience='group' AND EXISTS(SELECT 1 FROM gcw_profiles p WHERE p.user_id=#{userId} AND p.group_no=a.audience_ref)) OR (a.audience='role' AND EXISTS(SELECT 1 FROM gcw_profiles p WHERE p.user_id=#{userId} AND p.role=a.audience_ref)) OR (a.audience='member' AND a.audience_ref=#{userId})) ORDER BY a.created_at DESC")
+  @Select("SELECT a.id, a.title, a.body, a.published, a.published_at, a.created_at, a.created_by, a.audience, a.audience_ref FROM gcw_announcements a WHERE a.published=1 AND (COALESCE(a.audience,'all')='all' OR (a.audience='group' AND EXISTS(SELECT 1 FROM gcw_profiles p WHERE p.user_id=#{userId} AND p.group_no=a.audience_ref)) OR (a.audience='role' AND EXISTS(SELECT 1 FROM gcw_profiles p WHERE p.user_id=#{userId} AND p.role=a.audience_ref)) OR (a.audience='member' AND a.audience_ref=#{userId})) ORDER BY a.created_at DESC")
   List<Map<String,Object>> listVisibleAnnouncements(@Param("userId") String userId);
   @Select("SELECT id,title,body,audience,audience_ref AS audienceRef,published,published_at AS publishedAt,created_by AS createdBy,created_at AS createdAt,updated_at AS updatedAt FROM gcw_announcements WHERE id=#{id}")
   Map<String,Object> findAnnouncement(@Param("id") long id);
@@ -201,6 +201,8 @@ public interface MemberMapper {
 
   @Select("SELECT p.id,p.user_id AS userId,p.owner_name AS ownerName,p.tag,p.title,p.body,p.image_path AS imagePath,p.visibility,p.kind,p.course_id AS courseId,p.pinned,p.featured,p.hidden,p.feedback,p.feedback_by AS feedbackBy,p.feedback_at AS feedbackAt,p.created_at AS createdAt,p.updated_at AS updatedAt FROM gcw_posts p WHERE p.id=#{id}")
   Map<String,Object> findPost(@Param("id") long id);
+  @Select("SELECT "+MEMBER_POST_COLUMNS+" FROM gcw_posts p WHERE p.id=#{id} FOR UPDATE")
+  Map<String,Object> lockPost(@Param("id") long id);
   @Select("SELECT p.id,p.user_id AS userId,p.owner_name AS ownerName,p.tag,p.title,p.body,p.image_path AS imagePath,p.visibility,p.kind,p.course_id AS courseId,p.pinned,p.featured,p.hidden,p.feedback,p.feedback_by AS feedbackBy,p.feedback_at AS feedbackAt,p.created_at AS createdAt,p.updated_at AS updatedAt FROM gcw_posts p WHERE p.user_id=#{userId} AND p.kind='assignment' AND p.course_id=#{courseId} LIMIT 1")
   Map<String,Object> findAssignment(@Param("userId") String userId, @Param("courseId") long courseId);
   @Insert("INSERT INTO gcw_posts(user_id,owner_name,tag,title,body,image_path,visibility,kind,course_id) VALUES(#{userId},#{ownerName},#{tag},#{title},#{body},#{imagePath},#{visibility},#{kind},#{courseId})")

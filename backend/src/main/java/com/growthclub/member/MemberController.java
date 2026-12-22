@@ -3,6 +3,8 @@ package com.growthclub.member;
 import com.growthclub.common.ApiResponse;
 import com.growthclub.service.MemberService;
 import com.growthclub.service.MemberExperienceService;
+import com.growthclub.service.AdminService;
+import com.growthclub.common.ApiException;
 import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.Map;
@@ -12,7 +14,8 @@ import java.util.Map;
 public class MemberController {
   private final MemberService member;
   private final MemberExperienceService experience;
-  public MemberController(MemberService member,MemberExperienceService experience) { this.member = member;this.experience=experience; }
+  private final AdminService admin;
+  public MemberController(MemberService member,MemberExperienceService experience,AdminService admin) { this.member = member;this.experience=experience;this.admin=admin; }
 
   @GetMapping("/state") public ApiResponse<Map<String,Object>> state() { return ApiResponse.success(experience.enrichState(member.myState())); }
   @GetMapping("/feed-badge") public ApiResponse<Map<String,Object>> feedBadge() { return ApiResponse.success(experience.feedBadge()); }
@@ -38,6 +41,11 @@ public class MemberController {
   @GetMapping("/posts") public ApiResponse<Map<String,Object>> posts(@RequestParam(defaultValue="1") int page, @RequestParam(defaultValue="30") int size) { return ApiResponse.success(member.postsPage(page,size)); }
   @GetMapping("/posts/search") public ApiResponse<Map<String,Object>> search(@RequestParam(defaultValue="") String q,@RequestParam(defaultValue="50") int limit) { return ApiResponse.success(member.searchPosts(q,limit)); }
   @GetMapping("/posts/{id}") public ApiResponse<Map<String,Object>> post(@PathVariable long id) { return ApiResponse.success(member.postById(id)); }
+  @PostMapping("/posts/{id}/moderation") public ApiResponse<Map<String,Object>> moderate(@PathVariable long id,@RequestBody Map<String,Object> patch) {
+    member.requireActiveMember();
+    if(patch.keySet().stream().anyMatch(k->!List.of("pinned","featured","hidden","tag").contains(k)))throw ApiException.badRequest("invalid_input","不支持的动态操作。");
+    return ApiResponse.success(admin.setPost(id,patch));
+  }
   public record CommentRequest(long postId, String body, String toName) {}
   @PostMapping("/comments") public ApiResponse<Map<String,Object>> comment(@RequestBody CommentRequest r) { return ApiResponse.success(member.addComment(r.postId(),r.body(),r.toName())); }
   @DeleteMapping("/comments/{id}") public ApiResponse<Map<String,Object>> deleteComment(@PathVariable long id) { return ApiResponse.success(member.deleteComment(id)); }

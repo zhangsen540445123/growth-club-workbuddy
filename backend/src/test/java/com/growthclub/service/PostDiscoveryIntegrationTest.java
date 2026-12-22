@@ -30,6 +30,8 @@ class PostDiscoveryIntegrationTest {
   @Autowired JdbcTemplate jdbc;
   @Autowired MemberService service;
   @Autowired MemberMapper mapper;
+  @Autowired AdminService admin;
+  @Autowired com.growthclub.member.MemberController controller;
   @BeforeEach void login(){
     for(String uid:List.of(USER,OTHER))jdbc.update("INSERT INTO gcw_profiles(user_id,member_no,display_name,role,status) VALUES(?,?,?,'member','active')",uid,uid,uid);
     SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(new AuthPrincipal(USER,"member","member","Fixture"),null,List.of()));
@@ -75,5 +77,49 @@ class PostDiscoveryIntegrationTest {
     assertEquals(1,search("discovery-limit",0).size());
     jdbc.update("UPDATE gcw_profiles SET status='paused' WHERE user_id=?",USER);
     assertThrows(ApiException.class,()->search("discovery-limit",50));assertThrows(ApiException.class,()->service.postById(1));
+  }
+  void operator(){
+    jdbc.update("UPDATE gcw_profiles SET role='operator',custom_tag='Fixture coach' WHERE user_id=?",USER);
+    SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(new AuthPrincipal(USER,"member","operator","Fixture"),null,List.of()));
+    jdbc.update("UPDATE gcw_role_permissions SET enabled=0 WHERE role='operator'");
+  }
+  @Test void moderationMenuUsesSpecificPermissionsAndKeepsAnAudit(){
+    long id=post(OTHER,"moderation","body","public",false);operator();
+    assertThrows(ApiException.class,()->controller.moderate(id,Map.of("pinned",true)));
+    mapper.upsertPermission("operator","pin_post",1);controller.moderate(id,Map.of("pinned",true));
+    assertEquals(true,com.growthclub.common.Maps.flag(mapper.findPost(id).get("pinned")));
+    assertThrows(ApiException.class,()->controller.moderate(id,Map.of("hidden",true)));
+    mapper.upsertPermission("operator","moderate_post",1);controller.moderate(id,Map.of("hidden",true));
+    assertEquals(true,com.growthclub.common.Maps.flag(mapper.findPost(id).get("hidden")));
+    assertTrue(com.growthclub.common.Maps.flag(mapper.findPost(id).get("pinned")));
+    assertEquals(2,jdbc.queryForObject("SELECT COUNT(*) FROM gcw_audit_logs WHERE actor_id=? AND action='set_post' AND target_id=?",Integer.class,USER,String.valueOf(id)));
+  }
+  @Test void moderationCannotWriteUnknownKeysInvalidTagsOrPausedIdentities(){
+    long id=post(OTHER,"moderation-invalid","body","public",false);operator();mapper.upsertPermission("operator","moderate_post",1);
+    assertThrows(ApiException.class,()->controller.moderate(id,Map.of("body","replacement")));
+    assertThrows(ApiException.class,()->admin.setPost(id,Map.of("unknown",true)));
+    assertThrows(ApiException.class,()->controller.moderate(id,Map.of("tag","nonexistent-fixture-tag")));
+    assertThrows(ApiException.class,()->admin.setPost(id,Map.of("visibility","everyone")));
+    assertEquals("body",mapper.findPost(id).get("body"));
+    jdbc.update("UPDATE gcw_profiles SET status='paused' WHERE user_id=?",USER);
+    assertThrows(ApiException.class,()->controller.moderate(id,Map.of("hidden",true)));
+  }
+  @Test void memberCannotModerateAndOfficialContentCannotBeEditedOrDeleted(){
+    long id=post(USER,"official-protected","body","public",false);
+    assertThrows(ApiException.class,()->controller.moderate(id,Map.of("pinned",true)));
+    jdbc.update("UPDATE gcw_posts SET kind='official' WHERE id=?",id);
+    assertThrows(ApiException.class,()->service.deletePost(id));
+    assertThrows(ApiException.class,()->service.upsertPost(id,"tag","changed","changed","public",null,null,"post"));
+    assertEquals("body",mapper.findPost(id).get("body"));
+  }
+  @Test @SuppressWarnings("unchecked") void authoredNoticesFeedbackAndQuestionsUseIdentityTags(){
+    jdbc.update("UPDATE gcw_profiles SET role='operator',custom_tag='Fixture coach' WHERE user_id=?",OTHER);
+    jdbc.update("INSERT INTO gcw_announcements(title,body,published,created_by) VALUES('discovery-notice','notice',1,?)",OTHER);
+    jdbc.update("INSERT INTO gcw_growth_feedback(user_id,title,body,status,author_id,published_at) VALUES(?,'discovery-feedback','feedback','published',?,NOW(3))",USER,OTHER);
+    var cfg=(Map<String,Object>)service.myState().get("config");
+    var notices=(List<Map<String,Object>>)cfg.get("notices");
+    assertEquals("Fixture coach",notices.stream().filter(n->"discovery-notice".equals(n.get("title"))).findFirst().orElseThrow().get("authorTag"));
+    var feedback=(List<Map<String,Object>>)cfg.get("feedbackHistory");
+    assertEquals("Fixture coach",feedback.getFirst().get("authorTag"));assertEquals(OTHER,feedback.getFirst().get("authorName"));
   }
 }
