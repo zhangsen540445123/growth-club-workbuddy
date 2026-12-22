@@ -5,7 +5,7 @@ const {toast}=require('../../utils/errorMap');
 
 Page({
   behaviors:[memberUi],
-  data:{pageKey:'home',posts:[],visiblePosts:[],categories:['全部'],filter:'全部',query:'',hasMore:false,loadingMore:false,page:1,searching:false},
+  data:{pageKey:'home',posts:[],visiblePosts:[],categories:['全部'],filter:'全部',query:'',searchScope:'all',hasMore:false,loadingMore:false,page:1,searching:false},
   onLoad:function(q){if(q&&/^\d+$/.test(q.post||''))getApp().globalData.postTarget=q.post;},
   onShow:function(){const tb=this.getTabBar&&this.getTabBar();if(tb)tb.setData({selected:'home'});this.loadMember();},
   applyState:function(st){
@@ -13,13 +13,13 @@ Page({
     const uid=String((st.profile||{}).userId||'');
     if(this.remoteUser!==uid){this.remoteUser=uid;this.searchResults=[];this.searchSequence=(this.searchSequence||0)+1;this.focusedPost=null;this.setData({query:'',searching:false});}
     this.setData({posts:posts,categories:cfg.categories&&cfg.categories.length?cfg.categories:['全部','我要报喜','作业打卡','年度目标','周复盘','精选'],hasMore:total>posts.length,page:Math.max(1,Math.ceil(posts.length/30))});
-    if(app.globalData.squareSearch!==undefined){const q=app.globalData.squareSearch;delete app.globalData.squareSearch;this.searchAll(q);}
-    else if(this.data.query)this.searchAll(this.data.query,true);
+    if(app.globalData.squareSearch!==undefined){const q=app.globalData.squareSearch,scope=app.globalData.squareSearchScope;delete app.globalData.squareSearch;delete app.globalData.squareSearchScope;if(scope==='current')this.searchCurrent(q);else this.searchAll(q);}
+    else if(this.data.query&&this.data.searchScope!=='current')this.searchAll(this.data.query,true);
     else this.updatePosts();
     if(app.globalData.postTarget){const target=app.globalData.postTarget;delete app.globalData.postTarget;this.locatePost(target);}
   },
   updatePosts:function(target){
-    let posts=this.data.query?model.square(this.searchResults||[],this.data.filter,''):model.square(this.data.posts,this.data.filter,'');
+    let posts=this.data.query&&this.data.searchScope!=='current'?model.square(this.searchResults||[],this.data.filter,''):model.square(this.data.posts,this.data.filter,this.data.query);
     if(this.focusedPost&&!this.data.query&&!posts.some(p=>String(p.id)===String(this.focusedPost.id)))posts=[this.focusedPost].concat(posts);
     this.setData({visiblePosts:posts},function(){
       if(!target||!posts.some(p=>String(p.id)===String(target)))return;
@@ -27,11 +27,16 @@ Page({
       wx.pageScrollTo({selector:'#post-card-'+target,duration:0});
     });
   },
+  searchCurrent:function(query){
+    this.searchSequence=(this.searchSequence||0)+1;this.locateSequence=(this.locateSequence||0)+1;
+    this.focusedPost=null;this.searchResults=[];
+    this.setData({query:String(query||'').trim(),searchScope:'current',filter:'全部',searching:false});this.updatePosts();
+  },
   searchAll:function(query,quiet){
     const q=String(query||'').trim(),that=this,token=getToken(),seq=this.searchSequence=(this.searchSequence||0)+1;
     this.locateSequence=(this.locateSequence||0)+1;
     this.focusedPost=null;if(!quiet)this.searchResults=[];
-    this.setData({query:q,filter:quiet?this.data.filter:'全部',searching:!!q});this.updatePosts();
+    this.setData({query:q,searchScope:'all',filter:quiet?this.data.filter:'全部',searching:!!q});this.updatePosts();
     if(!q){this.searchResults=[];this.updatePosts();return Promise.resolve();}
     return request('/member/posts/search?q='+encodeURIComponent(q)+'&limit=50').then(function(r){
       if(seq!==that.searchSequence||token!==getToken())return;
