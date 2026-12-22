@@ -174,12 +174,13 @@ class FileStorageIntegrationTest {
           mock(MemberService.class),mock(NotificationService.class),mock(AuditService.class),
           new JsonSupport(new ObjectMapper()),jdbc,props(root));
       Map<String,Object> backup=service.exportBackup();
-      assertEquals("2.1",backup.get("schemaVersion"));
+      assertEquals("2.2",backup.get("schemaVersion"));
+      assertTrue(((Map<?,?>)backup.get("tables")).containsKey("gcw_user_prefs"));
       new TransactionTemplate(manager).executeWithoutResult(status->service.restoreBackup(backup));
       assertEquals(1,count("gcw_file_blobs")); assertEquals(1,count("gcw_files"));
       assertEquals("backup-content",Files.readString(physical(upload)));
       var oldTables=new LinkedHashMap<>((Map<String,Object>)backup.get("tables"));
-      oldTables.remove("gcw_files"); oldTables.remove("gcw_file_blobs");
+      oldTables.remove("gcw_files"); oldTables.remove("gcw_file_blobs"); oldTables.remove("gcw_user_prefs");
       new TransactionTemplate(manager).executeWithoutResult(status->service.restoreBackup(Map.of("schemaVersion","2.0","tables",oldTables)));
       assertEquals(1,count("gcw_file_blobs")); assertEquals(1,count("gcw_files"));
       assertEquals("backup-content",Files.readString(physical(upload)));
