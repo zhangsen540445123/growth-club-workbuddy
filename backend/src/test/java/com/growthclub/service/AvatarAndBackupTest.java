@@ -64,10 +64,11 @@ class AvatarAndBackupTest {
   @Test void exportedBackupIncludesFileTables() {
     JdbcTemplate jdbc=mock(JdbcTemplate.class);
     var backup=admin(jdbc).exportBackup();
-    assertEquals("2.2",backup.get("schemaVersion"));
+    assertEquals("2.3",backup.get("schemaVersion"));
     assertTrue(((Map<?,?>)backup.get("tables")).containsKey("gcw_files"));
     assertTrue(((Map<?,?>)backup.get("tables")).containsKey("gcw_file_blobs"));
     assertTrue(((Map<?,?>)backup.get("tables")).containsKey("gcw_user_prefs"));
+    assertTrue(((Map<?,?>)backup.get("tables")).containsKey("gcw_media_assets"));
   }
   @Test void preferenceBackupIsRequiredInNewVersionAndRestoredWhenPresent(){
     JdbcTemplate jdbc=mock(JdbcTemplate.class);var service=admin(jdbc);

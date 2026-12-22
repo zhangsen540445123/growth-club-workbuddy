@@ -3,6 +3,7 @@ package com.growthclub.service;
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.growthclub.common.*;
 import com.growthclub.config.AppProperties;
+import com.growthclub.media.CourseMedia;
 import com.growthclub.mapper.*;
 import com.growthclub.security.*;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -23,6 +24,8 @@ public class AdminService {
   private final JsonSupport json;
   private final JdbcTemplate jdbc;
   private final AppProperties props;
+  @org.springframework.beans.factory.annotation.Autowired private CourseMedia courseMedia;
+  @org.springframework.beans.factory.annotation.Autowired private com.growthclub.media.MediaRestoreGuard mediaRestore;
 
   public AdminService(MemberMapper mapper, IdentityMapper identityMapper, AdminMapper adminMapper,
                       MemberService member, NotificationService notificationService, AuditService audit,
@@ -75,10 +78,10 @@ public class AdminService {
 
   private List<Map<String,Object>> courses(boolean assistant) {
     List<Map<String,Object>> out=new ArrayList<>();
-    for (Map<String,Object> c: assistant?mapper.listPublishedCourses():allCourses()) { Map<String,Object> x=Maps.camelMap(c); x.put("url",c.get("videoUrl")); x.put("sort_order",c.get("sortOrder")); out.add(x); }
+    for (Map<String,Object> c: assistant?mapper.listPublishedCourses():allCourses()) { Map<String,Object> x=Maps.camelMap(c); x.put("url","UPLOAD".equals(x.get("sourceType"))?"":x.get("videoUrl")); x.put("sort_order",x.get("sortOrder")); out.add(x); }
     return out;
   }
-  private List<Map<String,Object>> allCourses() { return jdbc.queryForList("SELECT id,year,month,title,description,assignment,video_url,sort_order,published,published_at,created_by,created_at,updated_at FROM gcw_courses ORDER BY year,month,sort_order,id"); }
+  private List<Map<String,Object>> allCourses() { return jdbc.queryForList("SELECT id,year,month,title,description,assignment,video_url,source_type,media_asset_id,sort_order,published,published_at,created_by,created_at,updated_at FROM gcw_courses ORDER BY year,month,sort_order,id"); }
   private List<Map<String,Object>> allQuestions() {
     List<Map<String,Object>> out=new ArrayList<>();
     for (Map<String,Object> q: mapper.listAllQuestions()) out.add(Maps.map("id",q.get("id"),"name",Maps.keep(q.get("authorName"),"会员"),"body",q.get("body"),"public","public".equals(q.get("visibility")),"status",q.get("status"),"answers",answers(Maps.longValue(q.get("id"))),"createdAt",Maps.dateValue(q.get("createdAt"))));
@@ -145,11 +148,12 @@ public class AdminService {
     member.requirePermission("manage_courses"); String title=trim(p.get("title"));
     if (title.isEmpty()) throw ApiException.badRequest("invalid_input",ErrorMessages.of("invalid_input"));
     String url=trim(p.get("url")!=null?p.get("url"):p.get("video_url")!=null?p.get("video_url"):p.get("videoUrl"));
-    if (!url.isEmpty()&&!url.matches("(?i)^https?://.*")) throw ApiException.badRequest("invalid_input","请输入有效的 HTTP/HTTPS 链接");
+    String source=Maps.keep(p.get("sourceType"),"EXTERNAL"),asset=trim(p.get("mediaAssetId"));
     Integer id=Maps.nullableInt(p.get("id")); int year=Maps.integer(p.get("year"),currentYear()), month=Maps.integer(p.get("month"),1);
     boolean published=Maps.flag(p.get("published"));
+    courseMedia.validate(source,url,asset,published);
     Map<String,Object> row=Maps.map("id",id,"year",year,"month",month,"title",title,"description",trim(p.get("description")),"assignment",trim(p.get("assignment")),
-      "videoUrl",url,"sortOrder",Maps.integer(p.get("sort_order")!=null?p.get("sort_order"):p.get("sortOrder"),0),"published",Maps.boolInt(published),"createdBy",actor().id());
+      "videoUrl",url,"sourceType",source,"mediaAssetId",asset.isBlank()?null:asset,"sortOrder",Maps.integer(p.get("sort_order")!=null?p.get("sort_order"):p.get("sortOrder"),0),"published",Maps.boolInt(published),"createdBy",actor().id());
     long saved;
     if (id!=null) { if (mapper.updateCourse(row)==0) throw ApiException.notFound("not_found",ErrorMessages.of("not_found")); saved=id; }
     else { mapper.insertCourse(row); saved=((Number)row.get("id")).longValue(); }
@@ -157,7 +161,10 @@ public class AdminService {
     return Maps.map("ok",true,"id",saved);
   }
   @Transactional public Map<String,Object> publishCourse(long id,boolean published) {
-    member.requirePermission("manage_courses"); int n=jdbc.update("UPDATE gcw_courses SET published=?,published_at=CASE WHEN ?=1 AND published_at IS NULL THEN NOW(3) ELSE published_at END,updated_at=NOW(3) WHERE id=?",published?1:0,published?1:0,id);
+    member.requirePermission("manage_courses");
+    var course=mapper.findCourse(id);if(course==null)throw ApiException.notFound("not_found",ErrorMessages.of("not_found"));
+    if(published) {var c=Maps.camelMap(course);courseMedia.validate(Maps.keep(c.get("sourceType"),"EXTERNAL"),Maps.text(c.get("videoUrl")),Maps.text(c.get("mediaAssetId")),true);}
+    int n=jdbc.update("UPDATE gcw_courses SET published=?,published_at=CASE WHEN ?=1 AND published_at IS NULL THEN NOW(3) ELSE published_at END,updated_at=NOW(3) WHERE id=?",published?1:0,published?1:0,id);
     if (n==0) throw ApiException.notFound("not_found",ErrorMessages.of("not_found"));
     audit.log(actor().id(),actorName(),"publish_course","gcw_courses",String.valueOf(id),Maps.map("published",published));
     return Maps.map("ok",true);
@@ -471,11 +478,11 @@ public class AdminService {
     return Maps.map("ok",true,"kind",kind,"rows",rows,"csv",csv.toString(),"filename","growth-club-"+kind+("members".equals(kind)&&year!=null?"-"+year:"")+"-"+date+".csv");
   }
   private String csvRow(Object... values){StringBuilder b=new StringBuilder();for(int i=0;i<values.length;i++){if(i>0)b.append(',');String v=values[i]==null?"":String.valueOf(values[i]);b.append('"').append(v.replace("\"","\"\"")).append('"');}return b.toString();}
-  private static final List<String> BACKUP_TABLES=List.of("gcw_years","gcw_member_groups","gcw_profiles","gcw_member_invites","gcw_month_themes","gcw_courses","gcw_assignment_templates","gcw_growth_rules","gcw_badges","gcw_posts","gcw_learning_progress","gcw_weekly_reviews","gcw_questions","gcw_answers","gcw_post_likes","gcw_post_comments","gcw_post_bookmarks","gcw_review_questions","gcw_announcements","gcw_notifications","gcw_growth_feedback","gcw_points_ledger","gcw_user_badges","gcw_badge_boxes","gcw_activity_log","gcw_audit_logs","gcw_app_config","gcw_role_permissions","gcw_tags","gcw_course_views","gcw_course_view_events","gcw_file_blobs","gcw_files","gcw_user_prefs");
-  public Map<String,Object> exportBackup() {
+  private static final List<String> BACKUP_TABLES=List.of("gcw_years","gcw_member_groups","gcw_profiles","gcw_member_invites","gcw_file_blobs","gcw_files","gcw_media_assets","gcw_media_variants","gcw_media_uploads","gcw_media_parts","gcw_month_themes","gcw_courses","gcw_assignment_templates","gcw_growth_rules","gcw_badges","gcw_posts","gcw_learning_progress","gcw_weekly_reviews","gcw_questions","gcw_answers","gcw_post_likes","gcw_post_comments","gcw_post_bookmarks","gcw_review_questions","gcw_announcements","gcw_notifications","gcw_growth_feedback","gcw_points_ledger","gcw_user_badges","gcw_badge_boxes","gcw_activity_log","gcw_audit_logs","gcw_app_config","gcw_role_permissions","gcw_tags","gcw_course_views","gcw_course_view_events","gcw_user_prefs");
+  @Transactional(readOnly=true) public Map<String,Object> exportBackup() {
     member.requirePermission("export_backup"); Map<String,Object> tables=new LinkedHashMap<>(),counts=new LinkedHashMap<>();
-    for (String t: BACKUP_TABLES) { try { List<Map<String,Object>> rows=jdbc.queryForList("SELECT * FROM "+t); tables.put(t,Maps.jsonList(rows)); counts.put(t,rows.size()); } catch (Exception ignored) {} }
-    return Maps.map("exportedAt",LocalDateTime.now().toString(),"application","growth-club-workbuddy","schemaVersion","2.2","counts",counts,"tables",tables);
+    for (String t: BACKUP_TABLES) { List<Map<String,Object>> rows=jdbc.queryForList("SELECT * FROM "+t); tables.put(t,Maps.jsonList(rows)); counts.put(t,rows.size()); }
+    return Maps.map("exportedAt",LocalDateTime.now().toString(),"application","growth-club-workbuddy","schemaVersion","2.3","counts",counts,"tables",tables);
   }
   public Map<String,Object> restorePreview(Map<String,Object> backup) {
     member.requirePermission("export_backup"); Map<String,Object> expected=backup.get("counts") instanceof Map<?,?> m?castMap(m):Map.of(); Map<String,Object> current=new LinkedHashMap<>(); List<Map<String,Object>> tables=new ArrayList<>();
@@ -484,22 +491,32 @@ public class AdminService {
   }
   @Transactional public Map<String,Object> restoreBackup(Map<String,Object> backup) {
     member.requirePermission("export_backup"); String ver=String.valueOf(backup.get("schemaVersion"));
-    if (!List.of("1.1.0","1.2.0","2.0","2.1","2.2").contains(ver)) throw ApiException.badRequest("unsupported_schema_version",ErrorMessages.of("unsupported_schema_version"));
+    if (!List.of("1.1.0","1.2.0","2.0","2.1","2.2","2.3").contains(ver)) throw ApiException.badRequest("unsupported_schema_version",ErrorMessages.of("unsupported_schema_version"));
     if (!(backup.get("tables") instanceof Map<?,?> raw)) throw ApiException.badRequest("missing_tables",ErrorMessages.of("missing_tables"));
     Map<String,Object> tables=castMap(raw), before=exportCounts();
     boolean hasFiles=tables.containsKey("gcw_files"), hasBlobs=tables.containsKey("gcw_file_blobs");
-    if (hasFiles!=hasBlobs || (List.of("2.1","2.2").contains(ver)&&!hasFiles)
+    if (hasFiles!=hasBlobs || (List.of("2.1","2.2","2.3").contains(ver)&&!hasFiles)
         || (hasFiles&&(!(tables.get("gcw_files") instanceof List<?>)||!(tables.get("gcw_file_blobs") instanceof List<?>))))
       throw ApiException.badRequest("invalid_input","文件备份必须同时包含上传记录和实体文件记录。");
-    if (("2.2".equals(ver)&&!tables.containsKey("gcw_user_prefs")) || (tables.containsKey("gcw_user_prefs")&&!(tables.get("gcw_user_prefs") instanceof List<?>)))
+    if ((List.of("2.2","2.3").contains(ver)&&!tables.containsKey("gcw_user_prefs")) || (tables.containsKey("gcw_user_prefs")&&!(tables.get("gcw_user_prefs") instanceof List<?>)))
       throw ApiException.badRequest("invalid_input","新版备份需要包含会员提醒偏好记录。");
+    boolean hasMedia="2.3".equals(ver);
+    List<String> mediaTables=List.of("gcw_media_assets","gcw_media_variants","gcw_media_uploads","gcw_media_parts");
+    if(hasMedia&&mediaTables.stream().anyMatch(t->!(tables.get(t) instanceof List<?>)))
+      throw ApiException.badRequest("invalid_input","新版备份必须完整包含媒体资源、上传会话和分片元数据；视频字节需单独备份。");
+    if(!hasMedia&&mediaTables.stream().anyMatch(tables::containsKey))throw ApiException.badRequest("invalid_input","媒体备份版本不匹配。");
+    if(!hasMedia&&tableCount("gcw_media_assets")>0){tables.remove("gcw_files");tables.remove("gcw_file_blobs");hasFiles=false;}
+    if(mediaRestore!=null)mediaRestore.begin();
     identityMapper.lockIdentityChanges();
     jdbc.execute("SET FOREIGN_KEY_CHECKS=0");
     try {
+      jdbc.update("DELETE FROM gcw_media_grants");jdbc.update("DELETE FROM gcw_media_writes");
+      if(hasMedia){jdbc.update("DELETE FROM gcw_media_parts");jdbc.update("DELETE FROM gcw_media_uploads");jdbc.update("DELETE FROM gcw_media_variants");jdbc.update("DELETE FROM gcw_media_assets");}
       if (hasFiles) { jdbc.update("DELETE FROM gcw_files"); jdbc.update("DELETE FROM gcw_file_blobs"); }
       if (tables.containsKey("gcw_user_prefs")) jdbc.update("DELETE FROM gcw_user_prefs");
       for (String t: List.of("gcw_course_view_events","gcw_course_views","gcw_post_bookmarks","gcw_post_likes","gcw_post_comments","gcw_answers","gcw_weekly_reviews","gcw_notifications","gcw_points_ledger","gcw_user_badges","gcw_badge_boxes","gcw_activity_log","gcw_growth_feedback","gcw_audit_logs","gcw_app_config","gcw_growth_rules","gcw_badges","gcw_learning_progress","gcw_assignment_templates","gcw_posts","gcw_questions","gcw_announcements","gcw_review_questions","gcw_courses","gcw_month_themes","gcw_member_invites","gcw_profiles","gcw_member_groups","gcw_years","gcw_role_permissions","gcw_tags")) { if (tables.containsKey(t)) jdbc.update("DELETE FROM "+t); }
       for (String t: BACKUP_TABLES) if (tables.get(t) instanceof List<?> list) for (Object obj: list) if (obj instanceof Map<?,?> mm) insertBackupRow(t,castMap(mm));
+      if(mediaRestore!=null)mediaRestore.invalidateRestoredSessions();
     } finally { jdbc.execute("SET FOREIGN_KEY_CHECKS=1"); }
     Map<String,Object> counts=exportCounts(); audit.log(actor().id(),actorName(),"import_backup","gcw_app_config",ver,Maps.map("beforeCounts",before,"expectedCounts",backup.get("counts")));
     return Maps.map("ok",true,"schemaVersion",ver,"counts",counts,"beforeCounts",before,"expectedCounts",backup.get("counts"));

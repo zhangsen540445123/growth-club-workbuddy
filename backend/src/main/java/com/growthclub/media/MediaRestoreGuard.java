@@ -1,0 +1,50 @@
+package com.growthclub.media;
+
+import com.growthclub.common.ApiException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.*;
+import java.util.UUID;
+
+@Service
+public class MediaRestoreGuard {
+  private final JdbcTemplate jdbc;
+  private final DatabaseMutex mutex;
+  private final TransactionTemplate tx;
+  public MediaRestoreGuard(JdbcTemplate jdbc,DatabaseMutex mutex,PlatformTransactionManager manager){
+    this.jdbc=jdbc;this.mutex=mutex;tx=new TransactionTemplate(manager);tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+  }
+  public void begin(){
+    String token=UUID.randomUUID().toString();
+    DatabaseMutex.Lock lock=mutex.acquire("media-restore",0);
+    DatabaseMutex.Lock cleanup;
+    try { cleanup=mutex.acquire("media-staging-cleanup",20); }
+    catch(RuntimeException e){lock.close();throw e;}
+    try{
+      tx.executeWithoutResult(status->jdbc.update("UPDATE gcw_media_control SET paused=1,restore_token=?,updated_at=NOW(3) WHERE id=1",token));
+      long deadline=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(20);
+      while(jdbc.queryForObject("SELECT (SELECT COUNT(*) FROM gcw_media_writes WHERE lease_until>NOW(3))+(SELECT COUNT(*) FROM gcw_media_uploads WHERE state='PROCESSING' AND lease_until>NOW(3))",Integer.class)>0){
+        if(System.nanoTime()>deadline)throw new ApiException(409,"media_busy","上传或合并仍在结束中，请暂停上传后重新恢复备份。");
+        Thread.sleep(200);
+      }
+      if(!TransactionSynchronizationManager.isSynchronizationActive())throw new IllegalStateException("Restore requires a transaction");
+      TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization(){
+        @Override public void afterCompletion(int status){try{MediaRestoreGuard.this.resume(token);}finally{cleanup.close();lock.close();}}
+      });
+    }catch(InterruptedException e){Thread.currentThread().interrupt();resume(token);cleanup.close();lock.close();throw new IllegalStateException("Restore interrupted",e);}
+    catch(RuntimeException e){resume(token);cleanup.close();lock.close();throw e;}
+  }
+  private void resume(String token){tx.executeWithoutResult(status->jdbc.update("UPDATE gcw_media_control SET paused=0,restore_token=NULL,updated_at=NOW(3) WHERE id=1 AND restore_token=?",token));}
+  @org.springframework.context.event.EventListener(org.springframework.boot.context.event.ApplicationReadyEvent.class)
+  public void recover(){
+    // A database lock disappears with the dead process; a live restore keeps this claim unavailable.
+    try(var lock=mutex.acquire("media-restore",0)){jdbc.update("UPDATE gcw_media_control SET paused=0,restore_token=NULL,updated_at=NOW(3) WHERE id=1");}
+    catch(ApiException ignored){}
+  }
+  public void invalidateRestoredSessions(){
+    jdbc.update("DELETE FROM gcw_media_grants");jdbc.update("DELETE FROM gcw_media_writes");
+    jdbc.update("UPDATE gcw_media_uploads SET state='INVALIDATED',reserved_bytes=0,lease_token=NULL,lease_until=NULL,cleanup_state='PENDING',cleanup_token=NULL,cleanup_until=NULL,error_code='backup_restored',error_message='备份恢复后原活动任务已作废，请重新上传。' WHERE state IN ('UPLOADING','QUEUED','PROCESSING')");
+  }
+}

@@ -32,9 +32,9 @@ public interface MemberMapper {
   @Select("SELECT * FROM gcw_month_themes WHERE year=#{year} AND month=#{month}")
   Map<String,Object> findMonthTheme(@Param("year") int year, @Param("month") int month);
 
-  @Select("SELECT id, year, month, title, description, assignment, video_url, sort_order, published, published_at, created_at, updated_at FROM gcw_courses WHERE published=1 ORDER BY sort_order,id")
+  @Select("SELECT id, year, month, title, description, assignment, video_url, source_type, media_asset_id, sort_order, published, published_at, created_at, updated_at FROM gcw_courses WHERE published=1 ORDER BY sort_order,id")
   List<Map<String,Object>> listPublishedCourses();
-  @Select("SELECT id, year, month, title, description, assignment, video_url, sort_order, published FROM gcw_courses WHERE id=#{id}")
+  @Select("SELECT id, year, month, title, description, assignment, video_url, source_type, media_asset_id, sort_order, published FROM gcw_courses WHERE id=#{id}")
   Map<String,Object> findCourse(@Param("id") long id);
   @Select("SELECT id, course_id, title, prompt, active, sort_order FROM gcw_assignment_templates WHERE active=1 ORDER BY sort_order,id")
   List<Map<String,Object>> listActiveTemplates();
@@ -367,9 +367,9 @@ public interface MemberMapper {
   List<Map<String,Object>> recentCourseViews();
   @Select("SELECT c.id,c.year,c.month,c.title,c.published,c.sort_order,(SELECT COUNT(*) FROM gcw_course_views v WHERE v.course_id=c.id AND v.completed=1) videoCompletions,(SELECT COUNT(*) FROM gcw_posts p WHERE p.course_id=c.id AND p.kind='assignment') assignments FROM gcw_courses c WHERE c.year=#{year} ORDER BY c.month,c.sort_order,c.id")
   List<Map<String,Object>> courseStatsByYear(@Param("year") int year);
-  @Update("UPDATE gcw_courses SET year=#{year},month=#{month},title=#{title},description=#{description},assignment=#{assignment},video_url=#{videoUrl},sort_order=#{sortOrder},published=#{published},published_at=CASE WHEN #{published}=1 AND published_at IS NULL THEN NOW(3) ELSE published_at END,updated_at=NOW(3) WHERE id=#{id}")
+  @Update("UPDATE gcw_courses SET year=#{year},month=#{month},title=#{title},description=#{description},assignment=#{assignment},video_url=#{videoUrl},source_type=#{sourceType},media_asset_id=#{mediaAssetId},sort_order=#{sortOrder},published=#{published},published_at=CASE WHEN #{published}=1 AND published_at IS NULL THEN NOW(3) ELSE published_at END,updated_at=NOW(3) WHERE id=#{id}")
   int updateCourse(Map<String,Object> row);
-  @Insert("INSERT INTO gcw_courses(year,month,title,description,assignment,video_url,sort_order,published,published_at,created_by) VALUES(#{year},#{month},#{title},#{description},#{assignment},#{videoUrl},#{sortOrder},#{published},CASE WHEN #{published}=1 THEN NOW(3) ELSE NULL END,#{createdBy})")
+  @Insert("INSERT INTO gcw_courses(year,month,title,description,assignment,video_url,source_type,media_asset_id,sort_order,published,published_at,created_by) VALUES(#{year},#{month},#{title},#{description},#{assignment},#{videoUrl},#{sourceType},#{mediaAssetId},#{sortOrder},#{published},CASE WHEN #{published}=1 THEN NOW(3) ELSE NULL END,#{createdBy})")
   @Options(useGeneratedKeys=true,keyProperty="id")
   int insertCourse(Map<String,Object> row);
   @Insert("INSERT INTO gcw_badges(`key`,name,description,icon,hidden,condition_kind,condition_value,sort_order,enabled) VALUES(#{key},#{name},#{description},#{icon},#{hidden},#{conditionKind},#{conditionValue},#{sortOrder},#{enabled}) ON DUPLICATE KEY UPDATE name=VALUES(name),description=VALUES(description),icon=VALUES(icon),hidden=VALUES(hidden),condition_kind=VALUES(condition_kind),condition_value=VALUES(condition_value),sort_order=VALUES(sort_order),enabled=VALUES(enabled)")

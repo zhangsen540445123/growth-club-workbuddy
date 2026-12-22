@@ -1,4 +1,4 @@
-FROM maven:3.9.9-eclipse-temurin-21 AS build
+FROM --platform=$BUILDPLATFORM maven:3.9.9-eclipse-temurin-21 AS build
 WORKDIR /workspace
 COPY pom.xml ./
 RUN mvn -q -DskipTests dependency:go-offline
@@ -7,7 +7,7 @@ RUN mvn -q -DskipTests package
 
 FROM eclipse-temurin:21-jre
 ENV TZ=Asia/Shanghai
-RUN apt-get update && apt-get install -y --no-install-recommends curl && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends curl ffmpeg && rm -rf /var/lib/apt/lists/*
 RUN groupadd -g 1001 growthclub && useradd -u 1001 -g growthclub -m -s /usr/sbin/nologin growthclub     && mkdir -p /upload && chown -R growthclub:growthclub /upload
 WORKDIR /app
 COPY --from=build /workspace/target/growth-club-workbuddy-api-*.jar /app/app.jar

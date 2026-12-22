@@ -74,3 +74,20 @@ app:
     max-image-bytes: 2097152
     max-video-bytes: 104857600
   base-url: ${APP_BASE_URL:}
+  media:
+    enabled: ${MEDIA_ENABLED:false}
+    default-location: ${MEDIA_DEFAULT_LOCATION:local-media}
+    max-bytes: ${MEDIA_MAX_BYTES:2147483648}
+    chunk-bytes: 8388608
+    expiry-seconds: ${MEDIA_EXPIRY_SECONDS:86400}
+    grant-seconds: ${MEDIA_GRANT_SECONDS:1800}
+    min-free-bytes: ${MEDIA_MIN_FREE_BYTES:21474836480}
+    min-free-ratio: ${MEDIA_MIN_FREE_RATIO:0.15}
+    ffprobe: ${MEDIA_FFPROBE:ffprobe}
+    locations:
+      local-media:
+        provider: local
+        root: ${MEDIA_ROOT:/media}
+        volume-id: ${MEDIA_VOLUME_ID:}
+        require-separate-filesystem: ${MEDIA_REQUIRE_SEPARATE_FILESYSTEM:true}
+        internal-prefix: /_media/local/

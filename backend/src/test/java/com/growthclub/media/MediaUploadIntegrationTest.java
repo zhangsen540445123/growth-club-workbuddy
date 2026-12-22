@@ -1,0 +1,171 @@
+package com.growthclub.media;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.growthclub.common.*;
+import com.growthclub.config.AppProperties;
+import com.growthclub.mapper.*;
+import com.growthclub.security.*;
+import com.growthclub.service.MemberService;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.*;
+import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
+import org.mybatis.spring.SqlSessionFactoryBean;
+import org.mybatis.spring.SqlSessionTemplate;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.*;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.context.SecurityContextHolder;
+import java.io.*;
+import java.nio.file.*;
+import java.util.*;
+import java.util.concurrent.*;
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.Mockito.*;
+import static org.mockito.ArgumentMatchers.*;
+
+@EnabledIfEnvironmentVariable(named="GCW_MEDIA_TEST_DB_URL",matches=".+")
+class MediaUploadIntegrationTest {
+  static JdbcTemplate jdbc;static DataSourceTransactionManager manager;static FileMapper files;static Path root;
+  MediaProperties props;StorageLocations locations;DatabaseMutex mutex;SharedBlobStore blobs;MediaUploads uploads;MediaJobs jobs;MediaProbe probe;
+  @BeforeAll static void database()throws Exception{
+    String url=System.getenv("GCW_MEDIA_TEST_DB_URL");
+    if(!url.startsWith("jdbc:mysql://127.0.0.1:")||!url.contains("/gcw_file_test_media_"))throw new IllegalArgumentException("Isolated local media database required");
+    var data=new DriverManagerDataSource(url,"gcw_test","gcw_test_only");jdbc=new JdbcTemplate(data);
+    Flyway.configure().dataSource(data).target("7").load().migrate();
+    int courses=jdbc.queryForObject("SELECT COUNT(*) FROM gcw_courses",Integer.class);
+    Flyway.configure().dataSource(data).load().migrate();assertEquals(courses,jdbc.queryForObject("SELECT COUNT(*) FROM gcw_courses",Integer.class));
+    manager=new DataSourceTransactionManager(data);
+    var config=new org.apache.ibatis.session.Configuration();config.addMapper(FileMapper.class);
+    var factory=new SqlSessionFactoryBean();factory.setDataSource(data);factory.setConfiguration(config);
+    files=new SqlSessionTemplate(factory.getObject()).getMapper(FileMapper.class);
+    root=Files.createTempDirectory(Path.of(System.getProperty("java.io.tmpdir")),"media-tests-");
+  }
+  @BeforeEach void setup()throws Exception{
+    clean();props=new MediaProperties();props.setEnabled(true);props.setChunkBytes(8);props.setMinFreeBytes(0);props.setMinFreeRatio(0);
+    var location=new MediaProperties.Location();Path disk=Files.createTempDirectory(root,"disk-");Files.writeString(disk.resolve(".volume-id"),"test-volume");location.setRoot(disk.toString());location.setVolumeId("test-volume");location.setRequireSeparateFilesystem(false);
+    props.getLocations().put("local-media",location);
+    var legacy=Files.createTempDirectory(root,"legacy-");
+    locations=new StorageLocations(new AppProperties(null,null,null,new AppProperties.Storage("local",legacy.toString(),"",2097152,104857600),null),props);
+    mutex=new DatabaseMutex(Objects.requireNonNull(manager.getDataSource()));blobs=new SharedBlobStore(jdbc,mutex,locations,manager);uploads=new MediaUploads(jdbc,props,locations,mutex,manager);
+    probe=mock(MediaProbe.class);when(probe.inspect(any(),any())).thenReturn(new MediaProbe.Info(30,1280,720,"h264","aac"));
+    jobs=new MediaJobs(jdbc,props,uploads,locations,mutex,blobs,files,probe,manager);
+  }
+  static void clean(){
+    jdbc.update("UPDATE gcw_courses SET media_asset_id=NULL,source_type='EXTERNAL'");
+    for(String table:List.of("gcw_media_grants","gcw_media_writes","gcw_media_parts","gcw_media_uploads","gcw_media_variants","gcw_media_assets","gcw_files","gcw_file_blobs"))jdbc.update("DELETE FROM "+table);
+    jdbc.update("UPDATE gcw_media_control SET paused=0 WHERE id=1");
+  }
+  @AfterAll static void after(){clean();}
+  @AfterEach void logout(){SecurityContextHolder.clearContext();}
+  String create(String owner,byte[] bytes){return Maps.text(uploads.create(owner,Maps.map("name","test.mp4","size",bytes.length,"sha256",hash(bytes),"requestKey",UUID.randomUUID().toString())).get("id"));}
+  String hash(byte[] bytes){return MediaDigests.hex(MediaDigests.sha256().digest(bytes));}
+  void part(String owner,String id,int index,byte[] bytes){uploads.put(owner,id,index,bytes.length,hash(bytes),new ByteArrayInputStream(bytes));}
+  String ready(String owner,byte[] bytes){String id=create(owner,bytes);for(int i=0;i<(bytes.length+7)/8;i++)part(owner,id,i,Arrays.copyOfRange(bytes,i*8,Math.min(bytes.length,(i+1)*8)));uploads.complete(owner,id);jobs.processNext();assertEquals("READY",uploads.get(owner,id).get("state"));return Maps.text(uploads.get(owner,id).get("assetId"));}
+  int count(String table){return jdbc.queryForObject("SELECT COUNT(*) FROM "+table,Integer.class);}
+  @Test void resumeUsesPersistedPartsAndDoesNotExtendExpiryOnReadOrDuplicate(){
+    byte[] bytes="first---second--last".getBytes();String id=create("admin:a",bytes);
+    part("admin:a",id,0,Arrays.copyOfRange(bytes,0,8));Object expiry=uploads.get("admin:a",id).get("expiresAt");
+    uploads=new MediaUploads(jdbc,props,locations,mutex,manager);
+    part("admin:a",id,0,Arrays.copyOfRange(bytes,0,8));assertEquals(expiry,uploads.get("admin:a",id).get("expiresAt"));
+    assertEquals(1,((List<?>)uploads.get("admin:a",id).get("parts")).size());
+    assertThrows(ApiException.class,()->uploads.get("admin:b",id));
+    assertThrows(ApiException.class,()->part("admin:b",id,1,Arrays.copyOfRange(bytes,8,16)));
+    assertThrows(ApiException.class,()->part("admin:a",id,0,"conflict".getBytes()));
+    assertThrows(ApiException.class,()->uploads.complete("admin:a",id));
+    for(int i=1;i<3;i++)part("admin:a",id,i,Arrays.copyOfRange(bytes,i*8,Math.min(bytes.length,(i+1)*8)));
+    uploads.complete("admin:a",id);jobs.processNext();var done=uploads.get("admin:a",id);assertEquals("READY",done.get("state"));
+    assertEquals(done,uploads.complete("admin:a",id));assertEquals(1,count("gcw_media_assets"));
+  }
+  @Test void globalDedupKeepsOwnersKeysAndOriginalStorageLocation()throws Exception{
+    byte[] bytes="same-content-with-new-name".getBytes();String a=ready("admin:a",bytes);String b=ready("admin:b",bytes);
+    assertNotEquals(a,b);assertEquals(1,count("gcw_file_blobs"));assertEquals(2,count("gcw_files"));
+    assertEquals(2,jdbc.queryForObject("SELECT COUNT(DISTINCT access_key) FROM gcw_files",Integer.class));
+    var row=jdbc.queryForMap("SELECT storage_location_id,storage_path FROM gcw_file_blobs");
+    Path target=locations.local("local-media").resolve(Maps.text(row.get("storage_path")));assertArrayEquals(bytes,Files.readAllBytes(target));
+    props.setDefaultLocation("other");props.getLocations().put("other",props.getLocations().get("local-media"));
+    assertEquals("local-media",row.get("storage_location_id"));
+    props.setDefaultLocation("local-media");
+    Files.writeString(target,"corrupt");ready("admin:c",bytes);assertArrayEquals(bytes,Files.readAllBytes(target));
+  }
+  @Test void twoPartsCanUploadConcurrentlyAndFailedWriteCanRetry()throws Exception{
+    byte[] bytes="12345678abcdefgh".getBytes();String id=create("a",bytes);
+    try(var pool=Executors.newFixedThreadPool(2)){
+      var a=pool.submit(()->part("a",id,0,Arrays.copyOfRange(bytes,0,8)));var b=pool.submit(()->part("a",id,1,Arrays.copyOfRange(bytes,8,16)));a.get(10,TimeUnit.SECONDS);b.get(10,TimeUnit.SECONDS);
+    }assertEquals(2,count("gcw_media_parts"));
+    String retry=create("b",bytes);
+    assertThrows(ApiException.class,()->uploads.put("b",retry,0,8,hash(Arrays.copyOfRange(bytes,0,8)),new InputStream(){public int read()throws IOException{throw new IOException("injected disk/network failure");}}));
+    assertEquals(0,count("gcw_media_writes"));part("b",retry,0,Arrays.copyOfRange(bytes,0,8));
+  }
+  @Test void activeWritesBlockExpiryCleanupAndCancellationCannotPublishAfterClaim()throws Exception{
+    byte[] bytes="12345678".getBytes();String id=create("a",bytes);var entered=new CountDownLatch(1);var release=new CountDownLatch(1);
+    InputStream blocked=new ByteArrayInputStream(bytes){@Override public synchronized int read(byte[] b,int off,int len){entered.countDown();try{release.await(10,TimeUnit.SECONDS);}catch(InterruptedException e){throw new RuntimeException(e);}return super.read(b,off,len);}};
+    try(var pool=Executors.newSingleThreadExecutor()){
+      var result=pool.submit(()->uploads.put("a",id,0,8,hash(bytes),blocked));assertTrue(entered.await(5,TimeUnit.SECONDS));
+      jdbc.update("UPDATE gcw_media_uploads SET expires_at=TIMESTAMPADD(SECOND,-1,NOW(3)) WHERE id=?",id);jobs.cleanupSession(id,true);assertEquals("UPLOADING",uploads.get("a",id).get("state"));
+      uploads.cancel("a",id);jobs.cleanupSession(id,true);assertEquals("PENDING",jdbc.queryForObject("SELECT cleanup_state FROM gcw_media_uploads WHERE id=?",String.class,id));
+      release.countDown();assertThrows(ExecutionException.class,()->result.get(5,TimeUnit.SECONDS));
+    }jobs.cleanupSession(id,true);assertEquals("DONE",jdbc.queryForObject("SELECT cleanup_state FROM gcw_media_uploads WHERE id=?",String.class,id));assertEquals(0,count("gcw_media_parts"));
+  }
+  @Test void expiredAndTerminalCleanupPreservesBlobsAndUnknownDirectories()throws Exception{
+    byte[] bytes="valid".getBytes();ready("a",bytes);String id=create("b",bytes);
+    Path unknown=locations.local("local-media").resolve("staging/uploads/unknown/report-only.txt");Files.createDirectories(unknown.getParent());Files.writeString(unknown,"keep");
+    jdbc.update("UPDATE gcw_media_uploads SET expires_at=TIMESTAMPADD(SECOND,-1,NOW(3)) WHERE id=?",id);jobs.expire();
+    assertEquals("EXPIRED",uploads.get("b",id).get("state"));assertEquals(1,count("gcw_file_blobs"));assertTrue(Files.exists(unknown));
+    assertThrows(ApiException.class,()->part("b",id,0,bytes));
+  }
+  @Test void validatesSizeMountSpaceAndActualServerDigest()throws Exception{
+    props.setMaxBytes(4);assertThrows(ApiException.class,()->create("a",new byte[5]));props.setMaxBytes(2147483648L);
+    props.setMinFreeBytes(Long.MAX_VALUE);assertEquals(507,assertThrows(ApiException.class,()->create("a",new byte[8])).getStatus());props.setMinFreeBytes(0);
+    Path marker=locations.local("local-media").root().resolve(".volume-id");Files.writeString(marker,"wrong-volume");assertEquals(503,assertThrows(ApiException.class,()->create("a",new byte[8])).getStatus());Files.writeString(marker,"test-volume");
+    String id=create("a",new byte[8]);assertThrows(ApiException.class,()->uploads.put("a",id,0,8,hash(new byte[8]),new ByteArrayInputStream("different".getBytes())));assertEquals(0,count("gcw_media_parts"));
+    part("a",id,0,"mismatch".getBytes());uploads.complete("a",id);jobs.processNext();assertEquals("FAILED",uploads.get("a",id).get("state"));assertEquals(0,count("gcw_media_assets"));
+  }
+  @Test void restartsExpiredMergeLeaseAndDatabaseFailureNeverDeletesSharedBytes()throws Exception{
+    byte[] bytes="valid".getBytes();String asset=ready("a",bytes);String id=create("b",bytes);part("b",id,0,bytes);uploads.complete("b",id);
+    jdbc.update("UPDATE gcw_media_uploads SET state='PROCESSING',lease_token='dead-worker',lease_until=TIMESTAMPADD(SECOND,-1,NOW(3)) WHERE id=?",id);
+    Path abandoned=locations.local("local-media").resolve("staging/assembly/"+id+"/dead.part");Files.createDirectories(abandoned.getParent());Files.writeString(abandoned,"partial");jobs.processNext();assertEquals("READY",uploads.get("b",id).get("state"));
+    FileMapper broken=mock(FileMapper.class);when(broken.insert(anyMap())).thenThrow(new IllegalStateException("injected database failure"));
+    jobs=new MediaJobs(jdbc,props,uploads,locations,mutex,blobs,broken,probe,manager);String failed=create("c",bytes);part("c",failed,0,bytes);uploads.complete("c",failed);jobs.processNext();
+    assertEquals("FAILED",uploads.get("c",failed).get("state"));assertEquals(2,count("gcw_media_assets"));assertEquals(1,count("gcw_file_blobs"));
+    var blob=jdbc.queryForMap("SELECT storage_path FROM gcw_file_blobs");assertArrayEquals(bytes,Files.readAllBytes(locations.local("local-media").resolve(Maps.text(blob.get("storage_path")))));
+  }
+  @Test void playbackChecksCurrentPublicationIdentityExpiryAndPublicKeys()throws Exception{
+    String asset=ready("admin:1","video".getBytes());var members=mock(MemberService.class);var mapper=mock(MemberMapper.class);var identities=mock(CurrentIdentityResolver.class);
+    var courses=new CourseMedia(jdbc,members,mapper,identities,locations,props,uploads);
+    var principal=new AuthPrincipal("1","admin","admin","Admin");SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(principal,null,List.of()));when(identities.resolve(any())).thenReturn(principal);
+    var descriptor=courses.preview(asset,false);String grant=Maps.text(descriptor.get("url")).substring("/api/media/stream/".length());assertTrue(courses.stream(grant).get("X-Accel-Redirect").startsWith("/_media/local/"));
+    String key=jdbc.queryForObject("SELECT access_key FROM gcw_files LIMIT 1",String.class);
+    var controller=new com.growthclub.storage.FileController(null,files);assertEquals(404,assertThrows(ApiException.class,()->controller.publicFile(key)).getStatus());assertEquals(404,assertThrows(ApiException.class,()->controller.file(key)).getStatus());
+    when(identities.resolve(any())).thenReturn(null);assertEquals(403,assertThrows(ApiException.class,()->courses.stream(grant)).getStatus());when(identities.resolve(any())).thenReturn(principal);
+    jdbc.update("UPDATE gcw_media_grants SET expires_at=TIMESTAMPADD(SECOND,-1,NOW(3))");assertEquals(401,assertThrows(ApiException.class,()->courses.stream(grant)).getStatus());
+  }
+  @Test void concurrentWorkersCompleteIndependentSessionsWithOneSharedBlob()throws Exception{
+    byte[] bytes="same".getBytes();String a=create("admin:a",bytes),b=create("admin:b",bytes);
+    part("admin:a",a,0,bytes);part("admin:b",b,0,bytes);uploads.complete("admin:a",a);uploads.complete("admin:b",b);
+    var other=new MediaJobs(jdbc,props,uploads,locations,new DatabaseMutex(manager.getDataSource()),blobs,files,probe,manager);
+    try(var pool=Executors.newFixedThreadPool(2)){var first=pool.submit(jobs::processNext);var second=pool.submit(other::processNext);first.get(10,TimeUnit.SECONDS);second.get(10,TimeUnit.SECONDS);}
+    jobs.processNext();assertEquals(2,count("gcw_media_assets"));assertEquals(1,count("gcw_file_blobs"));
+    assertEquals("READY",uploads.get("admin:a",a).get("state"));assertEquals("READY",uploads.get("admin:b",b).get("state"));
+  }
+  @Test void restoreBlocksCleanupAndInvalidatesSessionsWithoutDeletingFormalMedia(){
+    ready("admin:a","saved".getBytes());String id=create("admin:a","pending".getBytes());
+    var guard=new MediaRestoreGuard(jdbc,mutex,manager);
+    new org.springframework.transaction.support.TransactionTemplate(manager).executeWithoutResult(status->{
+      guard.begin();assertEquals(503,assertThrows(ApiException.class,uploads::available).getStatus());
+      assertEquals("media_busy",assertThrows(ApiException.class,()->mutex.acquire("media-staging-cleanup",0)).getErrorCode());
+      guard.invalidateRestoredSessions();
+    });
+    uploads.available();assertEquals("INVALIDATED",uploads.get("admin:a",id).get("state"));assertEquals(1,count("gcw_media_assets"));
+    jobs.cleanupSession(id,false);assertEquals(1,count("gcw_file_blobs"));
+  }
+  @Test void memberGrantIsRevokedOnUnpublishAndRenewalDoesNotRecordViews(){
+    String asset=ready("admin:1","saved".getBytes());Long course=jdbc.queryForObject("SELECT id FROM gcw_courses LIMIT 1",Long.class);
+    jdbc.update("UPDATE gcw_courses SET published=1,source_type='UPLOAD',video_url='',media_asset_id=? WHERE id=?",asset,course);
+    var members=mock(MemberService.class);var identities=mock(CurrentIdentityResolver.class);var principal=new AuthPrincipal("member-a","member","member","Member");
+    SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(principal,null,List.of()));when(identities.resolve(any())).thenReturn(principal);
+    var media=new CourseMedia(jdbc,members,mock(MemberMapper.class),identities,locations,props,uploads);
+    int views=count("gcw_course_view_events");var first=media.playback(course,false);var second=media.playback(course,false);assertNotEquals(first.get("url"),second.get("url"));assertEquals(views,count("gcw_course_view_events"));
+    String grant=Maps.text(first.get("url")).substring("/api/media/stream/".length());media.stream(grant);
+    jdbc.update("UPDATE gcw_courses SET published=0 WHERE id=?",course);assertEquals(403,assertThrows(ApiException.class,()->media.stream(grant)).getStatus());
+  }
+}

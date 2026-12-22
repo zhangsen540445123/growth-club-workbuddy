@@ -64,7 +64,7 @@ public class RequestLoggingFilter extends OncePerRequestFilter {
     if (pattern != null) return request.getContextPath() + pattern;
     // Before routing (including security rejections), do not log arbitrary user-controlled path segments.
     String path = request.getRequestURI().substring(request.getContextPath().length());
-    for (String group : new String[]{"/auth", "/admin", "/member", "/files", "/actuator"}) {
+    for (String group : new String[]{"/auth", "/admin", "/member", "/files", "/actuator", "/media"}) {
       if (path.equals(group) || path.startsWith(group + "/")) return request.getContextPath() + group + "/*";
     }
     return "unmatched";

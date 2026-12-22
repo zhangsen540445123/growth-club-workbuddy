@@ -4,6 +4,7 @@ import com.growthclub.common.ApiException;
 import com.growthclub.common.JsonSupport;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.growthclub.config.AppProperties;
+import com.growthclub.media.*;
 import com.growthclub.mapper.*;
 import com.growthclub.security.AuthPrincipal;
 import com.growthclub.service.*;
@@ -63,11 +64,16 @@ class FileStorageIntegrationTest {
 
   @BeforeEach void setup() {
     jdbc.update("DELETE FROM gcw_files"); jdbc.update("DELETE FROM gcw_file_blobs");
-    storage=new LocalStorageService(props(root),files,blobs,manager);
+    storage=storage(root,files);
   }
 
   static AppProperties props(Path path) {
     return new AppProperties(null,null,null,new AppProperties.Storage("local",path.toString(),"https://example.test/api/files",2097152,104857600),null);
+  }
+  static LocalStorageService storage(Path path,FileMapper mapper) {
+    var locations=new StorageLocations(props(path),new MediaProperties());
+    var shared=new SharedBlobStore(jdbc,new DatabaseMutex(Objects.requireNonNull(manager.getDataSource())),locations,manager);
+    return new LocalStorageService(props(path),mapper,shared,locations);
   }
   MockMultipartFile image(String name, String content) { return new MockMultipartFile("file",name,"image/png",content.getBytes(java.nio.charset.StandardCharsets.UTF_8)); }
   int count(String table) { return jdbc.queryForObject("SELECT COUNT(*) FROM "+table,Integer.class); }
@@ -130,7 +136,7 @@ class FileStorageIntegrationTest {
     var a=storage.store("alice",image("one.png","shared"),"public");
     FileMapper failing=mock(FileMapper.class);
     when(failing.insert(anyMap())).thenThrow(new IllegalStateException("test insert failure"));
-    var broken=new LocalStorageService(props(root),failing,blobs,manager);
+    var broken=storage(root,failing);
     assertThrows(IllegalStateException.class,()->broken.store("bob",image("b.png","shared"),"public"));
     assertEquals("shared",Files.readString(physical(a))); assertEquals(1,count("gcw_files"));
     assertThrows(IllegalStateException.class,()->broken.store("bob",image("c.png","orphan"),"public"));
@@ -143,7 +149,7 @@ class FileStorageIntegrationTest {
 
   @Test void diskFailureRollsBackAndCleansStaging() throws Exception {
     Path blocked=Files.createTempDirectory(root,"blocked-"); Files.writeString(blocked.resolve("blobs"),"not a directory");
-    var broken=new LocalStorageService(props(blocked),files,blobs,manager);
+    var broken=storage(blocked,files);
     assertThrows(IllegalStateException.class,()->broken.store("bob",image("fail.png","disk"),"public"));
     assertEquals(0,count("gcw_files")); assertEquals(0,count("gcw_file_blobs"));
     try(var staged=Files.list(blocked.resolve(".staging"))){assertEquals(0,staged.count());}
@@ -174,13 +180,15 @@ class FileStorageIntegrationTest {
           mock(MemberService.class),mock(NotificationService.class),mock(AuditService.class),
           new JsonSupport(new ObjectMapper()),jdbc,props(root));
       Map<String,Object> backup=service.exportBackup();
-      assertEquals("2.2",backup.get("schemaVersion"));
+      assertEquals("2.3",backup.get("schemaVersion"));
       assertTrue(((Map<?,?>)backup.get("tables")).containsKey("gcw_user_prefs"));
       new TransactionTemplate(manager).executeWithoutResult(status->service.restoreBackup(backup));
       assertEquals(1,count("gcw_file_blobs")); assertEquals(1,count("gcw_files"));
       assertEquals("backup-content",Files.readString(physical(upload)));
       var oldTables=new LinkedHashMap<>((Map<String,Object>)backup.get("tables"));
       oldTables.remove("gcw_files"); oldTables.remove("gcw_file_blobs"); oldTables.remove("gcw_user_prefs");
+      oldTables.remove("gcw_media_assets"); oldTables.remove("gcw_media_uploads"); oldTables.remove("gcw_media_parts");
+      oldTables.remove("gcw_media_variants");
       new TransactionTemplate(manager).executeWithoutResult(status->service.restoreBackup(Map.of("schemaVersion","2.0","tables",oldTables)));
       assertEquals(1,count("gcw_file_blobs")); assertEquals(1,count("gcw_files"));
       assertEquals("backup-content",Files.readString(physical(upload)));

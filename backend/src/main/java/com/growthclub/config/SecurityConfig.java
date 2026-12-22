@@ -33,6 +33,8 @@ public class SecurityConfig {
       .authorizeHttpRequests(auth -> auth
         .requestMatchers("/actuator/health", "/actuator/info").permitAll()
         .requestMatchers("/auth/wechat/**", "/admin/auth/login").permitAll()
+        .requestMatchers(HttpMethod.GET, "/media/stream/*").permitAll()
+        .requestMatchers(HttpMethod.HEAD, "/media/stream/*").permitAll()
         .requestMatchers(HttpMethod.GET, "/files/public/**").permitAll()
         .requestMatchers("/admin/**").hasRole("STAFF")
         .requestMatchers("/member/**").hasRole("MEMBER")
@@ -56,7 +58,7 @@ public class SecurityConfig {
   CorsConfigurationSource corsConfigurationSource() {
     CorsConfiguration c = new CorsConfiguration();
     c.setAllowedOriginPatterns(List.of("*"));
-    c.setAllowedMethods(List.of("GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
+    c.setAllowedMethods(List.of("GET", "HEAD", "POST", "PUT", "DELETE", "PATCH", "OPTIONS"));
     c.setAllowedHeaders(List.of("*"));
     c.setExposedHeaders(List.of("Authorization", RequestLoggingFilter.REQUEST_ID_HEADER));
     c.setAllowCredentials(false);

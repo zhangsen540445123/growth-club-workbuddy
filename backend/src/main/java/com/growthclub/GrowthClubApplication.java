@@ -10,6 +10,7 @@ import org.springframework.cache.annotation.EnableCaching;
 @ConfigurationPropertiesScan
 @MapperScan("com.growthclub.mapper")
 @EnableCaching
+@org.springframework.scheduling.annotation.EnableScheduling
 public class GrowthClubApplication {
   public static void main(String[] args) {
     SpringApplication.run(GrowthClubApplication.class, args);

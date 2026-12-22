@@ -149,7 +149,7 @@ public class MemberService {
     out.put("monthTitle",m==null||!Maps.flag(m.get("published"))?"本月学习主题待发布":Maps.text(m.get("title")));
     out.put("monthEyebrow","学习主题"); out.put("monthDescription",m==null?"":Maps.text(m.get("description")));
     List<Map<String,Object>> courses=new ArrayList<>();
-    for (Map<String,Object> c: mapper.listPublishedCourses()) { Map<String,Object> x=Maps.camelMap(c); x.put("url",c.get("video_url")); courses.add(x); }
+    for (Map<String,Object> c: mapper.listPublishedCourses()) { Map<String,Object> x=Maps.camelMap(c); x.put("url","UPLOAD".equals(x.get("sourceType"))?"":x.get("videoUrl")); courses.add(x); }
     out.put("courses",courses);
     Map<String,Object> months=new LinkedHashMap<>();
     for (Map<String,Object> t: mapper.listMonthThemes(year)) if (Maps.flag(t.get("published"))) months.put(String.valueOf(t.get("month")),t.get("title"));
