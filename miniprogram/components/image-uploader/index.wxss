@@ -1,6 +1,13 @@
 @import "../../styles/base.wxss";
 :host{display:block}
-.ui-button.upload-control{display:flex;align-items:center;gap:4px;width:100%;height:53px;padding:11px;background:#fff;border:1px solid #dce5d6;border-radius:10px;text-align:left;font-size:16px;overflow:hidden}
-.file-button{flex-shrink:0;height:29px;border:1px solid #767676;border-radius:2px;padding:2px 7px;background:#efefef;color:#000;font-family:Arial,sans-serif;font-size:16px;line-height:23px}
-.file-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.upload-preview{display:inline-block;vertical-align:baseline;border-radius:10px;margin-top:8px}
+.uploader{width:100%}
+.ui-button.upload-control{display:flex;align-items:center;gap:11px;width:100%;min-height:66px;padding:10px 12px;background:#fff;border:1px solid #dce5d6;border-radius:14px;text-align:left;overflow:hidden;box-sizing:border-box;box-shadow:0 4px 14px rgba(59,84,54,.05)}
+.ui-button.upload-control.is-selected{border-color:#c7d7bf;background:#fbfcf8}
+.upload-icon{width:42px;height:42px;border-radius:12px;background:#e7eddf;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.upload-copy{display:flex;flex-direction:column;flex:1;min-width:0;gap:2px}
+.upload-title{font-size:15px;font-weight:700;line-height:1.35;color:#344b30}
+.upload-hint{font-size:12px;line-height:1.35;color:#71866a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.upload-chevron{display:flex;align-items:center;flex-shrink:0}
+.upload-preview-frame{display:flex;justify-content:center;margin-top:10px;background:#fff;border:1px solid #e1e8dc;border-radius:14px;overflow:hidden}
+.upload-preview{display:block;border-radius:12px}
+.upload-remove{margin-top:2px}

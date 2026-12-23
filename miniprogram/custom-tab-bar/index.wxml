@@ -1,1 +1,10 @@
-<view wx:if="{{!overlayOpen}}" class="tabbar"><button wx:for="{{list}}" wx:key="key" class="ui-button tab {{item.key===selected?'active':''}}" data-key="{{item.key}}" bindtap="onTap"><view wx:if="{{item.key==='plus'}}" class="plus"><ui-icon name="plus" tone="white"/></view><block wx:else><ui-icon name="{{item.icon}}" tone="{{item.key===selected?'green':'tab'}}"/><text>{{item.text}}</text><text wx:if="{{item.key==='home'&&feedCount}}" class="feed-badge">{{feedCount}}</text></block></button></view>
+<view wx:if="{{!overlayOpen}}" class="tabbar">
+  <button wx:for="{{list}}" wx:key="key" class="ui-button tab {{item.key===selected?'active':''}}" data-key="{{item.key}}" bindtap="onTap">
+    <view wx:if="{{item.key==='plus'}}" class="plus"><ui-icon name="plus" tone="white" size="{{22}}"/></view>
+    <block wx:else>
+      <view class="tab-icon"><ui-icon name="{{item.icon}}" tone="{{item.key===selected?'green':'tab'}}" size="{{item.size||21}}"/></view>
+      <text class="tab-label">{{item.text}}</text>
+      <text wx:if="{{item.key==='home'&&feedCount}}" class="feed-badge">{{feedCount}}</text>
+    </block>
+  </button>
+</view>

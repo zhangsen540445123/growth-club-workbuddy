@@ -5,10 +5,10 @@
     <view class="notify-head">
       <scroll-view scroll-x class="notify-tabs"><view class="notify-tabline"><button wx:for="{{tabs}}" wx:key="*this" class="ui-button {{tab===item?'active':''}}" data-tab="{{item}}" bindtap="tabChange">{{item}}</button></view></scroll-view>
       <view class="ui-p muted notify-note">打开消息中心不会自动标记已读；点「查看详情」才会把这一条记为已读。</view>
-      <button class="ui-button link" bindtap="readAll">全部标记已读</button>
+      <button class="ui-button link" bindtap="readAll" loading="{{readingAll}}" disabled="{{readingAll}}">{{readingAll?'标记中…':'全部标记已读'}}</button>
     </view>
     <scroll-view scroll-y class="notification-scroll" scroll-top="{{scrollTop}}" bindscroll="scroll">
-      <view wx:for="{{items}}" wx:key="id" class="card notify-card"><text class="ui-bold"><text wx:if="{{!item.read}}" class="unread">• </text>{{item.title||'新消息'}}</text><view class="ui-p">{{item.body}}</view><text class="ui-small">{{item.dateText}}</text><view><button class="ui-button link" data-item="{{item}}" bindtap="open">查看详情 ›</button></view></view>
+      <view wx:for="{{items}}" wx:key="id" class="card notify-card"><text class="ui-bold"><text wx:if="{{!item.read}}" class="unread">• </text>{{item.title||'新消息'}}</text><view class="ui-p">{{item.body}}</view><text class="ui-small">{{item.dateText}}</text><view><button class="ui-button link" data-item="{{item}}" bindtap="open" loading="{{openingId===item.id}}" disabled="{{openingId===item.id}}">{{openingId===item.id?'打开中…':'查看详情 ›'}}</button></view></view>
       <view wx:for="{{visibleNotices}}" wx:key="id" class="card notify-card"><text class="ui-bold">{{item.title}}</text><view class="ui-p">{{item.body}}</view><text class="ui-small">{{item.authorName?'发布人：'+item.authorName+' · ':''}}{{item.authorTag?item.authorTag+' · ':''}}{{item.dateText}}</text><button class="ui-button link" data-notice="{{item}}" bindtap="openNotice">查看全文 ›</button></view>
       <view wx:if="{{!items.length&&!visibleNotices.length}}" class="ui-p empty">暂无这类通知</view>
     </scroll-view>

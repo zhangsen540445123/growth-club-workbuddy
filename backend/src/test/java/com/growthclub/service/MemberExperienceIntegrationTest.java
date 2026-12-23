@@ -44,10 +44,11 @@ class MemberExperienceIntegrationTest {
     assertEquals(baseline+1,total());assertEquals(false,service.feedBadge().get("hide"));
     assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM gcw_user_prefs WHERE user_id=?",Integer.class,USER));
   }
-  @Test void badgeCapsAtNinetyNineAndReadDoesNotChangeNotifications(){
+  @Test void badgeReportsExactCountAndReadDoesNotChangeNotifications(){
+    long expected=recentOtherCount()+102;
     for(int i=0;i<102;i++)post(OTHER,"public",false,"NOW(3)-INTERVAL 1 DAY");
     jdbc.update("INSERT INTO gcw_notifications(user_id,title) VALUES(?,'keep unread')",USER);
-    assertEquals(99,((Number)service.feedBadge().get("count")).intValue());
+    assertEquals(expected,((Number)service.feedBadge().get("count")).longValue());
     service.touchFeed();assertEquals(0,total());
     assertNull(jdbc.queryForObject("SELECT read_at FROM gcw_notifications WHERE user_id=? AND title='keep unread'",Object.class,USER));
     jdbc.update("UPDATE gcw_user_prefs SET last_seen_feed_at=NOW(3)-INTERVAL 1 HOUR WHERE user_id=?",USER);

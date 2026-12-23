@@ -1,1 +1,14 @@
-<view><button class="ui-button upload-control" bindtap="choose" disabled="{{busy}}" aria-label="选择图片"><text class="file-button">选择文件</text><text class="file-name">{{busy&&!deferred?'上传中…':(fileName||'未选择任何文件')}}</text></button><view wx:if="{{showPreview&&preview}}" class="upload-preview-frame"><image src="{{preview}}" data-src="{{preview}}" style="width:{{previewWidth}}px;height:{{previewHeight}}px" mode="aspectFit" class="upload-preview" bindload="imageLoad"/></view><button wx:if="{{removable&&(path||localPath)}}" class="ui-button link" bindtap="remove">移除图片</button></view>
+<view class="uploader">
+  <button class="ui-button upload-control {{fileName?'is-selected':''}}" bindtap="choose" disabled="{{busy||disabled}}" aria-label="选择图片">
+    <view class="upload-icon"><ui-icon name="image" tone="green" size="22"/></view>
+    <view class="upload-copy">
+      <text class="upload-title">{{fileName||path?'更换图片':'选择图片'}}</text>
+      <text class="upload-hint">{{busy?(deferred?'正在处理图片…':'正在上传图片…'):(fileName||(path?'已保存图片':'从相册或相机选择一张图片'))}}</text>
+    </view>
+    <view class="upload-chevron"><ui-icon name="chevron" tone="muted" size="16"/></view>
+  </button>
+  <view wx:if="{{showPreview&&preview}}" class="upload-preview-frame">
+    <image src="{{preview}}" data-src="{{preview}}" style="width:{{previewWidth}}px;height:{{previewHeight}}px" mode="aspectFit" class="upload-preview" bindload="imageLoad"/>
+  </view>
+  <button wx:if="{{removable&&(path||localPath)}}" class="ui-button link upload-remove" bindtap="remove">移除图片</button>
+</view>

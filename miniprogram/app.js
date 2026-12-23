@@ -13,6 +13,7 @@ App({
     ready: false,
     loginTask: null
   },
+  refreshSequence: 0,
   onLaunch: function (options) {
     this.capturePostTarget(options);
     this.restoreState();
@@ -96,11 +97,18 @@ App({
     }
     return task;
   },
+  invalidateRefresh: function () {
+    this.refreshSequence = (this.refreshSequence || 0) + 1;
+    this.refreshTask = null;
+  },
   refreshState: function () {
     const app = this;
     if (app.refreshTask) return app.refreshTask;
     const token = getToken();
+    const sequence = (app.refreshSequence || 0) + 1;
+    app.refreshSequence = sequence;
     const task = ensureLogin(false).then(function (res) {
+      if (sequence !== app.refreshSequence) return app.globalData.state;
       if (getToken() !== token && !(res && res.requiresLogin && !getToken())) return null;
       if (res && res.requiresLogin) {
         app.globalData.state = null;
