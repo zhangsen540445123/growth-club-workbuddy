@@ -57,6 +57,11 @@ logging:
     org.flywaydb: info
 
 app:
+  time-manager:
+    enabled: ${TIME_MANAGER_ENABLED:false}
+    base-url: ${TIME_MANAGER_BASE_URL:}
+    ak: ${TIME_MANAGER_AK:}
+    sk: ${TIME_MANAGER_SK:}
   jwt:
     secret: ${JWT_SECRET:replace-with-at-least-32-character-secret-change-me}
     expiration-hours: ${JWT_EXPIRATION_HOURS:168}

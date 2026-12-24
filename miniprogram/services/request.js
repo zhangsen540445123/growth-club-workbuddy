@@ -17,7 +17,7 @@ function request(path, options){
         if(res.statusCode>=200&&res.statusCode<300&&body.code===200){resolve(body.data);return;}
         const err=new Error(body.message||('请求失败（'+res.statusCode+'）'));
         err.code=body.errorCode||res.statusCode; err.status=res.statusCode;
-        if(res.statusCode===401){setToken('');}
+        if(res.statusCode===401&&header.Authorization==='Bearer '+getToken()){setToken('');}
         reject(err);
       },
       fail: function(e){const err=new Error('网络连接失败，请检查网络后重试。');err.code='network';reject(err);}

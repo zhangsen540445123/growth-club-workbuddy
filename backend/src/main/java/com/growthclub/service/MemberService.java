@@ -77,7 +77,9 @@ public class MemberService {
     out.put("rules",myRules());
     out.put("letter",textArchive(profile,"letter"));
     out.put("vision",textArchive(profile,"vision"));
-    out.put("goals",jsonArchive(profile,"goals",new ArrayList<>()));
+    int goalsYear=com.growthclub.annualgoals.AnnualGoalArchives.currentYear();
+    out.put("goals",com.growthclub.annualgoals.AnnualGoalArchives.local(profile.get("archive"),goalsYear,json));
+    out.put("goalsYear",goalsYear);
     out.put("review",latestReviewBody(uid));
     out.put("returning",false);
     out.put("read",notificationMapper.unreadCount(uid)==0);
@@ -352,8 +354,18 @@ public class MemberService {
     return Maps.map("ok",true,"notified",true);
   }
   @Transactional public Map<String,Object> saveArchive(String kind,Object value) {
+    return saveArchive(kind,value,null);
+  }
+  @Transactional public Map<String,Object> saveArchive(String kind,Object value,Integer requestedYear) {
     requireActiveMember(); String uid=currentUserId(); if (kind==null||!List.of("letter","vision","goals").contains(kind)) throw ApiException.badRequest("invalid_input",ErrorMessages.of("invalid_input"));
-    mapper.setArchive(uid,kind,json.write(value)); return merge(ok(),growth.award(uid,kind,"archive"));
+    if("goals".equals(kind)) {
+      int year=com.growthclub.annualgoals.AnnualGoalArchives.currentYear();
+      if(requestedYear!=null&&requestedYear!=year)throw new ApiException(409,"goals_year_changed","年度已变化，请确认新年度后重新保存，当前内容尚未保存。");
+      if(!(value instanceof List<?> list)||list.size()!=9||list.stream().anyMatch(v->!(v instanceof String)))
+        throw ApiException.badRequest("invalid_input","请提交九个格子的文字内容。");
+      mapper.setAnnualGoals(uid,year,json.write(value));
+    } else mapper.setArchive(uid,kind,json.write(value));
+    return merge(ok(),growth.award(uid,kind,"archive"));
   }
   @Transactional public Map<String,Object> openBox(String badgeKey) {
     requireActiveMember(); String uid=currentUserId(); Map<String,Object> b=mapper.findBadge(badgeKey);

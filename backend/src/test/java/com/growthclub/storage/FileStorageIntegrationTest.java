@@ -180,7 +180,7 @@ class FileStorageIntegrationTest {
           mock(MemberService.class),mock(NotificationService.class),mock(AuditService.class),
           new JsonSupport(new ObjectMapper()),jdbc,props(root));
       Map<String,Object> backup=service.exportBackup();
-      assertEquals("2.3",backup.get("schemaVersion"));
+      assertEquals("2.4",backup.get("schemaVersion"));
       assertTrue(((Map<?,?>)backup.get("tables")).containsKey("gcw_user_prefs"));
       new TransactionTemplate(manager).executeWithoutResult(status->service.restoreBackup(backup));
       assertEquals(1,count("gcw_file_blobs")); assertEquals(1,count("gcw_files"));

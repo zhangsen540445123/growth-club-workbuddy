@@ -1,4 +1,18 @@
 @import "../../styles/base.wxss";
 .service-title{margin:16px 0 10px}
 .search-history,.search-note{margin-top:10px}
+.goals-toolbar{margin-top:8px;min-height:36px}
+.goals-edit{display:flex;align-items:center;gap:4px;padding:0 8px}
+.goal-preview{height:65px;padding:4px;box-sizing:border-box;background:#fff;border:1px solid #dce3d5;border-radius:10px;overflow:hidden;font-size:16px;line-height:1.4;overflow-wrap:anywhere}
+.goal-local{white-space:pre-wrap}
+.goal-line{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;word-break:break-all}
+.goal-completed{color:#859180;text-decoration:line-through}
+.goal-empty{color:#75836e;font-size:12px}
+.goals-status{gap:8px;margin-top:10px;min-height:32px}
+.goals-status .ui-small{flex:1;min-width:0}
+.goals-retry{padding:0 8px;flex:none}
+.goal-detail-mask{position:fixed;inset:0;z-index:3;background:#17271866;display:flex;align-items:center;justify-content:center;padding:20px}
+.goal-detail{width:100%;max-width:420px;box-sizing:border-box;background:#f8f8f2;border-radius:8px;padding:16px}
+.goal-detail-scroll{height:55vh;white-space:pre-wrap;overflow-wrap:anywhere}
+.goal-detail-line{padding:10px 0;line-height:1.6;border-bottom:1px solid #dce3d5}
 :host{display:block}.task-title{margin-top:12px}.other-months{padding:15px 0;width:100%;text-align:left}.feedback-item{margin-top:12px}.announcement-detail{margin-top:14px}.preserve-lines{white-space:pre-wrap}

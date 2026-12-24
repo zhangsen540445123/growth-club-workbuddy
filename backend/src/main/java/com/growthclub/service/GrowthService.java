@@ -92,7 +92,10 @@ public class GrowthService {
       case "archive_goals" -> {
         Map<String,Object> a = readArchive(growthMapper.findArchiveJson(userId));
         Object goals = a.get("goals");
-        yield goals instanceof Collection<?> c && !c.isEmpty();
+        Object years = a.get("goalsByYear");
+        yield years instanceof Map<?,?> m
+          ? m.values().stream().anyMatch(v -> v instanceof Collection<?> c && !c.isEmpty())
+          : goals instanceof Collection<?> c && !c.isEmpty();
       }
       default -> false;
     };
