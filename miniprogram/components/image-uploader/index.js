@@ -11,7 +11,7 @@ function previewUrl(value) {
   return mediaUrl(text);
 }
 
-Component({
+Component({behaviors:[require('../../behaviors/appearance')],
   properties: {
     path: {
       type: String,

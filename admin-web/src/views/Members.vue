@@ -101,5 +101,5 @@ async function migrate(){
 onMounted(()=>{if(route.query.create)intake.value.open('create');else if(route.query.import)intake.value.open('import');});
 </script>
 <style scoped>
-.member-tag-log{background:#fff;border:1px solid var(--line);border-radius:13px;padding:22px;margin-bottom:16px}
+.member-tag-log{background:var(--gcw-legacy-ffffff, #fff);border:1px solid var(--line);border-radius:13px;padding:22px;margin-bottom:16px}
 </style>

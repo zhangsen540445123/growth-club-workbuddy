@@ -36,7 +36,7 @@ public class LocalStorageService implements StorageService {
     String kind = video ? "video" : "image";
     Set<String> allowed = video ? Set.of("video/mp4", "video/webm", "video/quicktime") : Set.of("image/jpeg", "image/png", "image/webp", "image/gif");
     if (!allowed.contains(ct)) throw ApiException.badRequest("invalid_input", video ? "仅支持 MP4/WebM/MOV 视频。" : "仅支持 JPG/PNG/WebP/GIF 图片。");
-    long limit = video ? props.storage().maxVideoBytes() : props.storage().maxImageBytes();
+    long limit = video ? props.storage().maxVideoBytes() : file instanceof com.growthclub.appearance.AppearanceImageFile ? com.growthclub.appearance.ThemeImages.MAX_IMAGE : props.storage().maxImageBytes();
     if (file.getSize() > limit) throw ApiException.badRequest("invalid_input", "上传文件超出大小限制。");
     String original = Optional.ofNullable(file.getOriginalFilename()).orElse(kind).replaceAll("[^A-Za-z0-9._-]", "_");
     if (original.length() > 120) original = original.substring(original.length() - 120);

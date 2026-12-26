@@ -1,4 +1,4 @@
-<view class="card post" id="post-{{post.id}}">
+<view style="{{themeStyle}}" class="{{themePreset==='orange-light-v1.3'?'theme-orange':''}} card post" id="post-{{post.id}}">
   <view wx:if="{{post.pinned}}" class="pin">⌖ 官方置顶</view>
   <view class="row"><view class="avatar">{{avatarText}}</view><view class="grow"><text class="ui-bold">{{author}}</text><view class="muted">{{post.ownerTag||'成长会会员'}} · {{dateText}}{{post.private?' · 私人记录':''}}</view></view><text wx:if="{{post.featured}}" class="pill">精选</text><button class="ui-button postmore" data-action="more" bindtap="emit" aria-label="更多操作"><ui-icon name="chevron" tone="muted"/></button></view>
   <view class="tag"># {{post.tag}}</view><view class="ui-h3">{{post.title}}</view>

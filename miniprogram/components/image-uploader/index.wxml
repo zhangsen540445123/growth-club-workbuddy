@@ -1,4 +1,4 @@
-<view class="uploader">
+<view style="{{themeStyle}}" class="{{themePreset==='orange-light-v1.3'?'theme-orange':''}} uploader">
   <button class="ui-button upload-control {{fileName?'is-selected':''}}" bindtap="choose" disabled="{{busy||disabled}}" aria-label="选择图片">
     <view class="upload-icon"><ui-icon name="image" tone="green" size="22"/></view>
     <view class="upload-copy">

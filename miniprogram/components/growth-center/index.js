@@ -2,7 +2,7 @@ const {request}=require('../../services/request');
 const {toast}=require('../../utils/errorMap');
 const badgeArt=require('../../utils/badge-art');
 const LABELS={course:'课程学习',work:'作业打卡',question:'成长提问',good:'分享报喜',reply:'同伴鼓励',review:'周复盘',restart:'温柔重启',letter:'五年后的信',goals:'年度目标九宫格',vision:'愿景图'};
-Component({
+Component({behaviors:[require('../../behaviors/appearance')],
   properties:{show:{type:Boolean,value:false},state:{type:Object,value:{}},boxMode:{type:Boolean,value:false}},
   data:{screen:'collection',title:'我的成长收藏',score:0,year:0,badges:[],badgeCount:0,boxes:[],ledger:[],selected:{},opening:false},
   observers:{

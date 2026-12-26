@@ -1,13 +1,13 @@
 @import "../../styles/base.wxss";
 :host{display:block}
 .uploader{width:100%}
-.ui-button.upload-control{display:flex;align-items:center;gap:11px;width:100%;min-height:66px;padding:10px 12px;background:#fff;border:1px solid #dce5d6;border-radius:14px;text-align:left;overflow:hidden;box-sizing:border-box;box-shadow:0 4px 14px rgba(59,84,54,.05)}
-.ui-button.upload-control.is-selected{border-color:#c7d7bf;background:#fbfcf8}
-.upload-icon{width:42px;height:42px;border-radius:12px;background:#e7eddf;display:flex;align-items:center;justify-content:center;flex-shrink:0}
+.ui-button.upload-control{display:flex;align-items:center;gap:11px;width:100%;min-height:66px;padding:10px 12px;background:var(--gcw-legacy-ffffff, #fff);border:1px solid var(--gcw-legacy-dce5d6, #dce5d6);border-radius:14px;text-align:left;overflow:hidden;box-sizing:border-box;box-shadow:0 4px 14px var(--gcw-uploadShadow,rgba(59,84,54,.05))}
+.ui-button.upload-control.is-selected{border-color:var(--gcw-legacy-c7d7bf, #c7d7bf);background:var(--gcw-legacy-fbfcf8, #fbfcf8)}
+.upload-icon{width:42px;height:42px;border-radius:12px;background:var(--gcw-legacy-e7eddf, #e7eddf);display:flex;align-items:center;justify-content:center;flex-shrink:0}
 .upload-copy{display:flex;flex-direction:column;flex:1;min-width:0;gap:2px}
-.upload-title{font-size:15px;font-weight:700;line-height:1.35;color:#344b30}
-.upload-hint{font-size:12px;line-height:1.35;color:#71866a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.upload-title{font-size:15px;font-weight:700;line-height:1.35;color:var(--gcw-legacy-344b30, #344b30)}
+.upload-hint{font-size:12px;line-height:1.35;color:var(--gcw-legacy-71866a, #71866a);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .upload-chevron{display:flex;align-items:center;flex-shrink:0}
-.upload-preview-frame{display:flex;justify-content:center;margin-top:10px;background:#fff;border:1px solid #e1e8dc;border-radius:14px;overflow:hidden}
+.upload-preview-frame{display:flex;justify-content:center;margin-top:10px;background:var(--gcw-legacy-ffffff, #fff);border:1px solid var(--gcw-legacy-e1e8dc, #e1e8dc);border-radius:14px;overflow:hidden}
 .upload-preview{display:block;border-radius:12px}
 .upload-remove{margin-top:2px}

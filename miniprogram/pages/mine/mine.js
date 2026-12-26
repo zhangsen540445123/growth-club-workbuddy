@@ -1,8 +1,7 @@
 const memberUi=require('../../behaviors/member-ui');
 const {mediaUrl}=require('../../utils/page');
 const {membership}=require('../../utils/membership');
-Page({
-  behaviors:[memberUi],
+Page({behaviors:[require('../../behaviors/appearance'),memberUi],
   data:{pageKey:'mine',profile:{},avatarUrl:'',roleLabel:'会员',myTab:'动态',myTabs:['动态','成就','档案'],myFilter:'我的动态',myFilters:['我的动态','我的作业','我的收藏'],stats:[],achievements:[],visiblePosts:[],archives:[{key:'letter',icon:'mail',name:'五年后的信'},{key:'vision',icon:'spark',name:'我的愿景图'},{key:'goals',icon:'grid',name:'年度目标九宫格'},{key:'history',icon:'book',name:'我的周复盘'}]},
   onShow:function(){const tb=this.getTabBar&&this.getTabBar();if(tb)tb.setData({selected:'mine'});this.loadMember();},
   applyState:function(st){

@@ -13,6 +13,8 @@ public interface FileMapper {
   int insert(Map<String,Object> row);
   @Select("SELECT " + COLUMNS + " FROM gcw_files f LEFT JOIN gcw_file_blobs b ON b.id=f.blob_id WHERE f.access_key=#{accessKey}")
   Map<String,Object> findByAccessKey(@Param("accessKey") String accessKey);
+  @Select("SELECT " + COLUMNS + " FROM gcw_files f LEFT JOIN gcw_file_blobs b ON b.id=f.blob_id WHERE f.id=#{id}")
+  Map<String,Object> findById(@Param("id") long id);
   @Select("SELECT " + COLUMNS + " FROM gcw_files f LEFT JOIN gcw_file_blobs b ON b.id=f.blob_id WHERE f.storage_path=#{path} LIMIT 1")
   Map<String,Object> findByPath(@Param("path") String path);
   @Delete("DELETE FROM gcw_files WHERE id=#{id}")

@@ -1,4 +1,4 @@
-Component({
+Component({behaviors:[require('../../behaviors/appearance')],
   properties:{state:{type:Object,value:{}},suppressed:{type:Boolean,value:false}},
   data:{course:null,visible:false,seconds:0},
   observers:{state:function(state){

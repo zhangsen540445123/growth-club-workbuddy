@@ -3,10 +3,10 @@
 
 @media(max-width:767px){
   .admin-layout{display:block}
-  .mobile-toolbar{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 16px;background:#edf1e7;border-bottom:1px solid var(--line)}
+  .mobile-toolbar{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 16px;background:var(--gcw-legacy-edf1e7, #edf1e7);border-bottom:1px solid var(--line)}
   .mobile-toolbar strong{font-size:15px;line-height:1.4}
   .mobile-toolbar .icon-button,.mobile-nav-close{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;flex:none;padding:0;background:transparent}
-  .mobile-nav-backdrop{display:block;position:fixed;inset:0;z-index:50;background:#263a2860}
+  .mobile-nav-backdrop{display:block;position:fixed;inset:0;z-index:50;background:var(--gcw-legacy-263a2860, #263a2860)}
   .admin-layout>aside{width:min(300px,86vw);z-index:60;padding:20px 16px calc(24px + env(safe-area-inset-bottom));transform:translateX(-105%);visibility:hidden;transition:transform .2s ease}
   .admin-layout>aside.nav-open{transform:translateX(0);visibility:visible}
   .admin-layout>aside .brand{padding-right:38px;margin-bottom:18px}

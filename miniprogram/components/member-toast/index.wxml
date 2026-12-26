@@ -1,1 +1,1 @@
-<view wx:for="{{items}}" wx:key="id" class="toast">{{item.title}}</view>
+<view style="{{themeStyle}}" wx:for="{{items}}" wx:key="id" class="{{themePreset==='orange-light-v1.3'?'theme-orange':''}} toast">{{item.title}}</view>

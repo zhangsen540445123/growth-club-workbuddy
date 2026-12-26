@@ -1,6 +1,6 @@
 const {request}=require('../../services/request');const {toast}=require('../../utils/errorMap');
 const badgeArt=require('../../utils/badge-art');
-Component({
+Component({behaviors:[require('../../behaviors/appearance')],
   properties:{reward:{type:Object,value:{}},state:{type:Object,value:{}}},
   data:{stage:'',badge:{},nextLabel:'收入我的收藏',badgeIds:[],boxKeys:[],confetti:[],opening:false},
   observers:{
@@ -11,7 +11,7 @@ Component({
   lifetimes:{detached:function(){clearTimeout(this.celebrationTimer);}},
   methods:{
     noop:function(){},
-    pieces:function(n){const colors=['#e88943','#78966d','#e8c382','#d8a5a0'];return Array.from({length:n},function(_,i){const a=i*2.399,r=110+(i%8)*24;return {id:i,style:'--x:'+Math.cos(a)*r+'px;--y:'+Math.sin(a)*r+'px;--r:'+i*71+'deg;--c:'+colors[i%4]};});},
+    pieces:function(n){const tokens=this.data.themeTokens||{},colors=[tokens.brand||'#e88943',tokens.bar||'#78966d','#e8c382','#d8a5a0'];return Array.from({length:n},function(_,i){const a=i*2.399,r=110+(i%8)*24;return {id:i,style:'--x:'+Math.cos(a)*r+'px;--y:'+Math.sin(a)*r+'px;--r:'+i*71+'deg;--c:'+colors[i%4]};});},
     next:function(){const ids=this.data.badgeIds,boxes=this.data.boxKeys;if(ids.length){const key=ids[0],b=(this.data.state.badgeCatalog||[]).find(b=>(b.key||b.badgeKey)===key)||{};this.setData({stage:'award',badgeIds:ids.slice(1),nextLabel:ids.length>1?'下一枚徽章':boxes.length?'还有一份惊喜':'收入我的收藏',badge:Object.assign(badgeArt.view(b),{description:b.description||b.requirement||'',hidden:!!b.hidden}),confetti:this.pieces(36)});}else if(boxes.length)this.setData({stage:'box'});else this.close();},
     imageError:function(){const b=this.data.badge;if(b.art!==b.fallbackArt)this.setData({'badge.art':b.fallbackArt});},
     close:function(){clearTimeout(this.celebrationTimer);this.setData({stage:''});this.triggerEvent('close');},

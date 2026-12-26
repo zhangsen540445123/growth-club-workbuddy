@@ -1,0 +1,45 @@
+:root{--ink:var(--gcw-legacy-3b5436,#3b5436);--sage:var(--gcw-legacy-78966d,#78966d);--bg:var(--gcw-bg,#f8f8f2);--soft:var(--gcw-soft,#e7eddf);--line:var(--gcw-line,#e1e7da);--orange:var(--gcw-legacy-e88943,#e88943)}
+body{font-size:var(--gcw-admin-bodyFontSize,14px);line-height:var(--gcw-admin-bodyLineHeight,1.65)}
+h1{font-size:var(--gcw-admin-headingSize,26px)}
+button{border-radius:var(--gcw-admin-buttonRadius,8px)}
+.card,.member-tag-log{border-radius:var(--gcw-admin-panelRadius,13px);padding:var(--gcw-admin-panelPadding,22px)}
+.primary{background:var(--gcw-brand,#3b5436);color:var(--gcw-onBrand,#fff)}
+input[type=checkbox],input[type=radio],progress{accent-color:var(--gcw-brand,#3b5436)}
+button:disabled{cursor:not-allowed;opacity:.55}
+.error{color:var(--gcw-danger,#965e50)}
+.danger{color:var(--gcw-danger,#965e50);background:var(--gcw-dangerBg,#f4e5e1)}
+@media(min-width:851px){.admin-layout>aside{width:var(--gcw-admin-sidebarWidth,238px)}.admin-layout>main{margin-left:var(--gcw-admin-sidebarWidth,238px)}}
+html[data-theme="orange-light-v1.3"]{color:var(--gcw-body);background:var(--gcw-bg)}
+html[data-theme="orange-light-v1.3"] body{font-family:system-ui,"PingFang SC","Microsoft YaHei",sans-serif;color:var(--gcw-body)}
+html[data-theme="orange-light-v1.3"] :is(h1,h2,h3,.brand b){color:var(--gcw-title);letter-spacing:0}
+html[data-theme="orange-light-v1.3"] h2{font-size:19px;font-weight:600}
+html[data-theme="orange-light-v1.3"] h3{font-size:16px;font-weight:600}
+html[data-theme="orange-light-v1.3"] :is(small,.muted){font-size:13px}
+html[data-theme="orange-light-v1.3"] .admin-layout>aside{padding-left:16px;padding-right:16px}
+html[data-theme="orange-light-v1.3"] :is(.section,.bottom){color:var(--gcw-meta);letter-spacing:0}
+html[data-theme="orange-light-v1.3"] :is(.nav,button){min-height:44px}
+html[data-theme="orange-light-v1.3"] .nav{color:var(--gcw-body)}
+html[data-theme="orange-light-v1.3"] .nav.active{background:var(--gcw-active);color:var(--gcw-title);font-weight:600}
+html[data-theme="orange-light-v1.3"] button:hover:enabled{filter:none;background:var(--gcw-active)}
+html[data-theme="orange-light-v1.3"] .primary:hover:enabled{background:var(--gcw-brand);filter:brightness(.96)}
+html[data-theme="orange-light-v1.3"] .metric{font-size:32px;color:var(--gcw-brand)}
+html[data-theme="orange-light-v1.3"] :is(td,th){padding:12px 10px;min-height:40px;border-color:var(--gcw-line)}
+html[data-theme="orange-light-v1.3"] .table-scroll{overflow-x:auto;max-width:100%}
+html[data-theme="orange-light-v1.3"] a{color:var(--gcw-link)}
+html[data-theme="orange-light-v1.3"] :is(button,input,select,textarea,a):focus-visible{outline:2px solid var(--gcw-link);outline-offset:3px}
+html[data-theme="orange-light-v1.3"] .bar{background:var(--gcw-active)}
+html[data-theme="orange-light-v1.3"] button{background:var(--gcw-soft);color:var(--gcw-action)}
+html[data-theme="orange-light-v1.3"] .primary{background:var(--gcw-brand);color:var(--gcw-onBrand)}
+html[data-theme="orange-light-v1.3"] button:disabled{background:var(--gcw-bg);color:var(--gcw-meta);opacity:1}
+html[data-theme="orange-light-v1.3"] .login-page{font-size:var(--gcw-admin-bodyFontSize);line-height:var(--gcw-admin-bodyLineHeight)}
+html[data-theme="orange-light-v1.3"] .login-page h1{font-size:var(--gcw-admin-headingSize)}
+html[data-theme="orange-light-v1.3"] .brand i{background:var(--gcw-brand);color:var(--gcw-onBrand)}
+html[data-theme="orange-light-v1.3"] .danger{background:var(--gcw-dangerBg);color:var(--gcw-danger)}
+html[data-theme="orange-light-v1.3"] .nav{background:transparent;color:var(--gcw-body)}
+html[data-theme="orange-light-v1.3"] .nav.active{background:var(--gcw-active);color:var(--gcw-title)}
+html[data-theme="orange-light-v1.3"] .cg-done{background:var(--gcw-cool);color:var(--gcw-link);border-radius:8px;padding:4px 10px}
+html[data-theme="orange-light-v1.3"] .cg-todo{background:var(--gcw-line);color:var(--gcw-meta);border-radius:8px;padding:4px 10px}
+html[data-theme="orange-light-v1.3"] .pending-question{background:var(--gcw-month)}
+@media(min-width:768px) and (max-width:1100px){html[data-theme="orange-light-v1.3"] .admin-layout>aside{width:175px;padding:16px 10px}html[data-theme="orange-light-v1.3"] .admin-layout>main{margin-left:175px}}
+@media(max-width:767px){.admin-main .card,.admin-main .member-tag-log{padding:min(var(--gcw-admin-panelPadding,16px),16px)}html[data-theme="orange-light-v1.3"] .admin-main .metric{font-size:28px}html[data-theme="orange-light-v1.3"] .admin-main h1{font-size:var(--gcw-admin-headingSize,20px)}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}

@@ -10,7 +10,7 @@ function moreItems(post,state){
   if(!p.private)items.push({action:'share',icon:'share',label:'分享'},{action:'link',icon:'link',label:'复制链接（仅内部）'});
   return items;
 }
-Component({
+Component({behaviors:[require('../../behaviors/appearance')],
   properties:{show:{type:Boolean,value:false},mode:{type:String,value:'more'},post:{type:Object,value:{}},state:{type:Object,value:{}}},
   data:{screen:'more',items:[],title:'更多',tags:[],tagIndex:0,hint:'',saving:false,imagePath:'',canvasWidth:750,canvasHeight:800},
   observers:{'show,mode,post,state':function(show,mode,post,state){
@@ -63,7 +63,7 @@ Component({
               const ctx=canvas.getContext('2d'),plan=artwork.layout(ctx,post);
               if(plan.height>16000)throw Error('内容太长，暂时无法生成单张图片，请分段分享');
               canvas.width=plan.width;canvas.height=plan.height;
-              that.setData({canvasWidth:plan.width,canvasHeight:plan.height});artwork.draw(ctx,post,that.data.state,plan);
+              that.setData({canvasWidth:plan.width,canvasHeight:plan.height});artwork.draw(ctx,post,that.data.state,plan,require('../../services/appearance').snapshot());
               wx.canvasToTempFilePath({canvas:canvas,width:plan.width,height:plan.height,destWidth:plan.width,destHeight:plan.height,fileType:'png',success:function(r){
                 if(token===getToken()&&generation===that.generation)that.setData({imagePath:r.tempFilePath});resolve();
               },fail:reject},that);

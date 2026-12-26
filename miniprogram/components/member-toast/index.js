@@ -1,6 +1,6 @@
 const toast=require('../../utils/toast');
 
-Component({
+Component({behaviors:[require('../../behaviors/appearance')],
   data:{items:[]},
   lifetimes:{
     attached:function(){

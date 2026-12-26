@@ -1,4 +1,4 @@
-Component({
+Component({behaviors:[require('../../behaviors/appearance')],
   properties:{title:{type:String,value:'成长会'},year:{type:Number,value:0},score:{type:Number,value:0},unread:{type:Boolean,value:false}},
   data:{platformHeight:44,currentYear:new Date().getFullYear()},
   lifetimes:{

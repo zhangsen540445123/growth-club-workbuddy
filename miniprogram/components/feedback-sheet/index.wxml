@@ -1,4 +1,4 @@
-<view wx:if="{{show}}" class="sheet-mask" catchtap="close">
+<view style="{{themeStyle}}" wx:if="{{show}}" class="{{themePreset==='orange-light-v1.3'?'theme-orange':''}} sheet-mask" catchtap="close">
   <view class="sheet {{mode==='review'?'review-sheet':''}}" style="{{mode==='review'&&keyboardHeight?'max-height:calc(100vh - '+keyboardHeight+'px - 12px)':''}}" catchtap="noop">
     <view class="handle"></view>
     <view class="row between sheet-title"><view class="ui-h2">{{title}}</view><button class="ui-button sheet-close" disabled="{{saving}}" bindtap="close"><ui-icon name="x"/></button></view>

@@ -6,6 +6,6 @@
 .feed-notice{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .feed-notice>.ui-button{flex-shrink:0}
 .service-links{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-bottom:16px}
-.ui-button.service-link{display:flex;align-items:center;gap:8px;min-height:48px;padding:8px 0;text-align:left;font-size:14px;border-bottom:1px solid #e5e9df}
+.ui-button.service-link{display:flex;align-items:center;gap:8px;min-height:48px;padding:8px 0;text-align:left;font-size:14px;border-bottom:1px solid var(--gcw-legacy-e5e9df, #e5e9df)}
 .service-link .grow{overflow-wrap:anywhere}
 @media(max-width:360px){.tabs-inner{gap:12px}}

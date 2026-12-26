@@ -2,6 +2,7 @@ const { ensureLogin, getPending, storePending, clearPending } = require('./servi
 const { getToken, setToken } = require('./services/request');
 const identityStore = require('./utils/identityStore');
 const { createPoller } = require('./utils/poller');
+const appearance = require('./services/appearance');
 
 App({
   globalData: {
@@ -15,6 +16,7 @@ App({
   },
   refreshSequence: 0,
   onLaunch: function (options) {
+    appearance.init();
     this.capturePostTarget(options);
     this.restoreState();
     const pending = getPending();
@@ -27,6 +29,7 @@ App({
     if (/^\d+$/.test(String(post||''))) this.globalData.postTarget=String(post);
   },
   onShow: function (options) {
+    appearance.start();
     this.capturePostTarget(options);
     const app = this;
     if (!this.statePoller) this.statePoller = createPoller(function () {
@@ -44,7 +47,7 @@ App({
     });
     this.statePoller.start();
   },
-  onHide: function () { if (this.statePoller) this.statePoller.stop(); },
+  onHide: function () { appearance.stop(); if (this.statePoller) this.statePoller.stop(); },
   restoreState: function () {
     if (!getToken()) {
       this.globalData.state = null;

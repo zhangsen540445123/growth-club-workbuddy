@@ -142,7 +142,7 @@ public class MemberService {
       case "manage_questions"->"管理答疑"; case "manage_feedback"->"管理成长反馈"; case "manage_rules"->"管理生长值规则";
       case "manage_review_template"->"管理周复盘模板"; case "manage_roles"->"管理角色权限"; case "export_backup"->"导出与恢复备份";
       case "view_logs"->"查看操作日志"; case "publish_team_post"->"发布团队动态"; case "manage_years"->"管理年度";
-      case "rebind_identity"->"换绑会员身份"; case "export_csv"->"导出 CSV"; default->key;
+        case "rebind_identity"->"换绑会员身份"; case "export_csv"->"导出 CSV"; case "manage_appearance"->"管理外观与皮肤"; default->key;
     };
   }
 

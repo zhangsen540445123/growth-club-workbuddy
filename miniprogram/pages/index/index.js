@@ -3,8 +3,7 @@ const model=require('../../utils/ui-model');
 const {request,getToken}=require('../../services/request');
 const {toast}=require('../../utils/errorMap');
 
-Page({
-  behaviors:[memberUi],
+Page({behaviors:[require('../../behaviors/appearance'),memberUi],
   data:{pageKey:'home',posts:[],visiblePosts:[],categories:['全部'],filter:'全部',query:'',searchScope:'all',hasMore:false,loadingMore:false,page:1,searching:false},
   onLoad:function(q){if(q&&/^\d+$/.test(q.post||''))getApp().globalData.postTarget=q.post;},
   onShow:function(){const tb=this.getTabBar&&this.getTabBar();if(tb)tb.setData({selected:'home'});this.loadMember();},

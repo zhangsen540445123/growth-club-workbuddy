@@ -4,7 +4,7 @@ export const pagePermissions={
   '/questions':['manage_questions'], '/review-questions':['manage_review_template'], '/stats':['view_course_stats'],
   '/community':['moderate_post','publish_team_post'], '/notices':['publish_announcement'],
   '/coach':['manage_years'], '/group':['manage_years'], '/feedback':['manage_feedback'],
-  '/system':['export_backup'], '/years':['manage_years'], '/tags':['manage_tags'],
+  '/system':['export_backup'], '/years':['manage_years'], '/tags':['manage_tags'], '/appearance':['manage_appearance'],
   '/permissions':['manage_roles'], '/staff-accounts':['manage_roles'], '/rules':['manage_rules'], '/badges':['manage_rules'], '/logs':['view_logs']
 };
 export function can(state,key) { return state?.role==='admin'||!!state?.enums?.permissions?.mine?.[key]; }

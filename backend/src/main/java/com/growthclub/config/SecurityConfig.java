@@ -36,6 +36,7 @@ public class SecurityConfig {
         .requestMatchers(HttpMethod.GET, "/media/stream/*").permitAll()
         .requestMatchers(HttpMethod.HEAD, "/media/stream/*").permitAll()
         .requestMatchers(HttpMethod.GET, "/files/public/**").permitAll()
+        .requestMatchers(HttpMethod.GET, "/appearance/active", "/appearance/builtin/*/*.png", "/appearance/icons/*.png").permitAll()
         .requestMatchers("/admin/**").hasRole("STAFF")
         .requestMatchers("/member/**").hasRole("MEMBER")
         .anyRequest().authenticated())

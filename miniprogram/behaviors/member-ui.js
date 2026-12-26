@@ -15,6 +15,7 @@ module.exports=Behavior({
     getPhone:function(e){const detail=e.detail||{},that=this;if(!detail.code){require('../services/auth').handlePhoneAuthFailure(detail);return;}wx.showLoading({title:'认领会员中...'});require('../services/auth').bindPhone(detail.code).then(function(r){wx.hideLoading();if(r&&r.state){getApp().globalData.state=r.state;store.cacheState(r.state);that.acceptLogin(r);}else that.loadMember();wx.showToast({title:'登录成功',icon:'success'});}).catch(function(err){wx.hideLoading();toast(err);});},
     refresh:function(){const that=this,app=getApp();if(app.invalidateRefresh)app.invalidateRefresh();return app.refreshState().then(function(st){if(st)that.acceptLogin({state:st});else return that.loadMember();}).catch(toast);},
     pullDownRefresh:function(){
+      require('../services/appearance').refresh(true);
       if(this.pullRefreshTask)return this.pullRefreshTask;
       const that=this;
       this.pullRefreshTask=Promise.resolve().then(function(){return that.refresh();}).catch(toast).finally(function(){

@@ -4,7 +4,7 @@ const {monday,ymd}=require('../../utils/date');
 const {readDrafts,writeDraft,clearDraft}=require('../../utils/identityStore');
 const {createReviewDraftSync}=require('../../utils/review-draft-sync');
 
-Component({
+Component({behaviors:[require('../../behaviors/appearance')],
   lifetimes:{
     attached:function(){
       const that=this;

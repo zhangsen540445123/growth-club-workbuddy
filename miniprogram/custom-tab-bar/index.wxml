@@ -1,6 +1,6 @@
-<view wx:if="{{!overlayOpen}}" class="tabbar">
+<view style="{{themeStyle}}" wx:if="{{!overlayOpen}}" class="{{themePreset==='orange-light-v1.3'?'theme-orange':''}} tabbar">
   <button wx:for="{{list}}" wx:key="key" class="ui-button tab {{item.key===selected?'active':''}}" data-key="{{item.key}}" bindtap="onTap">
-    <view wx:if="{{item.key==='plus'}}" class="plus"><ui-icon name="plus" tone="white" size="{{22}}"/></view>
+    <view wx:if="{{item.key==='plus'}}" class="plus"><ui-icon name="plus" tone="white" role="add" size="{{22}}"/></view>
     <block wx:else>
       <view class="tab-icon"><ui-icon name="{{item.icon}}" tone="{{item.key===selected?'green':'tab'}}" size="{{item.size||21}}"/></view>
       <text class="tab-label">{{item.text}}</text>

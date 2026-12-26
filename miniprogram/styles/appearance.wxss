@@ -1,0 +1,56 @@
+.safe-page{color:var(--gcw-body,#293a2a);font-size:var(--gcw-member-bodyFontSize,16px);line-height:var(--gcw-member-bodyLineHeight,1.6)}
+.ui-h1{font-size:var(--gcw-member-headingSize,23px);letter-spacing:0}
+.eyebrow{letter-spacing:0}
+.page-content{padding-left:var(--gcw-member-contentPadding,14px);padding-right:var(--gcw-member-contentPadding,14px)}
+.card{border-radius:var(--gcw-member-cardRadius,16px);padding:var(--gcw-member-cardPadding,16px)}
+.primary{background:var(--gcw-brand,#3b5436);color:var(--gcw-onBrand,#fff);border-radius:var(--gcw-member-buttonRadius,12px)}
+.secondary{background:var(--gcw-soft,#e7eddf);color:var(--gcw-action,#3b5436);border-radius:var(--gcw-member-buttonRadius,10px)}
+.sheet{border-top-left-radius:var(--gcw-member-sheetRadius,24px);border-top-right-radius:var(--gcw-member-sheetRadius,24px)}
+.bar{height:var(--gcw-member-progressHeight,5px)}
+.link,.reply .ui-bold{color:var(--gcw-link,#3b5436)}
+.theme-orange .tag{color:var(--gcw-link)}
+.post-body{font-size:var(--gcw-member-bodyFontSize,16px);line-height:var(--gcw-member-bodyLineHeight,1.8)}
+.theme-orange .tabs{gap:18px}
+.theme-orange .tabs .active{border-color:transparent;box-shadow:inset 0 -3px var(--gcw-brand);color:var(--gcw-title);font-weight:600}
+.theme-orange .sheet{background:var(--gcw-card)}
+.theme-orange .reply{padding:10px 12px;font-size:14px;background:var(--gcw-side)}
+.theme-orange .hero{background:var(--gcw-month)}
+.theme-orange.top{padding-left:16px;padding-right:16px}
+.theme-orange .services .ui-button{border:1px solid var(--gcw-line)}
+.theme-orange .growth-summary{background:linear-gradient(130deg,var(--gcw-month),var(--gcw-soft))}
+.theme-orange .tabs .ui-button{color:var(--gcw-meta)}
+.theme-orange .tabs .active{color:var(--gcw-title)}
+.theme-orange .circle.done{background:var(--gcw-brand);border-color:var(--gcw-brand)}
+.theme-orange .tab.active .tab-icon{background:transparent}
+.theme-orange .plus{width:46px;height:46px;background:var(--gcw-bar);color:var(--gcw-action)}
+.theme-orange.tabbar{background:var(--gcw-card)}
+.theme-orange .ui-h1,.theme-orange .ui-h2,.theme-orange .ui-h3{color:var(--gcw-title);letter-spacing:0}
+.theme-orange .ui-h2:not(.growth-score){font-size:19px;font-weight:600}
+.theme-orange .ui-h3{font-size:16px;font-weight:600}
+.theme-orange .eyebrow{font-size:13px}
+.theme-orange .status,.theme-orange .questionstatus,.theme-orange .draftstatus{font-size:13px;color:var(--gcw-meta)}
+.theme-orange .card,.theme-orange.card{box-shadow:0 1px 2px var(--gcw-cardShadow)}
+.theme-orange.top{background:var(--gcw-headerBackground)}
+.theme-orange .ui-input,.theme-orange .ui-textarea,.theme-orange .select-control{color:var(--gcw-title)}
+.theme-orange.celebrate .message{box-shadow:0 10px 70px var(--gcw-celebrateShadow)}
+.theme-orange.safe-page{box-shadow:none}
+.theme-orange.toast{background:var(--gcw-title);color:var(--gcw-onBrand)}
+.theme-orange .plus{color:var(--gcw-addInk);box-shadow:0 4px 14px var(--gcw-addShadow)}
+.theme-orange .hero.compact{padding:var(--gcw-member-cardPadding,16px)}
+.theme-orange .bar{background:var(--gcw-active);border-radius:4px}
+.theme-orange .bar-fill{background:var(--gcw-bar);border-radius:4px}
+.theme-orange .pill{background:var(--gcw-cool);color:var(--gcw-link)}
+.theme-orange .primary{color:var(--gcw-onBrand)}
+.theme-orange .secondary{color:var(--gcw-action)}
+.theme-orange .ui-button:disabled{background:var(--gcw-bg);color:var(--gcw-meta)}
+.theme-orange .reentry{border-left-color:var(--gcw-brand)}
+.theme-orange .months .active{background:var(--gcw-brand);color:var(--gcw-onBrand)}
+.theme-orange .notice{background:var(--gcw-month);color:var(--gcw-action)}
+.theme-orange .avatar{color:var(--gcw-action);background:var(--gcw-soft)}
+.theme-orange .postmore{color:var(--gcw-meta);background:var(--gcw-bg)}
+.theme-orange .announcement{background:var(--gcw-month);color:var(--gcw-body);border-radius:10px}
+.theme-orange .tabs-inner{gap:18px}
+.theme-orange .medal.locked{opacity:.42}
+.theme-orange .gift{background:var(--gcw-side)}
+.theme-orange .lessonvideo{background:var(--gcw-title)}
+@media(max-width:360px){.page-content{padding-left:min(var(--gcw-member-contentPadding,10px),16px);padding-right:min(var(--gcw-member-contentPadding,10px),16px)}}

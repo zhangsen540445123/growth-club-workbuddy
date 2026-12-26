@@ -1,8 +1,7 @@
 const memberUi=require('../../behaviors/member-ui');const model=require('../../utils/ui-model');const {request}=require('../../services/request');const {toast}=require('../../utils/errorMap');
 const {playback}=require('../../services/media-playback');
 function videoTime(value){value=Math.max(0,Math.floor(Number(value)||0));return Math.floor(value/60)+':'+String(value%60).padStart(2,'0');}
-Page({
-  behaviors:[memberUi],
+Page({behaviors:[require('../../behaviors/appearance'),memberUi],
   data:{pageKey:'detail',id:0,course:{},assignmentText:'',done:false,myPostId:0,workFilter:'伙伴作业',workTabs:['伙伴作业','精选作业','我的作业'],visiblePosts:[],videoShow:false,videoPosition:0,videoHeight:150,videoPlaying:false,videoMuted:false,videoFailed:false,videoControlsVisible:true,videoCurrentText:'0:00',videoDurationText:'0:00',videoSeekValue:0,videoMenu:'',videoRate:1,videoRates:[0.25,0.5,0.75,1,1.25,1.5,1.75,2],videoRateScroll:48},
   onLoad:function(q){const postId=Number(q.postId)||0;this.notificationPostId=postId;this.autoPlay=q.play==='1';this.setData({id:Number(q.id)||0,workFilter:postId?'我的作业':'伙伴作业'});},
   onShow:function(){this.loadMember();if(this.data.videoShow)this.refreshVideoAddress(false);},

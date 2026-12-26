@@ -5,7 +5,7 @@ const { saveAvatar: persistAvatar } = require('../../services/avatar');
 const { handlePhoneAuthFailure } = require('../../services/auth');
 const {membership}=require('../../utils/membership');
 
-Component({
+Component({behaviors:[require('../../behaviors/appearance')],
   properties: { show: { type: Boolean, value: false }, state: { type: Object, value: {} } },
   data: { name: '', avatar: '', initial: '我', avatarPath: '', phone: '', role: '会员', saving: false, avatarUploading: false,staff:false,memberYear:'',joinedYear:'',memberYears:'',displayTag:'',customTag:'',ornament:null,badgeEnabled:true,tagSaving:false,prefSaving:false },
   observers: {

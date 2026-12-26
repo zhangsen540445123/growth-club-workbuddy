@@ -10,7 +10,7 @@ function maskPhone(phone) {
   return /^1\d{10}$/.test(value) ? value.slice(0, 3) + '****' + value.slice(7) : value;
 }
 
-Page({
+Page({behaviors:[require('../../behaviors/appearance')],
   data: {
     bound: false,
     authReady: false,

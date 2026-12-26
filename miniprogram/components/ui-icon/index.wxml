@@ -1,1 +1,1 @@
-<image class="icon" src="{{src}}" mode="aspectFit" style="width:{{size}}px;height:{{size}}px"/>
+<view wx:if="{{atlasStyle}}" class="icon" style="width:{{size}}px;height:{{size}}px;{{atlasStyle}}"></view><image wx:else class="icon" src="{{src}}" mode="aspectFit" style="width:{{size}}px;height:{{size}}px"/>
