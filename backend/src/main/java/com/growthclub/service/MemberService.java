@@ -20,6 +20,7 @@ public class MemberService {
   private final FileMapper fileMapper;
   private final WeChatClient wechatClient;
   private final JsonSupport json;
+  @org.springframework.beans.factory.annotation.Autowired private com.growthclub.badges.BadgeThemeService badgeThemes;
 
   public MemberService(MemberMapper mapper, IdentityMapper identityMapper, GrowthService growth,
                        NotificationMapper notificationMapper, FileMapper fileMapper,
@@ -73,7 +74,8 @@ public class MemberService {
     out.put("activity",myActivity(uid));
     out.put("game",myGame(uid));
     out.put("notifications",myNotifications(uid));
-    out.put("badgeCatalog",Maps.camelList(mapper.listEnabledBadges()));
+    if(badgeThemes!=null)out.putAll(badgeThemes.memberProjection());
+    else out.put("badgeCatalog",Maps.camelList(mapper.listEnabledBadges()));
     out.put("rules",myRules());
     out.put("letter",textArchive(profile,"letter"));
     out.put("vision",textArchive(profile,"vision"));

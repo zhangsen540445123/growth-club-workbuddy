@@ -23,7 +23,7 @@ module.exports=Behavior({
       });
       return this.pullRefreshTask;
     },
-    openPanel:function(panel){if(!this.data.bound)return this.login();this.setData({uiPanel:panel});},
+    openPanel:function(panel){if(!this.data.bound)return this.login();this.setData({uiPanel:panel});if(panel==='growth')this.refresh();},
     openPlus:function(){this.openPanel('plus');},openGrowth:function(){this.openPanel('growth');},openNotifications:function(){this.openPanel('notifications');},openSearch:function(){this.openPanel('search');},openReview:function(){this.openPanel('review');},openFeedback:function(){this.openPanel('feedback');},openQuestion:function(){this.openPanel('question');},
     overlayVisibility:function(e){const bar=this.getTabBar&&this.getTabBar()||this.selectComponent&&this.selectComponent('#detail-tab-bar');if(bar)bar.setData({overlayOpen:!!(e.detail&&e.detail.open)});},
     openService:function(e){const service=e.currentTarget.dataset.service;if(service==='coach'||service==='group')this.openPanel(service);},
