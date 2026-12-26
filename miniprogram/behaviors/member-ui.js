@@ -14,6 +14,15 @@ module.exports=Behavior({
     login:function(){if(this.data.loginBusy)return;const that=this;this.setData({loginBusy:true});getApp().login(true).then(function(r){that.acceptLogin(r);if(r&&r.requiresPhone){wx.showToast({title:'微信授权成功，请继续授权手机号',icon:'none',duration:2500});return;}if(r&&r.requiresLogin)return;wx.showToast({title:'登录成功',icon:'success'});}).catch(function(e){that.loginFailure(e);});},
     getPhone:function(e){const detail=e.detail||{},that=this;if(!detail.code){require('../services/auth').handlePhoneAuthFailure(detail);return;}wx.showLoading({title:'认领会员中...'});require('../services/auth').bindPhone(detail.code).then(function(r){wx.hideLoading();if(r&&r.state){getApp().globalData.state=r.state;store.cacheState(r.state);that.acceptLogin(r);}else that.loadMember();wx.showToast({title:'登录成功',icon:'success'});}).catch(function(err){wx.hideLoading();toast(err);});},
     refresh:function(){const that=this,app=getApp();if(app.invalidateRefresh)app.invalidateRefresh();return app.refreshState().then(function(st){if(st)that.acceptLogin({state:st});else return that.loadMember();}).catch(toast);},
+    pullDownRefresh:function(){
+      if(this.pullRefreshTask)return this.pullRefreshTask;
+      const that=this;
+      this.pullRefreshTask=Promise.resolve().then(function(){return that.refresh();}).catch(toast).finally(function(){
+        that.pullRefreshTask=null;
+        wx.stopPullDownRefresh();
+      });
+      return this.pullRefreshTask;
+    },
     openPanel:function(panel){if(!this.data.bound)return this.login();this.setData({uiPanel:panel});},
     openPlus:function(){this.openPanel('plus');},openGrowth:function(){this.openPanel('growth');},openNotifications:function(){this.openPanel('notifications');},openSearch:function(){this.openPanel('search');},openReview:function(){this.openPanel('review');},openFeedback:function(){this.openPanel('feedback');},openQuestion:function(){this.openPanel('question');},
     overlayVisibility:function(e){const bar=this.getTabBar&&this.getTabBar()||this.selectComponent&&this.selectComponent('#detail-tab-bar');if(bar)bar.setData({overlayOpen:!!(e.detail&&e.detail.open)});},

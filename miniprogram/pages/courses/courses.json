@@ -1,5 +1,7 @@
 {
   "navigationBarTitleText": "课程",
+  "enablePullDownRefresh": true,
+  "backgroundTextStyle": "dark",
   "usingComponents": {
     "continue-learning": "/components/continue-learning/index",
     "ui-icon": "/components/ui-icon/index",
