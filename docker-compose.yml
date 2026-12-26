@@ -85,7 +85,7 @@ services:
       growth-club-backend:
         condition: service_started
     ports:
-      - "${ENTRY_PORT:-41000}:80"
+      - "${ENTRY_BIND_IP:-127.0.0.1}:${ENTRY_PORT:-41000}:80"
     volumes:
       - type: bind
         source: ${MEDIA_HOST_PATH:-/mnt/vdb1/app/growth-club-workbuddy/media}/blobs
