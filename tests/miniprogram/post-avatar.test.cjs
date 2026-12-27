@@ -15,7 +15,7 @@ function card(){
     }
   });
   const instance={data:{...definition.data},setData(value){Object.assign(this.data,value);}};
-  return {instance,update(post,selfId='self',name='本人昵称'){definition.observers['post,selfId,displayName,courses'].call(instance,post,selfId,name,[]);}};
+  return {instance,update(post,selfId='self',name='本人昵称'){definition.observers['post,selfId,displayName,courses,draft'].call(instance,post,selfId,name,[],'');}};
 }
 
 test('own historical post uses the author avatar and current display name',()=>{
