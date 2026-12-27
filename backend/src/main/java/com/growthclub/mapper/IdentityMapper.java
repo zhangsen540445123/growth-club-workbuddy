@@ -26,7 +26,7 @@ public interface IdentityMapper {
   @Update("UPDATE gcw_profiles SET custom_tag=#{tag},updated_at=NOW(3) WHERE user_id=#{userId} AND role IN ('admin','operator','assistant')")
   int updateCustomTag(@Param("userId") String userId,@Param("tag") String tag);
 
-  @Select("SELECT role,joined_year AS joinedYear,custom_tag AS customTag FROM gcw_profiles WHERE user_id=#{userId} UNION ALL SELECT COALESCE(p.role,a.role) AS role,p.joined_year AS joinedYear,p.custom_tag AS customTag FROM sys_admin_users a LEFT JOIN gcw_profiles p ON p.user_id=a.linked_profile_user_id WHERE CONCAT('admin:',a.id)=#{userId} LIMIT 1")
+  @Select("SELECT role,joined_year AS joinedYear,custom_tag AS customTag,avatar,avatar_url AS avatarUrl FROM gcw_profiles WHERE user_id=#{userId} UNION ALL SELECT COALESCE(p.role,a.role) AS role,p.joined_year AS joinedYear,p.custom_tag AS customTag,p.avatar,p.avatar_url AS avatarUrl FROM sys_admin_users a LEFT JOIN gcw_profiles p ON p.user_id=a.linked_profile_user_id WHERE CONCAT('admin:',a.id)=#{userId} LIMIT 1")
   Map<String,Object> findAuthorIdentity(@Param("userId") String userId);
   @Select("SELECT user_id AS userId, member_no AS memberNo, display_name AS displayName, avatar, avatar_url AS avatarUrl, role, status, valid_from AS validFrom, valid_until AS validUntil, group_no AS groupNo, joined_year AS joinedYear, member_year AS memberYear, custom_tag AS customTag, rights, contact, archive, created_at AS createdAt, updated_at AS updatedAt FROM gcw_profiles WHERE user_id=#{userId}")
   Map<String,Object> findProfileByUserId(@Param("userId") String userId);

@@ -194,12 +194,19 @@ public class MemberService {
   }
   public List<Map<String,Object>> postProjection(List<Map<String,Object>> rows,String uid) {
     List<Map<String,Object>> out=new ArrayList<>();
+    Map<String,Map<String,Object>> authors=new HashMap<>();
     for (Map<String,Object> p: rows) {
       Map<String,Object> x=new LinkedHashMap<>(); long pid=Maps.longValue(p.get("id"));
       x.put("id",pid); x.put("name",uid.equals(p.get("userId"))?"我":Maps.keep(p.get("ownerName"),"会员")); x.put("owner_name",Maps.keep(p.get("ownerName"),"会员")); x.put("tag",p.get("tag")); x.put("title",p.get("title")); x.put("body",p.get("body"));
       x.put("likes",mapper.countLikesByPost(pid)); List<Map<String,Object>> replies=new ArrayList<>();
       for (Map<String,Object> c: mapper.listCommentsByPost(pid)) { Map<String,Object> r=new LinkedHashMap<>(); r.put("id",c.get("id")); r.put("owner",c.get("userId")); r.put("name",Maps.keep(c.get("authorName"),"伙伴")); r.put("text",c.get("body")); r.put("to",c.get("toName")); replies.add(r); }
-      x.put("ownerTag",authorTag(p.get("userId"))); x.put("feedbackTag",authorTag(p.get("feedbackBy")));
+      Map<String,Object> author=authors.computeIfAbsent(Maps.text(p.get("userId")),key->{
+        Map<String,Object> identity=identityMapper.findAuthorIdentity(key);
+        Map<String,Object> profile=identity==null?new LinkedHashMap<>():new LinkedHashMap<>(identity);
+        enrichAvatar(profile);return profile;
+      });
+      x.put("ownerTag",MembershipLabels.displayTag(author)); x.put("feedbackTag",authorTag(p.get("feedbackBy")));
+      x.put("ownerAvatar",author.get("avatar")); x.put("ownerAvatarUrl",author.get("avatarUrl"));
       x.put("replies",replies); x.put("featured",Maps.flag(p.get("featured"))); x.put("pinned",Maps.flag(p.get("pinned"))); x.put("private","private".equals(p.get("visibility"))); x.put("hidden",Maps.flag(p.get("hidden")));
       x.put("task",p.get("courseId")); x.put("image_path",p.get("imagePath")); x.put("image",null); x.put("createdAt",Maps.dateValue(p.get("createdAt")));
       x.put("feedback",p.get("feedback")); x.put("feedbackName",Maps.text(p.get("feedback")).isBlank()?null:Maps.keep(mapper.findFeedbackAuthorName(Maps.text(p.get("feedbackBy"))),"成长会团队"));

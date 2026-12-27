@@ -1,6 +1,7 @@
 {
   "component": true,
   "usingComponents": {
-    "ui-icon": "/components/ui-icon/index"
+    "ui-icon": "/components/ui-icon/index",
+    "member-avatar": "/components/member-avatar/index"
   }
 }
