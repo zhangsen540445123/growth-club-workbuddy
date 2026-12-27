@@ -47,6 +47,8 @@ sudo python3 deploy/deploy.py up
 
 检查会验证 /media、Nginx 的只读 blobs 和缓冲目录映射，目录、符号链接、标识、UID 权限、只读文件系统、空闲空间，以及分片/合并/正式目录是否处于同一文件系统。即使上传尚未启用，Compose 所需目录也必须有效。
 
+首次部署还需准备原上传卷：执行 `sudo python3 deploy/deploy.py init-upload-volume --apply`，将输出的 `LEGACY_BLOBS_HOST_PATH` 写入 `.env`。该命令仅创建缺失的卷和 blobs 目录，不迁移或删除已有文件。已有环境通过 `docker volume inspect growth_club_upload_data` 获取实际 Mountpoint，并设置为该目录下的 blobs。检查器核对卷的实际路径，不允许将整个上传目录配置成 Nginx 的只读目录。
+
 挂载盘模式还比较宿主机媒体目录与 / 的设备号：两者相同即终止更新。容器内 overlay 与 bind mount 不同不能证明宿主机使用了独立数据盘，所以不能只依赖后端容器内检查。
 
 up 在拉取应用镜像前检查一次，拉取后、更新容器前再检查一次；不执行 down、删除数据卷或清理视频。首次启动可能为数据库拉取尚未缓存的指定镜像；已有数据库不会由脚本主动 pull 更新。启动失败应根据错误检查，不能为通过检查而关闭测试环境的独立文件系统保护。
@@ -61,4 +63,4 @@ up 在拉取应用镜像前检查一次，拉取后、更新容器前再检查�
 
 数据库备份必须配套保存 MEDIA_HOST_PATH 媒体目录和原上传卷。新位置仍使用 local-media 存储 ID，单纯改变部署目录不改变 API、媒体记录或课程关联；不得在有媒体后直接切到空目录。恢复时按现有暂停上传/清理的流程操作。
 
-生产 Docker 23 / Compose 2.17 不支持现有 volume.subpath，必须在生产部署前独立解决。不能以此为由让 Nginx 挂载整个上传目录；此适配不修改私有媒体的访问边界。
+旧上传实体使用 `LEGACY_BLOBS_HOST_PATH` 的只读 bind mount，不依赖 Docker 26 的 volume.subpath；Docker 23 / Compose 2.17 与较新环境使用同一份 Compose。不能将该路径指向整个上传目录。

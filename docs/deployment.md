@@ -18,16 +18,23 @@
    - `APP_BASE_URL` 为外部公网域名
 3. 登录 GHCR（若镜像为私有包）：`docker login ghcr.io`。
 4. 在 Linux Docker 宿主机执行 `sudo python3 deploy/deploy.py check`，通过后执行 `sudo python3 deploy/deploy.py up`。统一入口先检查视频存储，再拉取应用镜像并更新服务；不会主动拉取更新 MySQL 镜像。不要再使用跳过检查的 down/pull/up 流程。
-5. 首次启动 Flyway 自动执行 V1/V2 迁移并创建初始管理员（仅在管理员不存在时）。
-6. MySQL 可通过宿主机 `33306` 端口连接，例如：`mysql -h <服务器IP> -P 33306 -u <MYSQL_USER> -p <MYSQL_DATABASE>`。修改端口映射后需执行 `docker compose up -d` 让 MySQL 容器重建；数据卷不会丢失。
+5. 首次启动 Flyway 自动执行全部增量迁移并创建初始管理员（仅在管理员不存在时）。新生产库对会员开放前执行 `python3 deploy/prepare-production-data.py` 预览，再添加 `--apply` 下架内置示例课程和公告。仅允许在尚无会员资料的库执行，保留全部记录。
+6. MySQL 默认只绑定宿主机 `127.0.0.1:33306`，从服务器本机或 SSH 隧道访问。已有测试环境如需保留原连接方式，应在 `.env` 显式保留原 `MYSQL_BIND_IP`。修改端口映射后需执行 `docker compose up -d` 让 MySQL 容器重建；数据卷不会丢失。
 7. 外部网关使用独立域名转发到服务器 `41000`；`/admin/` 由容器内 Nginx 提供，`/api/` 代理由容器内 Nginx 转发到后端。
 
 ## 小程序配置
 
-- `miniprogram/config/env.js`：`prodBaseUrl` 已配置为 `https://growth-club.940819.xyz/api`，更换正式域名后同步修改。
+- `miniprogram/config/env.js`：开发、体验版使用测试域名；微信 release 版本使用 `https://zgqzczh.com/api`。无法取得版本信息时回退测试环境。
 - 将 `miniprogram/project.private.config.json.example` 复制为 `project.private.config.json` 并填真实 AppID（该文件已 gitignore）。
 - 微信公众平台配置 request 合法域名，与 `APP_BASE_URL` / `prodBaseUrl` 一致。
 - 小程序使用真实微信登录（`wx.login` + `getPhoneNumber`），无 mock 开关；`.env` 必须填写 `WX_APPID`、`WX_APP_SECRET`，且前端 AppID 与后端一致。
+
+## CentOS 7 部署运行时
+
+宿主机缺少 Python 3 时，使用 `deploy/install-python-runtime.sh /path/to/cpython-archive.tar.gz` 安装独立运行时，不替换 `/usr/bin/python`。安装包为 python-build-standalone 的 `20261215` 发布、`cpython-3.11.18+20261215-x86_64-unknown-linux-gnu-install_only.tar.gz`；脚本校验固定 SHA-256 后安装到 `/opt/gcw-runtime/python-3.11.18-20261215`，后续通过 `/opt/gcw-runtime/python3` 执行部署检查。
+下载地址：`https://github.com/astral-sh/python-build-standalone/releases/download/20261215/cpython-3.11.18%2B20261215-x86_64-unknown-linux-gnu-install_only.tar.gz`。SHA-256：`ef9f5f57239a37e2b2cb0d8b46224e0d42726a6cf052eb66031674138bc35388`。
+
+准备阶段先使用隔离目录验收，再安装正式位置。该运行时不随应用容器重建消失，操作系统 Python 和 yum 保持原状。
 
 ## GitHub Actions
 

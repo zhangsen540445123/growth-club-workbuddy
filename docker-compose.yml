@@ -3,6 +3,7 @@ services:
     image: ${MYSQL_IMAGE:-mysql:8.4}
     container_name: growth-club-mysql
     restart: unless-stopped
+    mem_limit: ${MYSQL_MEMORY_LIMIT:-0}
     environment:
       MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD}
       MYSQL_DATABASE: ${MYSQL_DATABASE}
@@ -13,8 +14,11 @@ services:
       - --character-set-server=utf8mb4
       - --collation-server=utf8mb4_unicode_ci
       - --default-time-zone=+08:00
+      - --max-connections=${MYSQL_MAX_CONNECTIONS:-151}
+      - --innodb-buffer-pool-size=${MYSQL_BUFFER_POOL_SIZE:-128M}
+      - --performance-schema=${MYSQL_PERFORMANCE_SCHEMA:-ON}
     ports:
-      - "${MYSQL_PORT:-33306}:3306"
+      - "${MYSQL_BIND_IP:-127.0.0.1}:${MYSQL_PORT:-33306}:3306"
     volumes:
       - growth_club_mysql_data:/var/lib/mysql
     networks:
@@ -30,11 +34,15 @@ services:
     image: ${BACKEND_IMAGE:-ghcr.io/zhangsen540445123/growth-club-workbuddy-api:latest}
     container_name: growth-club-backend
     restart: unless-stopped
+    mem_limit: ${BACKEND_MEMORY_LIMIT:-0}
     environment:
       SPRING_PROFILES_ACTIVE: ${SPRING_PROFILES_ACTIVE:-prod}
       SPRING_DATASOURCE_URL: jdbc:mysql://growth-club-mysql:3306/${MYSQL_DATABASE}?useUnicode=true&characterEncoding=utf8&useSSL=false&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true
       SPRING_DATASOURCE_USERNAME: ${MYSQL_USER}
       SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD}
+      SPRING_DATASOURCE_HIKARI_MAXIMUM_POOL_SIZE: ${DB_POOL_MAX_SIZE:-20}
+      SPRING_DATASOURCE_HIKARI_MINIMUM_IDLE: ${DB_POOL_MIN_IDLE:-5}
+      SERVER_TOMCAT_THREADS_MAX: ${HTTP_MAX_THREADS:-200}
       JWT_SECRET: ${JWT_SECRET}
       JWT_EXPIRATION_HOURS: ${JWT_EXPIRATION_HOURS:-168}
       WX_APPID: ${WX_APPID:-}
@@ -82,6 +90,7 @@ services:
     image: ${ADMIN_WEB_IMAGE:-ghcr.io/zhangsen540445123/growth-club-workbuddy-admin-web:latest}
     container_name: growth-club-admin-web
     restart: unless-stopped
+    mem_limit: ${WEB_MEMORY_LIMIT:-0}
     depends_on:
       growth-club-backend:
         condition: service_started
@@ -94,12 +103,12 @@ services:
         read_only: true
         bind:
           create_host_path: false
-      - type: volume
-        source: growth_club_upload_data
+      - type: bind
+        source: ${LEGACY_BLOBS_HOST_PATH:?Set LEGACY_BLOBS_HOST_PATH to the upload volume blobs directory}
         target: /legacy-blobs
         read_only: true
-        volume:
-          subpath: blobs
+        bind:
+          create_host_path: false
       - type: bind
         source: ${MEDIA_HOST_PATH:-/mnt/vdb1/app/growth-club-workbuddy/media}/nginx-buffer
         target: /var/cache/nginx/media-body

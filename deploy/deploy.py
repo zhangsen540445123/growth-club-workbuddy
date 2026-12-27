@@ -42,10 +42,31 @@ def require_directory(path):
 
 
 def identity_access(uid, gid, directories, readable_files=()):
-    """Check real effective access without creating a probe file on the volume."""
+    """Check mounted-directory permissions, excluding host-only parent paths."""
+    # Docker's volume parent can be root-only while the bind-mounted directory
+    # is correctly accessible inside the container. Start checks at directory
+    # descriptors rather than traversing /var/lib/docker as the container UID.
+    handles = []
+    checks = []
+    try:
+        for path, mode in directories:
+            handle = os.open(path, os.O_RDONLY | os.O_DIRECTORY)
+            handles.append(handle)
+            checks.append((handle, '.', mode))
+        for path in readable_files:
+            handle = os.open(Path(path).parent, os.O_RDONLY | os.O_DIRECTORY)
+            handles.append(handle)
+            checks.append((handle, Path(path).name, os.R_OK))
+        return _identity_access_handles(uid, gid, checks)
+    finally:
+        for handle in handles:
+            os.close(handle)
+
+
+def _identity_access_handles(uid, gid, checks):
     def accessible():
-        return all(os.access(p, mode, effective_ids=True) for p, mode in directories) and all(
-            os.access(p, os.R_OK, effective_ids=True) for p in readable_files)
+        return all(os.access(name, mode, dir_fd=handle, effective_ids=True)
+                   for handle, name, mode in checks)
 
     if os.geteuid() == uid:
         return accessible()
@@ -140,6 +161,64 @@ def load_config(command, directory):
         raise PreflightError("Compose did not return a valid JSON configuration") from None
 
 
+def upload_volume(config):
+    backend = config.get('services', {}).get('growth-club-backend', {})
+    mounts = [m for m in backend.get('volumes', []) if m.get('target') == '/upload']
+    if len(mounts) != 1 or mounts[0].get('type') != 'volume':
+        raise PreflightError('/upload must remain a named volume')
+    name = config.get('volumes', {}).get(mounts[0]['source'], {}).get('name')
+    if not name:
+        raise PreflightError('Cannot resolve upload volume name')
+    return name
+
+
+def inspect_upload_volume(name):
+    result = subprocess.run(['docker', 'volume', 'inspect', name], text=True, capture_output=True)
+    try:
+        value = json.loads(result.stdout)[0]
+        if result.returncode or value.get('Driver') != 'local' or value.get('Options'):
+            raise ValueError()
+        root = Path(value['Mountpoint'])
+        require_directory(root)
+        return root
+    except (ValueError, KeyError, IndexError):
+        raise PreflightError('Upload volume must exist and use the default local driver; run init-upload-volume for first deployment') from None
+
+
+def check_upload_storage(config, inspect=inspect_upload_volume):
+    root = inspect(upload_volume(config))
+    require_directory(root)
+    blobs = root / 'blobs'
+    require_directory(blobs)
+    web = config.get('services', {}).get('growth-club-admin-web', {})
+    if bind_source(web, '/legacy-blobs', True) != blobs:
+        raise PreflightError('LEGACY_BLOBS_HOST_PATH must equal the actual upload volume Mountpoint/blobs')
+    if not identity_access(1001, 1001, [(root, os.R_OK | os.W_OK | os.X_OK), (blobs, os.R_OK | os.W_OK | os.X_OK)]):
+        raise PreflightError('Backend UID 1001 cannot access the upload volume')
+    if not identity_access(101, 101, [(root, os.X_OK), (blobs, os.R_OK | os.X_OK)]):
+        raise PreflightError('Nginx UID 101 cannot read legacy blobs')
+    return str(blobs)
+
+
+def init_upload_volume(config, apply):
+    name = upload_volume(config)
+    if not apply:
+        raise PreflightError('init-upload-volume creates a volume/directory; pass --apply after reviewing the deployment plan')
+    # docker volume create is idempotent; never replace or remove an existing volume.
+    subprocess.run(['docker', 'volume', 'create', name], check=True, capture_output=True)
+    root = inspect_upload_volume(name)
+    blobs = root / 'blobs'
+    if not blobs.exists():
+        # Only an empty new volume gets its root permissions initialized.
+        if not any(root.iterdir()):
+            os.chown(root, 1001, 1001)
+            os.chmod(root, 0o755)
+        blobs.mkdir(mode=0o755)
+        os.chown(blobs, 1001, 1001)
+    require_directory(blobs)
+    print(json.dumps({'uploadVolume': name, 'LEGACY_BLOBS_HOST_PATH': str(blobs)}))
+
+
 def check_docker_host():
     if platform.system() != "Linux" or Path("/.dockerenv").exists():
         raise PreflightError("Run this entrypoint directly on the Linux Docker host")
@@ -166,19 +245,27 @@ def run(args):
     for path in args.file or ["docker-compose.yml"]:
         command += ["-f", str((directory / path).resolve())]
     command += ["--env-file", str((directory / args.env_file).resolve())]
-    result = check_media(load_config(command, directory))
+    config = load_config(command, directory)
+    if args.action == 'init-upload-volume':
+        init_upload_volume(config, args.apply)
+        return 0
+    check_upload_storage(config)
+    result = check_media(config)
     print(json.dumps({"mediaPreflight": "passed", **result}), flush=True)
     if args.action == "up":
         # Pull only application images: do not upgrade the production database image implicitly.
         subprocess.run(command + ["pull", "growth-club-backend", "growth-club-admin-web"], cwd=directory, check=True)
-        check_media(load_config(command, directory))
+        config = load_config(command, directory)
+        check_upload_storage(config)
+        check_media(config)
         subprocess.run(command + ["up", "-d", "--wait", "--wait-timeout", "600"], cwd=directory, check=True)
     return 0
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=("check", "up"))
+    parser.add_argument("action", choices=("check", "up", "init-upload-volume"))
+    parser.add_argument('--apply', action='store_true', help='Explicitly initialize the first-deployment upload volume')
     parser.add_argument("--project-directory", default=str(Path(__file__).resolve().parents[1]))
     parser.add_argument("--env-file", default=".env")
     parser.add_argument("-f", "--file", action="append", help="Compose files, in merge order; default docker-compose.yml")

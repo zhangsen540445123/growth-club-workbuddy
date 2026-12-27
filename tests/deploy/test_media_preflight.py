@@ -113,23 +113,78 @@ class MediaPreflightTest(unittest.TestCase):
 
     def test_failed_preflight_never_pulls_or_starts(self):
         args = types.SimpleNamespace(project_directory=str(self.root), env_file=".env", file=None, action="up")
-        with patch.object(deploy, "check_docker_host"), patch.object(deploy, "load_config", return_value=self.config), patch.object(deploy, "check_media", side_effect=deploy.PreflightError("failed")), patch.object(deploy.subprocess, "run") as process:
+        with patch.object(deploy, "check_docker_host"), patch.object(deploy, 'check_upload_storage'), patch.object(deploy, "load_config", return_value=self.config), patch.object(deploy, "check_media", side_effect=deploy.PreflightError("failed")), patch.object(deploy.subprocess, "run") as process:
             with self.assertRaises(deploy.PreflightError):
                 deploy.run(args)
             process.assert_not_called()
 
     def test_up_rechecks_before_starting_and_only_pulls_app_images(self):
         args = types.SimpleNamespace(project_directory=str(self.root), env_file=".env", file=None, action="up")
-        with patch.object(deploy, "check_docker_host"), patch.object(deploy, "load_config", return_value=self.config), patch.object(deploy, "check_media", return_value={}) as check, patch.object(deploy.subprocess, "run") as process:
+        with patch.object(deploy, "check_docker_host"), patch.object(deploy, 'check_upload_storage'), patch.object(deploy, "load_config", return_value=self.config), patch.object(deploy, "check_media", return_value={}) as check, patch.object(deploy.subprocess, "run") as process:
             deploy.run(args)
             self.assertEqual(2, check.call_count)
             self.assertEqual(["pull", "growth-club-backend", "growth-club-admin-web"], process.call_args_list[0].args[0][-3:])
             self.assertEqual(["up", "-d", "--wait", "--wait-timeout", "600"], process.call_args_list[1].args[0][-5:])
 
+    def test_legacy_bind_must_match_volume_and_stay_readonly(self):
+        self.config['volumes'] = {'uploads': {'name': 'isolated-uploads'}}
+        self.config['services']['growth-club-backend']['volumes'].append({'type': 'volume', 'source': 'uploads', 'target': '/upload'})
+        mount = self.mount(self.root / 'blobs', '/legacy-blobs', True)
+        self.config['services']['growth-club-admin-web']['volumes'].append(mount)
+        with patch.object(deploy, 'identity_access', return_value=True):
+            self.assertEqual(str(self.root / 'blobs'), deploy.check_upload_storage(self.config, inspect=lambda name: self.root))
+            mount['source'] = str(self.root)
+            with self.assertRaisesRegex(deploy.PreflightError, 'Mountpoint/blobs'):
+                deploy.check_upload_storage(self.config, inspect=lambda name: self.root)
+            mount['source'] = str(self.root / 'blobs')
+            mount['read_only'] = False
+            with self.assertRaisesRegex(deploy.PreflightError, 'read_only'):
+                deploy.check_upload_storage(self.config, inspect=lambda name: self.root)
+
     def test_remote_docker_endpoint_refused(self):
         with patch.object(deploy.platform, "system", return_value="Linux"), patch.object(Path, "exists", return_value=False), patch.dict(deploy.os.environ, {"DOCKER_HOST": "ssh://other-host", "DOCKER_CONTEXT": ""}):
             with self.assertRaisesRegex(deploy.PreflightError, "local Unix"):
                 deploy.check_docker_host()
+
+    def test_initial_upload_volume_creates_only_blobs_and_preserves_existing_files(self):
+        volume = self.root / 'named-volume'
+        volume.mkdir()
+        self.config['volumes'] = {'uploads': {'name': 'isolated-uploads'}}
+        self.config['services']['growth-club-backend']['volumes'].append({'type': 'volume', 'source': 'uploads', 'target': '/upload'})
+        with patch.object(deploy.subprocess, 'run'), patch.object(deploy, 'inspect_upload_volume', return_value=volume), patch.object(deploy.os, 'chown') as chown, patch.object(deploy.os, 'chmod') as chmod:
+            deploy.init_upload_volume(self.config, True)
+            self.assertTrue((volume / 'blobs').is_dir())
+            self.assertEqual(2, chown.call_count)
+            self.assertEqual(1, chmod.call_count)
+            existing = volume / 'blobs/existing-file'
+            existing.write_text('preserved')
+            chown.reset_mock()
+            chmod.reset_mock()
+            deploy.init_upload_volume(self.config, True)
+            self.assertEqual('preserved', existing.read_text())
+            chown.assert_not_called()
+            chmod.assert_not_called()
+
+    def test_upload_initialization_requires_explicit_apply(self):
+        self.config['volumes'] = {'uploads': {'name': 'isolated-uploads'}}
+        self.config['services']['growth-club-backend']['volumes'].append({'type': 'volume', 'source': 'uploads', 'target': '/upload'})
+        with patch.object(deploy.subprocess, 'run') as process:
+            with self.assertRaisesRegex(deploy.PreflightError, 'pass --apply'):
+                deploy.init_upload_volume(self.config, False)
+            process.assert_not_called()
+
+    def test_mount_access_does_not_require_docker_host_parent_access(self):
+        if deploy.os.geteuid() != 0:
+            self.skipTest('Container UID permission check needs root')
+        host_parent = self.root / 'docker-private-parent'
+        mounted = host_parent / 'volume'
+        mounted.mkdir(parents=True)
+        host_parent.chmod(0o700)
+        mounted.chmod(0o755)
+        deploy.os.chown(mounted, 1001, 1001)
+        self.assertTrue(deploy.identity_access(1001, 1001, [(mounted, deploy.os.R_OK | deploy.os.W_OK | deploy.os.X_OK)]))
+        mounted.chmod(0o500)
+        self.assertFalse(deploy.identity_access(1001, 1001, [(mounted, deploy.os.W_OK | deploy.os.X_OK)]))
 
 
 if __name__ == "__main__":
