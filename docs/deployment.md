@@ -70,3 +70,15 @@ curl -I https://<外部域名>/admin/
 ```bash
 docker compose up -d growth-club-admin-web
 ```
+# 环境文件行对齐
+
+部署前先拉取最新代码，再将现有 .env 与同版本 .env.example 对齐。脚本只替换模板中对应行的值，保留原环境值、引号和变量引用；模板外变量、重复键或多行值会停止处理，避免静默丢配置。
+
+```sh
+python3 deploy/align_env.py
+python3 deploy/align_env.py --apply --backup /path/to/private-backup/growth.env
+python3 deploy/deploy.py check
+python3 deploy/deploy.py up
+```
+
+未带 --apply 只检查，需要调整时退出码为 1。写入前强制创建未存在的备份，备份含凭据，不得提交。新变量使用模板默认值，部署前按环境复核，尤其是镜像、域名、媒体路径和内存参数。已有配置值不会自动改成生产默认值。发布时固定 GitHub Actions 生成的镜像 digest，并保留旧镜像及数据库、媒体备份用于回退。
