@@ -51,10 +51,37 @@ class BadgeThemeIntegrationTest {
   long revision(Map<String,Object> detail){return Maps.longValue(map(detail.get("theme")).get("revision"));}
   static void sameReport(Map<String,Object> a,Map<String,Object> b){assertEquals(a.get("entries"),b.get("entries"));assertEquals(Maps.longValue(a.get("revision")),Maps.longValue(b.get("revision")));}
   Map<String,Object> upload(String id,String request,long revision,String name,byte[] bytes,boolean zip){return themes.upload(id,new MockMultipartFile("file",name,zip?"application/zip":"image/png",bytes),request,revision,zip);}
-  Map<String,Object> activate(String id,long revision){var preview=themes.preview(id,revision);return themes.activate(id,Maps.map("revision",revision,"previewCatalogHash",preview.get("previewCatalogHash")));}
+  Map<String,Object> activate(String id,long revision){themes.publish(id,Map.of("revision",revision));var preview=themes.preview(id,revision);return themes.activate(id,Maps.map("revision",revision,"previewCatalogHash",preview.get("previewCatalogHash")));}
   @Test void upgradeRetainsNineBadgesAndBuiltinProjection(){assertEquals(9,list(themes.memberProjection().get("badgeCatalog")).size());assertEquals("builtin",map(themes.memberProjection().get("badgeTheme")).get("id"));}
+  @Test void publishingLeavesCurrentBadgeThemeUntouchedAndPreviewRemainsAvailable(){
+    var d=draft();String id=id(d);var before=themes.memberProjection();var active=map(themes.list().get("active"));
+    assertEquals(409,assertThrows(ApiException.class,()->themes.publish(id,Map.of("revision",99))).getStatus());
+    themes.publish(id,Map.of("revision",1));assertEquals("published",map(themes.detail(id).get("theme")).get("status"));
+    assertEquals(before,themes.memberProjection());assertEquals(active,map(themes.list().get("active")));
+    assertThrows(ApiException.class,()->themes.activate(id,Map.of("revision",1)));
+    assertThrows(ApiException.class,()->themes.save(id,Maps.map("revision",1,"name","changed","slots",d.get("slots"))));
+    themes.publish(id,Map.of("revision",1));assertEquals(before,themes.memberProjection());
+    var preview=themes.preview(id,1);assertEquals(d.get("slots"),preview.get("slots"));
+    themes.activate(id,Maps.map("revision",1,"previewCatalogHash",preview.get("previewCatalogHash")));
+    assertEquals(id,map(themes.memberProjection().get("badgeTheme")).get("id"));
+  }
+  @Test void publicationRejectsMissingArtworkAndUnauthorizedStaff(){
+    var d=draft();String id=id(d);var slots=list(d.get("slots"));
+    slots.getFirst().put("imageId",null);slots.getFirst().put("builtinPath",null);
+    themes.save(id,Maps.map("name","Incomplete theme","revision",1,"slots",slots));
+    var before=map(themes.list().get("active"));
+    assertEquals("badge_artwork_missing",assertThrows(ApiException.class,()->themes.publish(id,Map.of("revision",2))).getErrorCode());
+    assertEquals("draft",map(themes.detail(id).get("theme")).get("status"));assertEquals(before,map(themes.list().get("active")));
+    login("no-rights","assistant");assertEquals(403,assertThrows(ApiException.class,()->themes.publish(id,Map.of("revision",2))).getStatus());
+  }
+  @Test void publishedThemeCannotUsePreviewOfOldBadgeRules(){
+    var d=draft();String id=id(d);themes.publish(id,Map.of("revision",1));var p=themes.preview(id,1);
+    jdbc.update("UPDATE gcw_badges SET description=? WHERE `key`='first'",UUID.randomUUID().toString());
+    assertEquals("badge_preview_required",assertThrows(ApiException.class,()->themes.activate(id,Maps.map("revision",1,"previewCatalogHash",p.get("previewCatalogHash")))).getErrorCode());
+    assertEquals("builtin",map(themes.list().get("active")).get("themeId"));
+  }
   @Test void activationRequiresSavedPreviewAndMakesThemeImmutable(){
-    var d=draft();String id=id(d);assertEquals("badge_preview_required",assertThrows(ApiException.class,()->themes.activate(id,Map.of("revision",1))).getErrorCode());
+    var d=draft();String id=id(d);assertEquals("badge_publish_required",assertThrows(ApiException.class,()->themes.activate(id,Map.of("revision",1))).getErrorCode());
     long before=jdbc.queryForObject("SELECT COUNT(*) FROM gcw_user_badges",Long.class);activate(id,1);assertEquals(before,jdbc.queryForObject("SELECT COUNT(*) FROM gcw_user_badges",Long.class));
     assertEquals("theme_immutable",assertThrows(ApiException.class,()->themes.save(id,Maps.map("revision",1))).getErrorCode());
     long v=Maps.longValue(map(themes.list().get("active")).get("version"));activate("builtin",1);assertTrue(Maps.longValue(map(themes.list().get("active")).get("version"))>v);

@@ -38,9 +38,27 @@ class AppearanceIntegrationTest {
   String id(Map<String,Object> detail){return Maps.text(map(detail.get("theme")).get("id"));}
   long rev(Map<String,Object> detail){return Maps.longValue(map(detail.get("theme")).get("revision"));}
   Map<String,Object> draft(){return themes.create(Maps.map("name","Orange test","copyFrom","orange-light-v1.3"));}
-  Map<String,Object> activate(String id,long revision){var p=themes.preview(id,revision);return themes.activate(id,Maps.map("revision",revision,"previewHash",p.get("previewHash"),"activeVersion",map(themes.list().get("active")).get("version")));}
+  Map<String,Object> activate(String id,long revision){themes.publish(id,Map.of("revision",revision));var p=themes.preview(id,revision);return themes.activate(id,Maps.map("revision",revision,"previewHash",p.get("previewHash"),"activeVersion",map(themes.list().get("active")).get("version")));}
+  @Test void publishingFreezesVersionWithoutActivationAndCanBeRetried(){
+    var d=draft();String id=id(d);var before=themes.active();var config=map(themes.list().get("active"));
+    var p=themes.preview(id,1);
+    assertEquals("appearance_publish_required",assertThrows(ApiException.class,()->themes.activate(id,Map.of("revision",1))).getErrorCode());
+    assertEquals(409,assertThrows(ApiException.class,()->themes.publish(id,Map.of("revision",99))).getStatus());
+    var published=themes.publish(id,Map.of("revision",1));
+    assertEquals("published",map(published.get("theme")).get("status"));assertEquals(before,themes.active());assertEquals(config,map(themes.list().get("active")));
+    assertThrows(ApiException.class,()->themes.save(id,Maps.map("revision",1,"definition",d.get("definition"))));
+    themes.publish(id,Map.of("revision",1));assertEquals(before,themes.active());
+    var fresh=themes.preview(id,1);assertEquals(p.get("appearance"),fresh.get("appearance"));
+    themes.activate(id,Maps.map("revision",1,"previewHash",fresh.get("previewHash"),"activeVersion",config.get("version")));assertEquals(id,themes.active().get("id"));
+  }
+  @Test void publishedThemeStillRequiresFreshPreviewAndPublicationChecksPermissions(){
+    var d=draft();String id=id(d);login("assistant");
+    assertEquals(403,assertThrows(ApiException.class,()->themes.publish(id,Map.of("revision",1))).getStatus());
+    login("admin");themes.publish(id,Map.of("revision",1));
+    assertEquals("appearance_preview_required",assertThrows(ApiException.class,()->themes.activate(id,Maps.map("revision",1,"activeVersion",map(themes.list().get("active")).get("version")))).getErrorCode());
+  }
   @Test void baselineHasBothPresetsAndNoBusinessMutation(){assertEquals("forest-original-v1",themes.active().get("id"));assertEquals(2,((List<?>)themes.list().get("themes")).size());long badges=jdbc.queryForObject("SELECT COUNT(*) FROM gcw_user_badges",Long.class);activate("orange-light-v1.3",1);assertEquals("orange-light-v1.3",themes.active().get("id"));assertEquals(badges,jdbc.queryForObject("SELECT COUNT(*) FROM gcw_user_badges",Long.class));activate("forest-original-v1",1);assertEquals("orange-light-v1.3",map(themes.list().get("active")).get("previousThemeId"));}
-  @Test void savedPreviewAndOptimisticActivationAreRequired(){var d=draft();String id=id(d);assertEquals("appearance_preview_required",assertThrows(ApiException.class,()->themes.activate(id,Map.of("revision",1))).getErrorCode());var p=themes.preview(id,1);var definition=map(d.get("definition"));definition.put("name","Updated");themes.save(id,Maps.map("revision",1,"definition",definition));assertThrows(ApiException.class,()->themes.activate(id,Maps.map("revision",2,"previewHash",p.get("previewHash"))));assertThrows(ApiException.class,()->themes.save(id,Maps.map("revision",1,"definition",definition)));activate(id,2);assertThrows(ApiException.class,()->themes.save(id,Maps.map("revision",2,"definition",definition)));}
+  @Test void savedPreviewAndOptimisticActivationAreRequired(){var d=draft();String id=id(d);assertEquals("appearance_publish_required",assertThrows(ApiException.class,()->themes.activate(id,Map.of("revision",1))).getErrorCode());var p=themes.preview(id,1);var definition=map(d.get("definition"));definition.put("name","Updated");themes.save(id,Maps.map("revision",1,"definition",definition));assertThrows(ApiException.class,()->themes.activate(id,Maps.map("revision",2,"previewHash",p.get("previewHash"))));assertThrows(ApiException.class,()->themes.save(id,Maps.map("revision",1,"definition",definition)));activate(id,2);assertThrows(ApiException.class,()->themes.save(id,Maps.map("revision",2,"definition",definition)));}
   @Test void exportedPackageCanBeInspectedImportedAndActivated()throws Exception {
     byte[] zip=themes.exportZip("orange-light-v1.3");
     var file=new MockMultipartFile("file","orange.zip","application/zip",zip);
@@ -71,6 +89,6 @@ class AppearanceIntegrationTest {
     var old=admin.exportBackup();old.put("schemaVersion","2.5");map(old.get("tables")).keySet().removeIf(k->k.startsWith("gcw_qa_"));map(old.get("tables")).remove("gcw_appearance_themes");map(old.get("tables")).remove("gcw_appearance_images");
     admin.restoreBackup(old);assertEquals("forest-original-v1",themes.active().get("id"));
   }
-  @Test void competingActivationsCannotSilentlyOverwriteEachOther()throws Exception{var one=draft();var two=draft();var p=themes.preview(id(one),1);var q=themes.preview(id(two),1);var active=map(themes.list().get("active")).get("version");var pool=Executors.newFixedThreadPool(2);try{var outcomes=pool.invokeAll(List.<Callable<Boolean>>of(()->attempt(one,p,active),()->attempt(two,q,active)));assertEquals(1,outcomes.stream().filter(f->{try{return f.get();}catch(Exception e){throw new RuntimeException(e);}}).count());}finally{pool.shutdownNow();}}
+  @Test void competingActivationsCannotSilentlyOverwriteEachOther()throws Exception{var one=draft();var two=draft();themes.publish(id(one),Map.of("revision",1));themes.publish(id(two),Map.of("revision",1));var p=themes.preview(id(one),1);var q=themes.preview(id(two),1);var active=map(themes.list().get("active")).get("version");var pool=Executors.newFixedThreadPool(2);try{var outcomes=pool.invokeAll(List.<Callable<Boolean>>of(()->attempt(one,p,active),()->attempt(two,q,active)));assertEquals(1,outcomes.stream().filter(f->{try{return f.get();}catch(Exception e){throw new RuntimeException(e);}}).count());}finally{pool.shutdownNow();}}
   boolean attempt(Map<String,Object> d,Map<String,Object> preview,Object active){login("admin");try{themes.activate(id(d),Maps.map("revision",1,"previewHash",preview.get("previewHash"),"activeVersion",active));return true;}catch(ApiException e){assertEquals(409,e.getStatus());return false;}finally{logout();}}
 }

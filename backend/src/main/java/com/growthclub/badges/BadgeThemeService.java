@@ -159,13 +159,22 @@ public class BadgeThemeService {
     String hash=catalogHash();jdbc.update("UPDATE gcw_badge_themes SET preview_revision=revision,preview_catalog_hash=? WHERE id=?",hash,id);
     var out=detail(id);out.put("missing",missing(id));out.put("previewRevision",revision);out.put("previewCatalogHash",hash);out.put("currentSlots",slots(Maps.text(config(false).get("themeId"))));return out;
   }
+  @Transactional public Map<String,Object> publish(String id,Map<String,Object> payload) {
+    requirePermission();lockConfiguration();var t=theme(id,true);revision(t,number(payload.get("revision")),false);
+    var missing=missing(id);if(!missing.isEmpty())throw ApiException.badRequest("badge_artwork_missing","以下启用中的徽章缺少有效图片："+String.join("、",missing));
+    if(!"published".equals(t.get("status"))){
+      jdbc.update("UPDATE gcw_badge_themes SET status='published',updated_at=NOW(3) WHERE id=?",id);
+      log("publish_badge_theme",id,Maps.map("revision",t.get("revision")));
+    }
+    return detail(id);
+  }
   @Transactional public Map<String,Object> activate(String id,Map<String,Object> payload) {
     requirePermission();var active=config(true);var t=theme(id,true);long revision=number(payload.get("revision"));revision(t,revision,false);
+    if(!"published".equals(t.get("status")))throw new ApiException(409,"badge_publish_required","请先发布此徽章主题，再单独启用。");
     if(!Objects.equals(Maps.longValue(t.get("previewRevision")),revision)||!catalogHash().equals(t.get("previewCatalogHash"))||!catalogHash().equals(payload.get("previewCatalogHash")))
       throw new ApiException(409,"badge_preview_required","主题或徽章规则已变化，请重新预览已保存版本。");
     var missing=missing(id);if(!missing.isEmpty())throw ApiException.badRequest("badge_artwork_missing","以下启用中的徽章缺少有效图片："+String.join("、",missing));
     long version=number(active.get("version"))+1;
-    jdbc.update("UPDATE gcw_badge_themes SET status='published',updated_at=NOW(3) WHERE id=?",id);
     jdbc.update("UPDATE gcw_app_config SET value=?,updated_by=?,updated_at=NOW(3) WHERE `key`=?",json.write(Maps.map("themeId",id,"version",version)),SecurityUtils.current().id(),CONFIG_KEY);
     log("activate_badge_theme",id,Maps.map("version",version));return Maps.map("ok",true,"themeId",id,"version",version);
   }

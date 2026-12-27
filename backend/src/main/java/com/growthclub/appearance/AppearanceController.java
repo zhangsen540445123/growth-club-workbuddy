@@ -30,4 +30,5 @@ public class AppearanceController {
   @GetMapping("/admin/appearance/themes/{id}/export") public ResponseEntity<byte[]> export(@PathVariable String id){return ResponseEntity.ok().contentType(MediaType.parseMediaType("application/zip")).header(HttpHeaders.CONTENT_DISPOSITION,"attachment; filename=\"growth-club-theme.zip\"").body(themes.exportZip(id));}
   @PostMapping("/admin/appearance/themes/{id}/preview") public ApiResponse<Map<String,Object>> preview(@PathVariable String id,@RequestBody Map<String,Object> body){Object value=body.get("revision");if(!(value instanceof Number n))throw AppearanceContract.invalid("revision","缺少版本号。");return ApiResponse.success(themes.preview(id,n.longValue()));}
   @PostMapping("/admin/appearance/themes/{id}/activate") public ApiResponse<Map<String,Object>> activate(@PathVariable String id,@RequestBody Map<String,Object> body){return ApiResponse.success(themes.activate(id,body));}
+  @PostMapping("/admin/appearance/themes/{id}/publish") public ApiResponse<Map<String,Object>> publish(@PathVariable String id,@RequestBody Map<String,Object> body){return ApiResponse.success(themes.publish(id,body));}
 }

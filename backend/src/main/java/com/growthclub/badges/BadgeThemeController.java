@@ -18,5 +18,6 @@ public class BadgeThemeController {
   @PostMapping("/{id}/imports/zip") public ApiResponse<Map<String,Object>> zip(@PathVariable String id,@RequestParam MultipartFile file,@RequestParam String requestId,@RequestParam long revision){return ApiResponse.success(themes.upload(id,file,requestId,revision,true));}
   @GetMapping("/{id}/preview") public ApiResponse<Map<String,Object>> preview(@PathVariable String id,@RequestParam long revision){return ApiResponse.success(themes.preview(id,revision));}
   @PostMapping("/{id}/activate") public ApiResponse<Map<String,Object>> activate(@PathVariable String id,@RequestBody Map<String,Object> payload){return ApiResponse.success(themes.activate(id,payload));}
+  @PostMapping("/{id}/publish") public ApiResponse<Map<String,Object>> publish(@PathVariable String id,@RequestBody Map<String,Object> payload){return ApiResponse.success(themes.publish(id,payload));}
   @PostMapping("/activate-builtin") public ApiResponse<Map<String,Object>> builtin(@RequestBody Map<String,Object> payload){return ApiResponse.success(themes.activate("builtin",payload));}
 }
