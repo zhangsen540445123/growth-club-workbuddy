@@ -14,6 +14,7 @@ public class BadgeThemeController {
   @PostMapping public ApiResponse<Map<String,Object>> create(@RequestBody Map<String,Object> payload){return ApiResponse.success(themes.create(payload));}
   @GetMapping("/{id}") public ApiResponse<Map<String,Object>> detail(@PathVariable String id){return ApiResponse.success(themes.detail(id));}
   @PutMapping("/{id}") public ApiResponse<Map<String,Object>> save(@PathVariable String id,@RequestBody Map<String,Object> payload){return ApiResponse.success(themes.save(id,payload));}
+  @DeleteMapping("/{id}") public ApiResponse<Map<String,Object>> delete(@PathVariable String id,@RequestParam long revision){return ApiResponse.success(themes.delete(id,revision));}
   @PostMapping("/{id}/images") public ApiResponse<Map<String,Object>> image(@PathVariable String id,@RequestParam MultipartFile file,@RequestParam String requestId,@RequestParam long revision){return ApiResponse.success(themes.upload(id,file,requestId,revision,false));}
   @PostMapping("/{id}/imports/zip") public ApiResponse<Map<String,Object>> zip(@PathVariable String id,@RequestParam MultipartFile file,@RequestParam String requestId,@RequestParam long revision){return ApiResponse.success(themes.upload(id,file,requestId,revision,true));}
   @GetMapping("/{id}/preview") public ApiResponse<Map<String,Object>> preview(@PathVariable String id,@RequestParam long revision){return ApiResponse.success(themes.preview(id,revision));}

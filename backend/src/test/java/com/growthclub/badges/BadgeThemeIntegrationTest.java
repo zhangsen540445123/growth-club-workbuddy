@@ -53,6 +53,39 @@ class BadgeThemeIntegrationTest {
   Map<String,Object> upload(String id,String request,long revision,String name,byte[] bytes,boolean zip){return themes.upload(id,new MockMultipartFile("file",name,zip?"application/zip":"image/png",bytes),request,revision,zip);}
   Map<String,Object> activate(String id,long revision){themes.publish(id,Map.of("revision",revision));var preview=themes.preview(id,revision);return themes.activate(id,Maps.map("revision",revision,"previewCatalogHash",preview.get("previewCatalogHash")));}
   @Test void upgradeRetainsNineBadgesAndBuiltinProjection(){assertEquals(9,list(themes.memberProjection().get("badgeCatalog")).size());assertEquals("builtin",map(themes.memberProjection().get("badgeTheme")).get("id"));}
+  @Test void deletingThemeRemovesOwnedRowsButPreservesCopiesAndSharedFiles()throws Exception{
+    var d=draft();String id=id(d);var imported=upload(id,"delete-test-image",1,"第一步.png",BadgeArtworkTest.png(256,256,true,true),false);
+    var slots=list(themes.detail(id).get("slots"));var first=slots.stream().filter(s->"first".equals(s.get("key"))).findFirst().orElseThrow();first.put("imageId",list(imported.get("entries")).getFirst().get("imageId"));first.put("builtinPath",null);
+    themes.save(id,Maps.map("name","Delete test","revision",2,"slots",slots));var copied=themes.create(Maps.map("name","Surviving copy","copyFrom",id));themes.publish(id,Map.of("revision",3));
+    var before=themes.memberProjection();int files=jdbc.queryForObject("SELECT COUNT(*) FROM gcw_files",Integer.class),blobs=jdbc.queryForObject("SELECT COUNT(*) FROM gcw_file_blobs",Integer.class);
+    themes.delete(id,3);assertEquals(before,themes.memberProjection());assertEquals(404,assertThrows(ApiException.class,()->themes.detail(id)).getStatus());
+    for(String table:List.of("gcw_badge_theme_imports","gcw_badge_theme_slots","gcw_badge_theme_images"))assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM "+table+" WHERE theme_id=?",Integer.class,id));
+    assertEquals(files,jdbc.queryForObject("SELECT COUNT(*) FROM gcw_files",Integer.class));assertEquals(blobs,jdbc.queryForObject("SELECT COUNT(*) FROM gcw_file_blobs",Integer.class));
+    assertDoesNotThrow(()->themes.preview(id(copied),1));themes.delete(id(copied),1);assertEquals(1,list(themes.list().get("themes")).size());
+  }
+  @Test void deletionProtectsActiveBuiltinPermissionsAndStaleVersions(){
+    var d=draft();String id=id(d);assertEquals(409,assertThrows(ApiException.class,()->themes.delete(id,2)).getStatus());
+    login("no-rights","assistant");assertEquals(403,assertThrows(ApiException.class,()->themes.delete(id,1)).getStatus());login("badge-admin","admin");
+    assertEquals("badge_theme_active",assertThrows(ApiException.class,()->themes.delete("builtin",1)).getErrorCode());
+    activate(id,1);assertEquals("badge_theme_builtin",assertThrows(ApiException.class,()->themes.delete("builtin",1)).getErrorCode());
+    assertEquals("badge_theme_active",assertThrows(ApiException.class,()->themes.delete(id,1)).getErrorCode());
+    activate("builtin",1);themes.delete(id,1);assertEquals(404,assertThrows(ApiException.class,()->themes.delete(id,1)).getStatus());
+  }
+  @Test void failedDeletionRollsBackOwnedImageAndSlotRemoval()throws Exception{
+    var d=draft();String id=id(d);upload(id,"rollback-delete-image",1,"第一步.png",BadgeArtworkTest.png(256,256,true,true),false);
+    jdbc.execute("CREATE TABLE gcw_test_badge_delete (theme_id VARCHAR(36) PRIMARY KEY, FOREIGN KEY (theme_id) REFERENCES gcw_badge_themes(id)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci");
+    jdbc.update("INSERT INTO gcw_test_badge_delete VALUES(?)",id);
+    try{assertThrows(org.springframework.dao.DataAccessException.class,()->themes.delete(id,2));assertEquals(1,list(themes.detail(id).get("images")).size());assertEquals(9,list(themes.detail(id).get("slots")).size());assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM gcw_badge_theme_imports WHERE theme_id=?",Integer.class,id));}
+    finally{jdbc.execute("DROP TABLE gcw_test_badge_delete");}
+  }
+  @Test void deletionRacingActivationPreservesAnExistingActiveTheme()throws Exception{
+    var d=draft();String id=id(d);themes.publish(id,Map.of("revision",1));var p=themes.preview(id,1);var ready=new CountDownLatch(1);var pool=Executors.newFixedThreadPool(2);
+    try{
+      var activate=pool.submit(()->{login("activate-admin","admin");try{ready.await();themes.activate(id,Maps.map("revision",1,"previewCatalogHash",p.get("previewCatalogHash")));return true;}catch(ApiException e){assertEquals(404,e.getStatus());return false;}finally{logout();}});
+      var delete=pool.submit(()->{login("delete-admin","admin");try{ready.await();themes.delete(id,1);return true;}catch(ApiException e){assertEquals("badge_theme_active",e.getErrorCode());return false;}finally{logout();}});
+      ready.countDown();assertNotEquals(activate.get(10,TimeUnit.SECONDS),delete.get(10,TimeUnit.SECONDS));assertNotNull(themes.memberProjection().get("badgeTheme"));
+    }finally{pool.shutdownNow();}
+  }
   @Test void publishingLeavesCurrentBadgeThemeUntouchedAndPreviewRemainsAvailable(){
     var d=draft();String id=id(d);var before=themes.memberProjection();var active=map(themes.list().get("active"));
     assertEquals(409,assertThrows(ApiException.class,()->themes.publish(id,Map.of("revision",99))).getStatus());

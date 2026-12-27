@@ -90,7 +90,7 @@ public class BadgeThemeService {
     String id=UUID.randomUUID().toString(),copy=Maps.text(payload.get("copyFrom"));
     jdbc.update("INSERT INTO gcw_badge_themes(id,name,created_by) VALUES(?,?,?)",id,name,SecurityUtils.current().id());
     if(!copy.isBlank()) {
-      theme(copy,false);var imageIds=new HashMap<String,String>();
+      theme(copy,true);var imageIds=new HashMap<String,String>();
       for(var image:images(copy)) {
         String next=UUID.randomUUID().toString();imageIds.put(Maps.text(image.get("id")),next);
         jdbc.update("INSERT INTO gcw_badge_theme_images(id,theme_id,file_id,filename,width,height) VALUES(?,?,?,?,?,?)",next,id,image.get("fileId"),image.get("filename"),image.get("width"),image.get("height"));
@@ -101,6 +101,18 @@ public class BadgeThemeService {
   }
   public Map<String,Object> detail(String id) {
     requirePermission();return Maps.map("theme",theme(id,false),"catalog",catalog(),"slots",slots(id),"images",images(id),"active",config(false));
+  }
+  @Transactional public Map<String,Object> delete(String id,long expectedRevision) {
+    requirePermission();var active=config(true);var current=theme(id,true);revision(current,expectedRevision,false);
+    if(id.equals(active.get("themeId")))throw new ApiException(409,"badge_theme_active","当前启用的徽章主题不能删除，请先启用其他主题。");
+    if("builtin".equals(id))throw new ApiException(409,"badge_theme_builtin","内置徽章主题是默认模板，不能删除。");
+    // Delete only theme-owned relationships; shared file records and blobs stay intact.
+    jdbc.update("DELETE FROM gcw_badge_theme_imports WHERE theme_id=?",id);
+    jdbc.update("DELETE FROM gcw_badge_theme_slots WHERE theme_id=?",id);
+    jdbc.update("DELETE FROM gcw_badge_theme_images WHERE theme_id=?",id);
+    jdbc.update("DELETE FROM gcw_badge_themes WHERE id=?",id);
+    log("delete_badge_theme",id,Maps.map("name",current.get("name"),"revision",expectedRevision,"status",current.get("status")));
+    return Maps.map("deletedId",id);
   }
   private List<Map<String,Object>> images(String id) {
     var rows=Maps.camelList(jdbc.queryForList("SELECT i.*,f.access_key FROM gcw_badge_theme_images i JOIN gcw_files f ON f.id=i.file_id WHERE i.theme_id=? ORDER BY i.created_at,i.id",id));

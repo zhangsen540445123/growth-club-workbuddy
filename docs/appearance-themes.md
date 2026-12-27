@@ -4,6 +4,8 @@
 
 后台「外观与皮肤」管理小程序和后台共用的主题。默认保持森林绿原版；橙光浅色 V1.3 是随代码提供的基础预设。只有拥有 `manage_appearance` 权限的员工可以操作，管理员默认拥有该权限。
 
+每行「启用／发布」后提供「删除」。未启用的自建、复制或导入主题，无论草稿还是已发布版本，都可确认后删除；操作不可撤销。当前启用项需先切换，森林绿和橙光内置模板不能删除。删除上一版时同步清空上一版引用，不改变当前皮肤或版本号。删除仅移除主题及其图片关联，保留文件记录和共享实体，不影响复制出的其他主题。删除、启用共用配置行锁，并校验主题版本，防止并发操作删除刚启用的主题；删除记录写入操作日志。
+
 新建、复制或导入得到草稿。草稿支持配色、受控字号/行高/留白/圆角调整和单张图片替换。「发布」仅校验并锁定保存版本，不改变当前皮肤；发布后的版本仍可单独预览。已发布项在列表右侧显示「启用」，当前项显示「已启用」并禁用按钮，同时名称保留「（当前启用）」。启用时重新校验已保存版本及图片，原子切换两端主题。并发修改或其他管理员先切换主题会返回 409，不覆盖当前版本。已发布主题不可修改，复制为草稿后再调整；原版和上一版也从列表单独启用。
 
 后台以无脚本的 sandbox iframe 隔离展示两端的代表性场景，包括首页、课程、视频上传状态、答疑、资料、当前徽章目录、年度目标、成长档案、教练/小组、通知弹层和登录，以及空数据、错误、加载状态。预览不是可执行业务的第二套后台，也不会替换真实业务页面或访问真实会员资料。真正页面仍需逐页回归。徽章预览沿用当前启用的徽章图片目录；换肤不改变徽章图片、尺寸、解锁条件或获得记录。
@@ -85,6 +87,7 @@ Page({behaviors:[require('../../behaviors/appearance')],data:{}});
 | `POST /admin/appearance/themes` | `name`、`copyFrom` 新建/复制 |
 | `GET /admin/appearance/themes/{id}` | 草稿或发布版本详情 |
 | `PUT /admin/appearance/themes/{id}` | `revision`、`definition` 完整保存草稿 |
+| `DELETE /admin/appearance/themes/{id}?revision={revision}` | 确认后删除未启用的非内置主题，清理所属图片关联，保留共享文件 |
 | `POST /admin/appearance/themes/import-preview` | multipart `file` 只读解析/校验 ZIP |
 | `POST /admin/appearance/themes/import` | multipart `file` 导入为草稿 |
 | `POST /admin/appearance/themes/{id}/images` | multipart `file/slot/revision` 替换槽位图片 |

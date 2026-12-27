@@ -24,6 +24,7 @@ public class AppearanceController {
   @PostMapping("/admin/appearance/themes") public ApiResponse<Map<String,Object>> create(@RequestBody Map<String,Object> body){return ApiResponse.success(themes.create(body));}
   @GetMapping("/admin/appearance/themes/{id}") public ApiResponse<Map<String,Object>> detail(@PathVariable String id){return ApiResponse.success(themes.detail(id));}
   @PutMapping("/admin/appearance/themes/{id}") public ApiResponse<Map<String,Object>> save(@PathVariable String id,@RequestBody Map<String,Object> body){return ApiResponse.success(themes.save(id,body));}
+  @DeleteMapping("/admin/appearance/themes/{id}") public ApiResponse<Map<String,Object>> delete(@PathVariable String id,@RequestParam long revision){return ApiResponse.success(themes.delete(id,revision));}
   @PostMapping("/admin/appearance/themes/{id}/images") public ApiResponse<Map<String,Object>> upload(@PathVariable String id,@RequestParam long revision,@RequestParam String slot,@RequestParam MultipartFile file){return ApiResponse.success(themes.upload(id,revision,slot,file));}
   @PostMapping("/admin/appearance/themes/import-preview") public ApiResponse<Map<String,Object>> inspect(@RequestParam MultipartFile file){return ApiResponse.success(themes.inspect(file));}
   @PostMapping("/admin/appearance/themes/import") public ApiResponse<Map<String,Object>> importZip(@RequestParam MultipartFile file){return ApiResponse.success(themes.importZip(file));}
