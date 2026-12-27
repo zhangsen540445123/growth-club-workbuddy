@@ -13,7 +13,9 @@
 ```bash
 cp .env.example .env
 # 修改 MYSQL_PASSWORD / MYSQL_ROOT_PASSWORD / JWT_SECRET / ADMIN_PASSWORD
-docker compose up -d
+# 按 docs/media-storage.md 准备媒体目录，配置系统盘或挂载盘模式
+sudo python3 deploy/deploy.py check
+sudo python3 deploy/deploy.py up
 ```
 
 打开 `http://localhost:41000/admin/` 使用 `.env` 中配置的管理员用户名密码登录。小程序用微信开发者工具打开 `miniprogram/`，按 `miniprogram/README.md` 配置服务器域名与 AppID。
@@ -26,6 +28,7 @@ docker compose up -d
 - [业务规则](docs/business-rules.md)
 - [UI 基线](docs/ui-baseline.md)
 - [部署说明](docs/deployment.md)
+- [视频存储与环境配置](docs/media-storage.md)
 - [回滚说明](docs/rollback.md)
 - [测试说明](docs/testing.md)
 

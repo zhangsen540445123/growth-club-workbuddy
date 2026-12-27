@@ -9,7 +9,7 @@
 
 ## 部署步骤（需用户明确授权后执行）
 
-1. 将 `docker-compose.yml`、`.env` 放到部署目录。
+1. 将 Compose、deploy 目录、.env 放到部署目录，按[视频存储部署说明](media-storage.md)准备目录与权限。
 2. 在 `.env` 配置强密码：
    - `MYSQL_PASSWORD`、`MYSQL_ROOT_PASSWORD`
    - `JWT_SECRET`（至少 32 字符）
@@ -17,7 +17,7 @@
    - `WX_APPID`、`WX_APP_SECRET`（当前测试环境 AppID：`wx12ee2e32f2933ba8`，`WX_APP_SECRET` 必须填写该 AppID 对应的 AppSecret）
    - `APP_BASE_URL` 为外部公网域名
 3. 登录 GHCR（若镜像为私有包）：`docker login ghcr.io`。
-4. 执行 `docker compose pull && docker compose up -d`。
+4. 在 Linux Docker 宿主机执行 `sudo python3 deploy/deploy.py check`，通过后执行 `sudo python3 deploy/deploy.py up`。统一入口先检查视频存储，再拉取应用镜像并更新服务；不会主动拉取更新 MySQL 镜像。不要再使用跳过检查的 down/pull/up 流程。
 5. 首次启动 Flyway 自动执行 V1/V2 迁移并创建初始管理员（仅在管理员不存在时）。
 6. MySQL 可通过宿主机 `33306` 端口连接，例如：`mysql -h <服务器IP> -P 33306 -u <MYSQL_USER> -p <MYSQL_DATABASE>`。修改端口映射后需执行 `docker compose up -d` 让 MySQL 容器重建；数据卷不会丢失。
 7. 外部网关使用独立域名转发到服务器 `41000`；`/admin/` 由容器内 Nginx 提供，`/api/` 代理由容器内 Nginx 转发到后端。

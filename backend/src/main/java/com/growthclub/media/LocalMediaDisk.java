@@ -23,7 +23,7 @@ public final class LocalMediaDisk implements MediaStorageProvider {
       }
       if (config.isRequireSeparateFilesystem() && Files.getFileStore(root).equals(Files.getFileStore(root.getRoot()))) throw new IOException();
       if (!Files.isReadable(root) || (write && (!Files.isWritable(root) || Files.getFileStore(root).isReadOnly()))) throw new IOException();
-    } catch (IOException e) { throw new ApiException(503, "media_mount_unavailable", "视频数据盘不可用，已暂停文件读写，请联系管理员。"); }
+    } catch (IOException e) { throw new ApiException(503, "media_mount_unavailable", "视频存储目录不可用，已暂停文件读写，请联系管理员。"); }
   }
   public Path resolve(String key) {
     if (key == null || key.isBlank() || key.contains("\\") || key.indexOf('\0') >= 0) throw new IllegalArgumentException("Invalid object key");

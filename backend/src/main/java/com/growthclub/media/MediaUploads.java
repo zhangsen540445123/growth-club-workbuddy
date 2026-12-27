@@ -129,7 +129,7 @@ public class MediaUploads implements MediaUploadCoordinator {
         jdbc.update("DELETE FROM gcw_media_writes WHERE session_id=? AND part_index=? AND token=?",session,index,token);
       });
       return Maps.map("ok",true,"partIndex",index);
-    } catch(IOException e){throw new ApiException(503,"media_write_failed","分片保存失败，请检查数据盘后重试。");}
+    } catch(IOException e){throw new ApiException(503,"media_write_failed","分片保存失败，请检查视频存储目录后重试。");}
     finally {
       if(temporary[0]!=null)try{Files.deleteIfExists(temporary[0]);}catch(IOException e){log.warn("media_part_temp_cleanup_failed sessionId={}",session);}
       jdbc.update("DELETE FROM gcw_media_writes WHERE session_id=? AND part_index=? AND token=?",session,index,token);
@@ -166,8 +166,8 @@ public class MediaUploads implements MediaUploadCoordinator {
     try{
       var store=Files.getFileStore(disk.root());long reserve=Math.max(props.getMinFreeBytes(),(long)Math.ceil(store.getTotalSpace()*props.getMinFreeRatio()));
       Long pending=jdbc.queryForObject("SELECT COALESCE(SUM(GREATEST(0,reserved_bytes-stored_bytes-assembly_bytes)),0) FROM gcw_media_uploads WHERE storage_location_id=? AND state IN ('UPLOADING','QUEUED','PROCESSING')",Long.class,location);
-      if(store.getUsableSpace()-Objects.requireNonNull(pending)-additional<reserve)throw new ApiException(507,"media_disk_full","视频数据盘可用空间不足，已暂停上传，请联系管理员。");
-    }catch(IOException e){throw new ApiException(503,"media_mount_unavailable","视频数据盘不可用。");}
+      if(store.getUsableSpace()-Objects.requireNonNull(pending)-additional<reserve)throw new ApiException(507,"media_disk_full","视频存储空间不足，已暂停上传，请联系管理员。");
+    }catch(IOException e){throw new ApiException(503,"media_mount_unavailable","视频存储目录不可用。");}
   }
   static ApiException invalid(String message){return ApiException.badRequest("invalid_media",message);}
   static ApiException conflict(String message){return new ApiException(409,"media_conflict",message);}
