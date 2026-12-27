@@ -1,11 +1,12 @@
 <template>
   <fieldset class="video-source">
-    <legend>课程视频</legend>
-    <div class="source-options" role="radiogroup" aria-label="视频来源">
+    <legend>{{ label }}</legend>
+    <div v-if="!previewOnly" class="source-options" role="radiogroup" aria-label="视频来源">
       <label><input v-model="source" type="radio" value="EXTERNAL" /> 视频链接</label>
       <label><input v-model="source" type="radio" value="UPLOAD" /> 上传视频</label>
     </div>
-    <template v-if="source === 'EXTERNAL'">
+    <template v-if="previewOnly"><button type="button" class="preview-button" @click="source==='UPLOAD'?previewAsset(assetId):previewExternal()"><Eye :size="16"/>预览保存的视频</button></template>
+    <template v-else-if="source === 'EXTERNAL'">
       <label for="course-video-url">HTTPS 视频链接</label>
       <input id="course-video-url" v-model="url" type="url" placeholder="https://..." />
       <button v-if="url" type="button" class="preview-button" @click="previewExternal"><Eye :size="16" />预览</button>
@@ -55,7 +56,8 @@ import { Eye, Pause, Play, RefreshCw, X } from '@lucide/vue';
 import api from '../api';
 import { auth } from '../auth';
 import { hashFile, UploadRunner } from '../media/uploads';
-const props = defineProps({ modelValue: { type: Object, required: true } });
+const props = defineProps({ modelValue: { type: Object, required: true }, basePath: {type:String,default:'/admin/media'}, label: {type:String,default:'课程视频'}, previewOnly: {type:Boolean,default:false} });
+const endpoint = props.basePath;
 const emit = defineEmits(['update:modelValue']);
 const source = ref(props.modelValue.sourceType || 'EXTERNAL');
 const url = ref(props.modelValue.url || '');
@@ -64,7 +66,7 @@ const assets = ref([]), tasks = ref([]), session = ref(null), selectedFile = ref
 const hashing = ref(false), hashProgress = ref(0), running = ref(false), paused = ref(false), error = ref(''), previewUrl = ref('');
 const labels = { UPLOADING: '待上传', QUEUED: '等待处理', PROCESSING: '正在合并校验', READY: '已就绪', FAILED: '处理失败', CANCELLED: '已取消', EXPIRED: '已过期', INVALIDATED: '任务已作废' };
 const previewVideo = ref(null);
-const storageKey = 'gcw_media_' + String(auth.admin?.id || '') + '_';
+const storageKey = 'gcw_media_' + String(auth.admin?.id || '') + '_' + (endpoint.includes('/qa/') ? 'qa_' : '');
 let runner, hashTask, timer, previewTimer, previewResume, disposed = false, generation = 0, uploadEpoch = 0, previewEpoch = 0, previewAssetId = '', previewRecovered = false;
 watch([source, url, assetId], () => {
   emit('update:modelValue', { sourceType: source.value, url: source.value === 'EXTERNAL' ? url.value.trim() : '', mediaAssetId: source.value === 'UPLOAD' ? assetId.value || null : null });
@@ -77,7 +79,7 @@ function sizeText(size) { return (size / 1024 / 1024).toFixed(1) + ' MiB'; }
 function remember(id) { try { id ? localStorage.setItem(storageKey + 'session', id) : localStorage.removeItem(storageKey + 'session'); } catch {} }
 async function load() {
   try {
-    const [resourceList, taskList] = await Promise.all([api.get('/admin/media/assets'), api.get('/admin/media/uploads')]);
+    const [resourceList, taskList] = await Promise.all([api.get(endpoint + '/assets'), api.get(endpoint + '/uploads')]);
     if (disposed) return;
     assets.value = resourceList; tasks.value = taskList;
     if (!session.value) {
@@ -105,7 +107,7 @@ async function selectFile(event) {
       let pending; try { pending = JSON.parse(localStorage.getItem(storageKey + 'create') || 'null'); } catch {}
       const requestKey = pending?.sha256 === digest && pending?.size === file.size ? pending.requestKey : crypto.randomUUID();
       try { localStorage.setItem(storageKey + 'create', JSON.stringify({ sha256: digest, size: file.size, requestKey })); } catch {}
-      session.value = await api.post('/admin/media/uploads', { name: file.name, size: file.size, sha256: digest, requestKey });
+      session.value = await api.post(endpoint + '/uploads', { name: file.name, size: file.size, sha256: digest, requestKey });
       try { localStorage.removeItem(storageKey + 'create'); } catch {}
       if (turn !== generation || disposed) return;
       remember(session.value.id);
@@ -123,12 +125,12 @@ function resume() {
     if (disposed || turn !== uploadEpoch || session.value?.id !== state.id) return;
     session.value = state;
     if (state.state !== 'UPLOADING') { running.value = false; poll(); }
-  }, e => { if (!disposed && turn === uploadEpoch) { running.value = false; paused.value = true; error.value = e.message; } });
+  }, e => { if (!disposed && turn === uploadEpoch) { running.value = false; paused.value = true; error.value = e.message; } }, endpoint);
   runner.run();
 }
 async function cancel() {
   const id = session.value?.id; generation++; pause();
-  try { if (id) await api.post('/admin/media/uploads/' + id + '/cancel'); session.value = null; selectedFile.value = null; remember(''); await load(); } catch (e) { error.value = e.message; }
+  try { if (id) await api.post(endpoint + '/uploads/' + id + '/cancel'); session.value = null; selectedFile.value = null; remember(''); await load(); } catch (e) { error.value = e.message; }
 }
 function poll() {
   clearTimeout(timer); if (disposed || !session.value || running.value) return;
@@ -138,7 +140,7 @@ function poll() {
   timer = setTimeout(async () => {
     const id = session.value?.id;
     try {
-      const state = await api.get('/admin/media/uploads/' + id);
+      const state = await api.get(endpoint + '/uploads/' + id);
       if (disposed || id !== session.value?.id) return; session.value = state;
       if (state.state === 'READY') { assetId.value = state.assetId; remember(''); await load(); }
       else if (['FAILED', 'EXPIRED', 'INVALIDATED'].includes(state.state)) error.value = state.errorMessage || labels[state.state];
@@ -155,7 +157,7 @@ async function previewAsset(id, recovering = false) {
   if (recovering && previewVideo.value) previewResume = { position: previewVideo.value.currentTime, playing: !previewVideo.value.paused, rate: previewVideo.value.playbackRate };
   else previewResume = null;
   try {
-    const descriptor = await api.post('/admin/media/assets/' + id + '/playback');
+    const descriptor = await api.post(endpoint + '/assets/' + id + '/playback');
     if (disposed || turn !== previewEpoch) return;
     previewAssetId = id; if (!recovering) previewRecovered = false; previewUrl.value = descriptor.url;
     const expires = Date.parse(descriptor.expiresAt);
@@ -172,7 +174,7 @@ function previewError() {
   if (previewAssetId && !previewRecovered) { previewRecovered = true; previewAsset(previewAssetId, true); }
   else error.value = '视频暂时无法播放，请检查视频内容或链接。';
 }
-onMounted(load);
+onMounted(()=>{if(!props.previewOnly)load();});
 watch(source, closePreview);
 onBeforeUnmount(() => { disposed = true; generation++; pause(); hashTask?.cancel(); clearTimeout(timer); closePreview(); });
 </script>

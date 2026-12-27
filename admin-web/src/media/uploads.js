@@ -18,14 +18,15 @@ export function hashFile(file, progress = () => {}) {
 }
 
 export class UploadRunner {
-  constructor(session, file, onState, onError) {
+  constructor(session, file, onState, onError, basePath = '/admin/media') {
     this.session = session; this.file = file; this.onState = onState; this.onError = onError;
     this.stopped = false; this.controllers = new Set(); this.progress = new Map();
+    this.basePath = basePath;
   }
   pause() { this.stopped = true; for (const controller of this.controllers) controller.abort(); this.controllers.clear(); }
   async run() {
     try {
-      const current = await api.get('/admin/media/uploads/' + this.session.id);
+      const current = await api.get(this.basePath + '/uploads/' + this.session.id);
       if (this.stopped) return;
       this.session = current;
       if (current.state !== 'UPLOADING') { this.onState(current); return; }
@@ -42,7 +43,7 @@ export class UploadRunner {
           for (let attempt = 0; attempt < 4 && !this.stopped; attempt++) {
             const controller = new AbortController(); this.controllers.add(controller);
             try {
-              await api.put('/admin/media/uploads/' + current.id + '/parts/' + index, blob, {
+              await api.put(this.basePath + '/uploads/' + current.id + '/parts/' + index, blob, {
                 headers: { 'Content-Type': 'application/octet-stream', 'X-Chunk-SHA256': hash },
                 timeout: 120000, signal: controller.signal,
                 onUploadProgress: event => { this.progress.set(index, Math.min(blob.size, event.loaded)); notify(); }
@@ -58,7 +59,7 @@ export class UploadRunner {
         }
       };
       await Promise.all([send(), send()]);
-      if (!this.stopped) this.onState(await api.post('/admin/media/uploads/' + current.id + '/complete'));
+      if (!this.stopped) this.onState(await api.post(this.basePath + '/uploads/' + current.id + '/complete'));
     } catch (error) {
       if (!this.stopped) { this.pause(); this.onError(error); }
     }
