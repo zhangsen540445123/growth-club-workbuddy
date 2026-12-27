@@ -1,6 +1,7 @@
 {
   "navigationBarTitleText": "成长会",
   "enablePullDownRefresh": true,
+  "onReachBottomDistance": 160,
   "backgroundTextStyle": "dark",
   "usingComponents": {
     "continue-learning": "/components/continue-learning/index",
