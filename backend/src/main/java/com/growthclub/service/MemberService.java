@@ -378,6 +378,28 @@ public class MemberService {
     } else mapper.setArchive(uid,kind,json.write(value));
     return merge(ok(),growth.award(uid,kind,"archive"));
   }
+  @Transactional public Map<String,Object> saveLetterArchive(String letter,String vision) {
+    requireActiveMember(); String uid=currentUserId();
+    if(letter==null||vision==null)throw ApiException.badRequest("invalid_input","请同时提交信件文字和图片记录。");
+    if(!vision.isEmpty()) {
+      Map<String,Object> file=fileMapper.findByPath(vision);
+      if(file==null||!uid.equals(file.get("ownerUserId"))||!"image".equals(file.get("kind")))
+        throw ApiException.badRequest("invalid_image_path",ErrorMessages.of("invalid_image_path"));
+    }
+    mapper.setLetterArchive(uid,letter,vision);
+    Map<String,Object> result=Maps.map("ok",true,"letter",letter,"vision",vision,"points",0,"fresh",false);
+    Set<String> badges=new LinkedHashSet<>(),boxes=new LinkedHashSet<>();
+    for(String kind:List.of("letter","vision")) {
+      if(("letter".equals(kind)?letter:vision).isBlank())continue;
+      Map<String,Object> reward=growth.award(uid,kind,"archive");
+      result.put("points",Maps.integer(result.get("points"),0)+Maps.integer(reward.get("points"),0));
+      result.put("fresh",Boolean.TRUE.equals(result.get("fresh"))||Boolean.TRUE.equals(reward.get("fresh")));
+      if(reward.get("badges") instanceof Collection<?> values)for(Object value:values)badges.add(String.valueOf(value));
+      if(reward.get("boxes") instanceof Collection<?> values)for(Object value:values)boxes.add(String.valueOf(value));
+    }
+    result.put("badges",new ArrayList<>(badges));result.put("boxes",new ArrayList<>(boxes));
+    return result;
+  }
   @Transactional public Map<String,Object> openBox(String badgeKey) {
     requireActiveMember(); String uid=currentUserId(); Map<String,Object> b=mapper.findBadge(badgeKey);
     if (b==null||!Maps.flag(b.get("hidden"))||!Maps.flag(b.get("enabled"))||mapper.countBadgeBox(uid,badgeKey)==0) throw ApiException.notFound("no_box","没有可开启的盲盒。");

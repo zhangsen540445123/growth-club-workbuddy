@@ -68,6 +68,8 @@ public class MemberController {
   @PostMapping("/questions/{id}/answers") public ApiResponse<Map<String,Object>> answer(@PathVariable long id, @RequestBody AnswerRequest r) { return ApiResponse.success(member.answerQuestion(id, r.body())); }
   public record ArchiveRequest(String kind, Object value, Integer year) {}
   @PostMapping("/archive") public ApiResponse<Map<String,Object>> archive(@RequestBody ArchiveRequest r) { return ApiResponse.success(member.saveArchive(r.kind(), r.value(), r.year())); }
+  public record LetterArchiveRequest(String letter, String vision) {}
+  @PostMapping("/archive/letter") public ApiResponse<Map<String,Object>> letterArchive(@RequestBody LetterArchiveRequest r) { return ApiResponse.success(member.saveLetterArchive(r.letter(),r.vision())); }
   public record BoxRequest(String badgeKey) {}
   @PostMapping("/boxes/open") public ApiResponse<Map<String,Object>> box(@RequestBody BoxRequest r) { return ApiResponse.success(member.openBox(r.badgeKey())); }
   public record AvatarRequest(String path) {}

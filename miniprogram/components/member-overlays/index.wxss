@@ -1,6 +1,8 @@
 @import "../../styles/base.wxss";
 .service-title{margin:16px 0 10px}
 .search-history,.search-note{margin-top:10px}
+.letter-textarea{height:170px;min-height:130px}
+.archive-image-error{gap:8px;margin-top:8px;flex-wrap:wrap}
 .goals-toolbar{margin-top:8px;min-height:36px}
 .goals-edit{display:flex;align-items:center;gap:4px;padding:0 8px}
 .goal-preview{height:65px;padding:4px;box-sizing:border-box;background:var(--gcw-legacy-ffffff, #fff);border:1px solid var(--gcw-legacy-dce3d5, #dce3d5);border-radius:10px;overflow:hidden;font-size:16px;line-height:1.4;overflow-wrap:anywhere}

@@ -17,17 +17,18 @@ Component({behaviors:[require('../../behaviors/appearance')],
       type: String,
       value: '',
       observer: function (value) {
-        if (!this.data.localPath) this.setPreview(previewUrl(value));
+        if (!this.data.localPath) this.setPreview(previewUrl(this.data.previewSrc || value));
       }
     },
     localPath: {
       type: String,
       value: '',
       observer: function (value) {
-        this.setPreview(previewUrl(value || this.data.path));
+        this.setPreview(previewUrl(value || this.data.previewSrc || this.data.path));
       }
     },
     selectedName: { type: String, value: '', observer: function (value) { this.setData({ fileName: value || '' }); } },
+    previewSrc: { type: String, value: '', observer: function (value) { this.setPreview(previewUrl(this.data.localPath || value || this.data.path)); } },
     deferred: { type: Boolean, value: false },
     visibility: { type: String, value: 'public' },
     showPreview: { type: Boolean, value: true },
@@ -47,6 +48,10 @@ Component({behaviors:[require('../../behaviors/appearance')],
         const size=fitImage(detail.width,detail.height,rect.width);
         that.setData({previewWidth:size.width,previewHeight:size.height});
       }).exec();
+    },
+    imageError: function (e) {
+      if(e.currentTarget&&e.currentTarget.dataset.src!==this.data.preview)return;
+      this.triggerEvent('previewerror');
     },
     choose: function () {
       if (this.data.busy || this.data.disabled) return;

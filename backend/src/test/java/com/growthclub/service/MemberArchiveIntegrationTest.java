@@ -42,4 +42,16 @@ class MemberArchiveIntegrationTest {
     assertEquals(2,archive.get("goals").size());
     assertEquals("Health",archive.get("goals").get(0).asText());
   }
+
+  @Test void combinedLetterUpdatePreservesOtherArchivesAndSupportsRemoval() throws Exception {
+    jdbc.update("INSERT INTO gcw_profiles(user_id,member_no,display_name,role,status,archive) VALUES('letter-fixture','LETTER-FIXTURE','Letter','member','active',JSON_OBJECT('letter','Old letter','vision','old-path','goals',JSON_ARRAY('Health')))");
+    mapper.setLetterArchive("letter-fixture","A quoted \"letter\"\nwith another line","new-image");
+    var archive=json.readTree(String.valueOf(mapper.findProfile("letter-fixture").get("archive")));
+    assertEquals("A quoted \"letter\"\nwith another line",archive.get("letter").asText());
+    assertEquals("new-image",archive.get("vision").asText());assertEquals("Health",archive.get("goals").get(0).asText());
+    mapper.setLetterArchive("letter-fixture","Keep letter","");
+    archive=json.readTree(String.valueOf(mapper.findProfile("letter-fixture").get("archive")));
+    assertEquals("",archive.get("vision").asText());assertEquals("Keep letter",archive.get("letter").asText());
+    assertEquals("Health",archive.get("goals").get(0).asText());
+  }
 }

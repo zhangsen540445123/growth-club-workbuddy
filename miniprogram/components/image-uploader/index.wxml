@@ -8,7 +8,7 @@
     <view class="upload-chevron"><ui-icon name="chevron" tone="muted" size="16"/></view>
   </button>
   <view wx:if="{{showPreview&&preview}}" class="upload-preview-frame">
-    <image src="{{preview}}" data-src="{{preview}}" style="width:{{previewWidth}}px;height:{{previewHeight}}px" mode="aspectFit" class="upload-preview" bindload="imageLoad"/>
+    <image src="{{preview}}" data-src="{{preview}}" style="width:{{previewWidth}}px;height:{{previewHeight}}px" mode="aspectFit" class="upload-preview" bindload="imageLoad" binderror="imageError"/>
   </view>
   <button wx:if="{{removable&&(path||localPath)}}" class="ui-button link upload-remove" bindtap="remove">移除图片</button>
 </view>

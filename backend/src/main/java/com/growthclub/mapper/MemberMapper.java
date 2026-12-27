@@ -278,6 +278,8 @@ public interface MemberMapper {
   List<Map<String,Object>> listLedger(@Param("userId") String userId);
   @Update("UPDATE gcw_profiles SET archive=JSON_SET(COALESCE(archive,JSON_OBJECT()), CONCAT('$.',#{kind}), CAST(#{value} AS JSON)) WHERE user_id=#{userId}")
   int setArchive(@Param("userId") String userId, @Param("kind") String kind, @Param("value") String value);
+  @Update("UPDATE gcw_profiles SET archive=JSON_SET(COALESCE(archive,JSON_OBJECT()), '$.letter', #{letter}, '$.vision', #{vision}) WHERE user_id=#{userId}")
+  int setLetterArchive(@Param("userId") String userId, @Param("letter") String letter, @Param("vision") String vision);
   @Update("UPDATE gcw_profiles SET archive=JSON_SET(COALESCE(archive,JSON_OBJECT()), '$.goalsByYear', JSON_SET(COALESCE(JSON_EXTRACT(archive,'$.goalsByYear'),JSON_OBJECT()), CONCAT('$.\"',#{year},'\"'), CAST(#{value} AS JSON))) WHERE user_id=#{userId}")
   int setAnnualGoals(@Param("userId") String userId,@Param("year") int year,@Param("value") String value);
   @Select("SELECT user_id AS userId, archive FROM gcw_profiles WHERE user_id=#{userId}")

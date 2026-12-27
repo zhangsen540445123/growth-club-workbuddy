@@ -1,8 +1,10 @@
 const memberUi=require('../../behaviors/member-ui');
 const {mediaUrl}=require('../../utils/page');
 const {membership}=require('../../utils/membership');
+const {getToken}=require('../../services/request');
+const {loadArchiveImage,invalidateArchiveImage}=require('../../services/archive-image');
 Page({behaviors:[require('../../behaviors/appearance'),memberUi],
-  data:{pageKey:'mine',profile:{},avatarUrl:'',roleLabel:'会员',myTab:'动态',myTabs:['动态','成就','档案'],myFilter:'我的动态',myFilters:['我的动态','我的作业','我的收藏'],stats:[],achievements:[],visiblePosts:[],archives:[{key:'letter',icon:'mail',name:'五年后的信'},{key:'vision',icon:'spark',name:'我的愿景图'},{key:'goals',icon:'grid',name:'年度目标九宫格'},{key:'history',icon:'book',name:'我的周复盘'}]},
+  data:{pageKey:'mine',profile:{},avatarUrl:'',roleLabel:'会员',myTab:'动态',myTabs:['动态','成就','档案'],myFilter:'我的动态',myFilters:['我的动态','我的作业','我的收藏'],stats:[],achievements:[],visiblePosts:[],archives:[{key:'letter',icon:'mail',name:'五年后的信'},{key:'goals',icon:'grid',name:'年度目标九宫格'},{key:'history',icon:'book',name:'我的周复盘'}]},
   onShow:function(){const tb=this.getTabBar&&this.getTabBar();if(tb)tb.setData({selected:'mine'});this.loadMember();},
   applyState:function(st){
     const p=st.profile||{},mine=(st.posts||[]).filter(function(p){return p.name==='我';}),roles=(st.enums||{}).roleLabels||{},g=st.game||{},cfg=st.config||{},badges=(g.badges||[]).length,boxes=(g.boxes||[]).length;
@@ -10,7 +12,17 @@ Page({behaviors:[require('../../behaviors/appearance'),memberUi],
     if(boxes)achievements.splice(2,0,{key:'box',icon:'spark',name:'成长盲盒',note:boxes+' 个待开启'});
     this.setData(Object.assign({profile:p,avatarUrl:mediaUrl(p.avatar,p.avatarUrl),roleLabel:roles[p.role]||'会员',achievements:achievements,stats:[{label:'动态',value:mine.length},{label:'获赞',value:mine.reduce(function(n,p){return n+(Number(p.likes)||0);},0)},{label:'精选',value:mine.filter(function(p){return p.featured;}).length},{label:'生长值',value:this.data.score}]},membership(st)));
     this.updatePosts();if(getApp().globalData.profileTarget){delete getApp().globalData.profileTarget;this.openProfile();}
+    this.updateArchiveBackground(st);
   },
+  updateArchiveBackground:function(st){
+    const profile=st.profile||{},key=(profile.userId||profile.user_id||'')+'|'+getToken()+'|'+(st.vision||'');
+    if(this.archiveBackgroundKey===key)return;
+    this.archiveBackgroundKey=key;
+    this.setData({archiveBackground:''});
+    const that=this;
+    loadArchiveImage(st.vision).then(function(url){if(that.archiveBackgroundKey===key)that.setData({archiveBackground:url});}).catch(function(){if(that.archiveBackgroundKey===key)that.archiveBackgroundKey='';});
+  },
+  archiveBackgroundError:function(){invalidateArchiveImage();this.archiveBackgroundKey='';this.setData({archiveBackground:''});},
   updatePosts:function(){const filter=this.data.myFilter,saved=this.data.savedMap;this.setData({visiblePosts:(this.data.state.posts||[]).filter(function(p){return filter==='我的收藏'?saved[p.id]:p.name==='我'&&(filter!=='我的作业'||p.tag==='作业打卡');})});},
   changeTab:function(e){this.setData({myTab:e.currentTarget.dataset.tab});},
   changeFilter:function(e){this.setData({myFilter:e.currentTarget.dataset.filter});this.updatePosts();},
