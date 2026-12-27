@@ -3,6 +3,6 @@ const LABELS={'创始会员':'founder','萌新会员':'new','老会员':'returni
 function membership(state){
   const st=state||{},p=st.profile||{},i=st.identity||{},tier=i.memberTier||p.memberTier||{},role=p.role||i.role||'member',staff=role!=='member';
   const label=i.displayTag||p.displayTag||tier.label||'成长会会员',key=tier.key||LABELS[label]||'';
-  return {staff:staff,memberYear:p.memberYear||i.memberYear||'',joinedYear:p.joinedYear||i.joinedYear||'',memberYears:tier.years||'',displayTag:label,customTag:i.customTag||p.customTag||'',ornament:!staff&&COLORS[key]?{label:tier.label||label,color:COLORS[key]}:null};
+  return {staff:staff,canSetTag:['admin','operator','assistant'].indexOf(role)>=0&&p.canSetTag!==false&&i.canSetTag!==false,memberYear:p.memberYear||i.memberYear||'',joinedYear:p.joinedYear||i.joinedYear||'',memberYears:tier.years||'',displayTag:label,customTag:i.customTag||p.customTag||'',ornament:!staff&&COLORS[key]?{label:tier.label||label,color:COLORS[key]}:null};
 }
 module.exports={membership};

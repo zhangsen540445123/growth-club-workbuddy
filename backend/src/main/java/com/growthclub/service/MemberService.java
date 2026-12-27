@@ -378,14 +378,17 @@ public class MemberService {
     return Maps.map("ok",true,"badge_key",badgeKey,"name",b.get("name"),"description",b.get("description"),"icon",b.get("icon"));
   }
   @Transactional public Map<String,Object> updateMyAvatar(String path) {
-    requireActiveMember(); String uid=currentUserId(); if (path==null||path.isBlank()) throw ApiException.badRequest("invalid_image_path",ErrorMessages.of("invalid_image_path"));
-    Map<String,Object> file=fileMapper.findByPath(path);
-    if (file==null || !uid.equals(file.get("ownerUserId")) || !"image".equals(file.get("kind")))
-      throw ApiException.badRequest("invalid_image_path",ErrorMessages.of("invalid_image_path"));
+    requireActiveMember(); String uid=currentUserId(); validateAvatar(uid,path);
     identityMapper.updateAvatar(uid,path);
     Map<String,Object> out=Maps.map("ok",true,"avatar",path);
     String publicUrl=avatarPublicUrl(path); if (publicUrl!=null) out.put("avatarUrl",publicUrl);
     return out;
+  }
+  private void validateAvatar(String uid,String path) {
+    if (path==null||path.isBlank()) throw ApiException.badRequest("invalid_image_path",ErrorMessages.of("invalid_image_path"));
+    Map<String,Object> file=fileMapper.findByPath(path);
+    if (file==null || !uid.equals(file.get("ownerUserId")) || !"image".equals(file.get("kind")))
+      throw ApiException.badRequest("invalid_image_path",ErrorMessages.of("invalid_image_path"));
   }
   @Transactional public Map<String,Object> updateMyPhone(String phoneCode) {
     if(!SecurityUtils.current().isMemberAccount()||mapper.countActiveProfile(currentUserId())==0)throw ApiException.forbidden("membership_required",ErrorMessages.of("membership_required"));
@@ -397,9 +400,19 @@ public class MemberService {
     return Maps.map("ok",true,"contact",phone);
   }
   @Transactional public Map<String,Object> updateMyProfile(String displayName) {
+    return updateMyProfile(displayName,null,null);
+  }
+  @Transactional public Map<String,Object> updateMyProfile(String displayName,String avatarPath,String tag) {
     requireActiveMember(); String nm=displayName==null?"":displayName.trim(); if (nm.isEmpty()||nm.length()>30) throw ApiException.badRequest("invalid_input",ErrorMessages.of("invalid_input"));
-    String uid=currentUserId(); mapper.updateProfileName(uid,nm); int synced=syncDisplayNames(uid,nm);
-    return Maps.map("ok",true,"display_name",nm,"synced",synced);
+    String uid=currentUserId();
+    if(avatarPath!=null)validateAvatar(uid,avatarPath);
+    String customTag=null;
+    if(tag!=null){requireCanSetTag();customTag=MembershipLabels.customTag(tag);}
+    mapper.updateProfileName(uid,nm); int synced=syncDisplayNames(uid,nm);
+    Map<String,Object> out=Maps.map("ok",true,"display_name",nm,"synced",synced);
+    if(avatarPath!=null){identityMapper.updateAvatar(uid,avatarPath);out.put("avatar",avatarPath);out.put("avatarUrl",avatarPublicUrl(avatarPath));}
+    if(tag!=null){identityMapper.updateCustomTag(uid,customTag);out.put("customTag",customTag);out.put("displayTag",MembershipLabels.displayTag(identityMapper.findProfileByUserId(uid)));}
+    return out;
   }
   public int syncDisplayNames(String uid,String name) {
     return mapper.syncPostDisplayNames(uid,name)+mapper.syncCommentDisplayNames(uid,name)
@@ -434,10 +447,13 @@ public class MemberService {
   }
   @Transactional public Map<String,Object> updateMyTag(String tag){
     requireActiveMember();
-    if(!isStaff())throw ApiException.forbidden("tag_auto_for_members","会员等级按加入年份自动计算，团队成员可以设置对外标签。");
+    requireCanSetTag();
     String value=MembershipLabels.customTag(tag);
     identityMapper.updateCustomTag(currentUserId(),value);
     return Maps.map("ok",true,"customTag",value,"displayTag",MembershipLabels.displayTag(identityMapper.findProfileByUserId(currentUserId())));
+  }
+  private void requireCanSetTag(){
+    if(!isStaff())throw ApiException.forbidden("tag_auto_for_members","会员等级按加入年份自动计算，团队成员可以设置对外标签。");
   }
   @Transactional public Map<String,Object> markNotificationRead(long id) {
     requireActiveMember();

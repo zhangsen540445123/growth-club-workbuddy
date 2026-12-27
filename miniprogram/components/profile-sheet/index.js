@@ -1,85 +1,114 @@
 const { request } = require('../../services/request');
 const { toast } = require('../../utils/errorMap');
 const { mediaUrl } = require('../../utils/page');
-const { saveAvatar: persistAvatar } = require('../../services/avatar');
 const { handlePhoneAuthFailure } = require('../../services/auth');
 const {membership}=require('../../utils/membership');
+const identityStore = require('../../utils/identityStore');
 
 Component({behaviors:[require('../../behaviors/appearance')],
   properties: { show: { type: Boolean, value: false }, state: { type: Object, value: {} } },
-  data: { name: '', avatar: '', initial: '我', avatarPath: '', phone: '', role: '会员', saving: false, avatarUploading: false,staff:false,memberYear:'',joinedYear:'',memberYears:'',displayTag:'',customTag:'',ornament:null,badgeEnabled:true,tagSaving:false,prefSaving:false },
+  data: { name: '', avatar: '', initial: '我', avatarPath: '', avatarLocalPath: '', avatarFileName: '', phone: '', role: '会员', saving: false,staff:false,canSetTag:false,memberYear:'',joinedYear:'',memberYears:'',displayTag:'',customTag:'',ornament:null,badgeEnabled:true },
   observers: {
     'show,state': function (show, st) {
       if (!show) { this._wasShown = false; return; }
-      const p = (st || {}).profile || {}, labels = ((st || {}).enums || {}).roleLabels || {};
-      const data = {
-        name: p.displayName || p.display_name || '我', initial: String(p.displayName || p.display_name || '我').slice(-1),
-        phone: String(p.contact || '').replace(/^(\d{3})\d{4}(\d{4})$/, '$1****$2'),
-        role: labels[p.role] || '会员'
-      };
-      Object.assign(data,membership(st),{badgeEnabled:!((st||{}).feedBadge||{}).hide});
-      if (!this.data.saving && !this.data.avatarUploading && (!this._wasShown || !this.data.avatarPath)) {
-        data.avatarPath = ''; data.avatar = mediaUrl(p.avatar, p.avatarUrl);
-      }
+      const p = (st || {}).profile || {}, uid = p.userId || p.user_id || '';
+      const reset = !this._wasShown || uid !== this._editUserId;
       this._wasShown = true;
-      this.setData(data);
+      this._editUserId = uid;
+      this.syncProfile(st, reset);
     }
   },
   methods: {
     noop: function () {},
-    close: function () { this.triggerEvent('close'); },
-    nameInput: function (e) { this.setData({ name: e.detail.value }); },
-    tagInput:function(e){this.setData({customTag:e.detail.value});},
-    badgeChange:function(e){this.setData({badgeEnabled:!!e.detail.value});},
-    saveTag:function(){
-      if(this.data.tagSaving)return;const that=this;this.setData({tagSaving:true});
-      return request('/member/profile/tag',{method:'POST',data:{tag:this.data.customTag}}).then(function(){return that.refresh();}).then(function(){toast('对外标签已更新');}).catch(toast).then(function(){that.setData({tagSaving:false});});
+    close: function () { if (!this.data.saving) this.triggerEvent('close'); },
+    syncProfile: function (st, reset) {
+      const p = (st || {}).profile || {}, labels = ((st || {}).enums || {}).roleLabels || {}, data = membership(st);
+      Object.assign(data, {
+        phone: String(p.contact || '').replace(/^(\d{3})\d{4}(\d{4})$/, '$1****$2'),
+        role: labels[p.role] || '会员'
+      });
+      if (reset) {
+        Object.assign(data, {
+          name: p.displayName || p.display_name || '我', initial: String(p.displayName || p.display_name || '我').slice(-1),
+          avatar: mediaUrl(p.avatar, p.avatarUrl), avatarPath: '', avatarLocalPath: '', avatarFileName: '',
+          badgeEnabled: !((st || {}).feedBadge || {}).hide
+        });
+      } else if (data.canSetTag) {
+        delete data.customTag;
+      }
+      this.setData(data);
     },
-    savePreference:function(){
-      if(this.data.prefSaving)return;const that=this;this.setData({prefSaving:true});
-      return request('/member/feed/preference',{method:'POST',data:{hide:!this.data.badgeEnabled}}).then(function(){return that.refresh();}).then(function(){toast(that.data.badgeEnabled?'已开启新动态红点':'已关闭新动态红点');}).catch(toast).then(function(){that.setData({prefSaving:false});});
-    },
+    nameInput: function (e) { if (!this.data.saving) this.setData({ name: e.detail.value, initial: String(e.detail.value || '我').slice(-1) }); },
+    tagInput: function (e) { if (!this.data.saving && this.data.canSetTag) this.setData({ customTag: e.detail.value }); },
+    badgeChange: function (e) { if (!this.data.saving) this.setData({ badgeEnabled: !!e.detail.value }); },
     refresh: function () {
       const that = this;
-      return getApp().refreshState().then(function () { that.triggerEvent('done'); });
-    },
-    saveName: function () {
-      const that = this;
-      request('/member/profile', { method: 'POST', data: { displayName: this.data.name } })
-        .then(function () { toast('已保存'); return that.refresh(); }).catch(toast);
-    },
-    persistSelection: function (selection) {
-      if (this.data.saving || this.data.avatarUploading) return;
-      const that = this, previous = this._avatarBeforeSelection || this.data.avatar;
-      this.setData({ saving: true });
-      if (selection.localPath) this.setData({ avatar: selection.localPath });
-      return persistAvatar(selection, function (url) { that.setData({ avatar: url, avatarPath: '' }); })
-        .then(function () { toast('头像已更新'); that.triggerEvent('done'); })
-        .catch(function (error) {
-          that.setData({ avatar: error.avatarSaved ? error.avatarUrl : previous });
-          toast(error);
-        }).then(function () { that._avatarBeforeSelection = ''; that.setData({ saving: false }); });
+      const app = getApp();
+      if (app.invalidateRefresh) app.invalidateRefresh();
+      return app.refreshState().then(function (state) { that.triggerEvent('done'); return state; });
     },
     chooseAvatar: function (e) {
       const path = (e.detail || {}).avatarUrl;
-      if (path) return this.persistSelection({ localPath: path });
-    },
-    avatarSelected: function (e) {
-      this._avatarBeforeSelection = this.data.avatar;
-      this.setData({ avatar: e.detail.url, avatarUploading: true });
-    },
-    avatarUploadFailed: function () {
-      this.setData({ avatar: this._avatarBeforeSelection || this.data.avatar, avatarUploading: false });
-      this._avatarBeforeSelection = '';
+      if (path && !this.data.saving) this.setData({ avatar: path, avatarPath: '', avatarLocalPath: path, avatarFileName: '微信头像' });
     },
     avatarChanged: function (e) {
-      this.setData({ avatarPath: e.detail.path || '', avatar: e.detail.url || this.data.avatar, avatarUploading: false });
+      if (!this.data.saving) this.setData({ avatarPath: e.detail.path || '', avatarLocalPath: e.detail.localPath || '', avatarFileName: e.detail.fileName || '', avatar: e.detail.url || this.data.avatar });
     },
-    saveAvatar: function () {
-      if (!this.data.avatarPath) return toast('请先选择图片');
-      return this.persistSelection({ path: this.data.avatarPath });
+    saveProfile: function () {
+      if (this.data.saving) return;
+      const name = String(this.data.name || '').trim();
+      if (!name || name.length > 30) return toast('昵称需填写 1 至 30 个字符');
+      const that = this, app = getApp(), uid = this._editUserId;
+      const payload = { displayName: name, hideFeedBadge: !this.data.badgeEnabled };
+      if (this.data.canSetTag) payload.tag = this.data.customTag;
+      const hasAvatar = !!(this.data.avatarLocalPath || this.data.avatarPath);
+      const uploader = this.selectComponent && this.selectComponent('#profile-uploader');
+      if (uploader && uploader.data.busy) return toast('图片处理中，请稍后保存');
+      let saved = false;
+      function sameUser() { return (((app.globalData.state || {}).profile || {}).userId || ((app.globalData.state || {}).profile || {}).user_id || '') === uid; }
+      this.setData({ saving: true });
+      return Promise.resolve().then(function () {
+        if (!hasAvatar) return null;
+        if (uploader) return uploader.uploadPending();
+        if (that.data.avatarLocalPath) throw new Error('头像尚未就绪，请重新选择图片');
+        return { path: that.data.avatarPath };
+      }).then(function (file) {
+        if (!sameUser()) throw new Error('登录身份已变化，请重新打开资料');
+        if (hasAvatar) {
+          if (!file || !file.path) throw new Error('头像上传失败，请重新选择图片');
+          payload.avatarPath = file.path;
+          that.setData({ avatarPath: file.path, avatarLocalPath: '', avatarFileName: '', avatar: mediaUrl(file.path, file.url) || that.data.avatar });
+        }
+        return request('/member/profile', { method: 'POST', data: payload });
+      }).then(function (result) {
+        if (!sameUser()) throw new Error('登录身份已变化，请重新打开资料');
+        saved = true;
+        const state = app.globalData.state, profile = state.profile;
+        profile.displayName = result.display_name || name;
+        if (result.avatar !== undefined) { profile.avatar = result.avatar; profile.avatarUrl = mediaUrl(result.avatar, result.avatarUrl); that.setData({ avatar: profile.avatarUrl }); }
+        if (result.customTag !== undefined) profile.customTag = result.customTag;
+        if (result.displayTag !== undefined) profile.displayTag = result.displayTag;
+        if (state.identity) {
+          state.identity.name = profile.displayName;
+          if (result.customTag !== undefined) state.identity.customTag = result.customTag;
+          if (result.displayTag !== undefined) state.identity.displayTag = result.displayTag;
+        }
+        if (result.feedBadge) state.feedBadge = result.feedBadge;
+        identityStore.cacheState(state);
+        if (app.invalidateRefresh) app.invalidateRefresh();
+        return app.refreshState();
+      }).then(function (state) {
+        if (!sameUser()) throw new Error('登录身份已变化，请重新打开资料');
+        if (!state) throw new Error('资料刷新失败');
+        that.syncProfile(state, true);
+        that.triggerEvent('done');
+        toast('资料已保存');
+      }).catch(function (error) {
+        toast(saved && sameUser() ? '资料已保存，刷新失败，请重新打开资料确认' : error);
+      }).then(function () { that.setData({ saving: false }); });
     },
     updatePhone: function (e) {
+      if (this.data.saving) return;
       const d = e.detail || {}, that = this;
       if (!d.code) return handlePhoneAuthFailure(d, '请授权微信绑定的手机号后再继续。');
       request('/member/profile/phone', { method: 'POST', data: { phoneCode: d.code } })

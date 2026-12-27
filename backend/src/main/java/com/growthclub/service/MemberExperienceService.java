@@ -37,6 +37,11 @@ public class MemberExperienceService {
     jdbc.update("INSERT INTO gcw_user_prefs(user_id,hide_feed_badge) VALUES(?,?) ON DUPLICATE KEY UPDATE hide_feed_badge=VALUES(hide_feed_badge),updated_at=NOW(3)",uid,hide);
     log("set_feed_badge",Maps.map("hide",hide));return feedBadge();
   }
+  @Transactional public Map<String,Object> updateProfile(String displayName,String avatarPath,String tag,Boolean hideFeedBadge){
+    Map<String,Object> result=member.updateMyProfile(displayName,avatarPath,tag);
+    if(hideFeedBadge!=null)result.put("feedBadge",setFeedBadge(hideFeedBadge));
+    return result;
+  }
   private void log(String action,Object detail){
     var actor=SecurityUtils.current();audit.log(actor.id(),actor.displayName(),action,"gcw_user_prefs",actor.id(),detail);
   }

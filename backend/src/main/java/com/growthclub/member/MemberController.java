@@ -72,10 +72,10 @@ public class MemberController {
   @PostMapping("/boxes/open") public ApiResponse<Map<String,Object>> box(@RequestBody BoxRequest r) { return ApiResponse.success(member.openBox(r.badgeKey())); }
   public record AvatarRequest(String path) {}
   @PostMapping("/profile/avatar") public ApiResponse<Map<String,Object>> avatar(@RequestBody AvatarRequest r) { return ApiResponse.success(member.updateMyAvatar(r.path())); }
-  public record ProfileRequest(String displayName) {}
+  public record ProfileRequest(String displayName,String avatarPath,String tag,Boolean hideFeedBadge) {}
   public record TagRequest(String tag) {}
   @PostMapping("/profile/tag") public ApiResponse<Map<String,Object>> tag(@RequestBody TagRequest r) { return ApiResponse.success(member.updateMyTag(r.tag())); }
-  @PostMapping("/profile") public ApiResponse<Map<String,Object>> profile(@RequestBody ProfileRequest r) { return ApiResponse.success(member.updateMyProfile(r.displayName())); }
+  @PostMapping("/profile") public ApiResponse<Map<String,Object>> profile(@RequestBody ProfileRequest r) { return ApiResponse.success(experience.updateProfile(r.displayName(),r.avatarPath(),r.tag(),r.hideFeedBadge())); }
   public record PhoneRequest(String phoneCode) {}
   @PostMapping("/profile/phone") public ApiResponse<Map<String,Object>> phone(@RequestBody PhoneRequest r) { return ApiResponse.success(member.updateMyPhone(r.phoneCode())); }
 
