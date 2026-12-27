@@ -24,7 +24,7 @@ public class MemberExperienceService {
   public Map<String,Object> feedBadge(){
     member.requireActiveMember();String uid=member.currentUserId();
     var row=jdbc.queryForMap("SELECT COALESCE(p.hide_feed_badge,0) AS hide,COALESCE(p.last_seen_feed_at,NOW(3)-INTERVAL 7 DAY) AS since FROM (SELECT ? AS uid) u LEFT JOIN gcw_user_prefs p ON p.user_id=u.uid",uid);
-    long n=jdbc.queryForObject("SELECT COUNT(*) FROM gcw_posts WHERE visibility='public' AND hidden=0 AND created_at>? AND created_at<=NOW(3) AND user_id<>?",Long.class,row.get("since"),uid);
+    long n=jdbc.queryForObject("SELECT COUNT(*) FROM gcw_posts p WHERE p.visibility='public' AND p.hidden=0 AND p.created_at>? AND p.created_at<=NOW(3) AND p.user_id<>? AND NOT EXISTS(SELECT 1 FROM gcw_qa_feed f JOIN gcw_questions q ON q.id=f.question_id WHERE f.post_id=p.id AND (q.visibility<>'public' OR q.withdrawn=1 OR EXISTS(SELECT 1 FROM gcw_qa_rounds r WHERE r.id=q.round_id AND (r.enabled=0 OR r.cancelled=1)) OR NOT EXISTS(SELECT 1 FROM gcw_qa_materials m WHERE m.question_id=q.id AND m.kind='answer' AND m.state='published')))",Long.class,row.get("since"),uid);
     return Maps.map("ok",true,"count",n,"total",n,"hide",Maps.flag(row.get("hide")),"since",Maps.dateValue(row.get("since")));
   }
   @Transactional public Map<String,Object> touchFeed(){

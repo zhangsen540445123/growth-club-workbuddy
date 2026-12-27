@@ -42,7 +42,7 @@ public class MediaUploads implements MediaUploadCoordinator {
   }
   static long number(Map<String,Object> row,String key) {return ((Number)row.get(key)).longValue();}
   Map<String,Object> row(String session,boolean lock) {
-    var rows=jdbc.queryForList("SELECT * FROM gcw_media_uploads WHERE id=?"+(lock?" FOR UPDATE":""),id(session));
+    var rows=jdbc.queryForList("SELECT u.*,DATE_FORMAT(TIMESTAMPADD(MICROSECOND,TIMESTAMPDIFF(MICROSECOND,NOW(3),expires_at),UTC_TIMESTAMP(3)), '%Y-%m-%dT%H:%i:%s.%fZ') AS expires_at_utc FROM gcw_media_uploads u WHERE id=?"+(lock?" FOR UPDATE":""),id(session));
     if(rows.isEmpty())throw ApiException.notFound("not_found","上传任务不存在。");return rows.getFirst();
   }
   private Map<String,Object> owned(String session,String owner,boolean lock) {
@@ -77,9 +77,13 @@ public class MediaUploads implements MediaUploadCoordinator {
   public Map<String,Object> get(String owner,String session) {
     var r=owned(session,owner,false);
     return Maps.map("id",r.get("id"),"name",r.get("original_name"),"size",r.get("expected_size"),"sha256",r.get("expected_sha256"),
-        "chunkBytes",r.get("chunk_size"),"partCount",r.get("part_count"),"state",r.get("state"),"expiresAt",instant(r.get("expires_at")),
+        "chunkBytes",r.get("chunk_size"),"partCount",r.get("part_count"),"state",r.get("state"),"expiresAt",r.get("expires_at_utc"),
         "assetId",r.get("asset_id"),"errorCode",r.get("error_code"),"errorMessage",r.get("error_message"),
         "parts",jdbc.queryForList("SELECT part_index AS partIndex,size_bytes AS size,sha256 FROM gcw_media_parts WHERE session_id=? ORDER BY part_index",session));
+  }
+  // Preserve the database TTL without interpreting its local DATETIME as UTC.
+  static String grantExpiry(JdbcTemplate db, String tokenHash) {
+    return db.queryForObject("SELECT DATE_FORMAT(TIMESTAMPADD(MICROSECOND,TIMESTAMPDIFF(MICROSECOND,NOW(3),expires_at),UTC_TIMESTAMP(3)), '%Y-%m-%dT%H:%i:%s.%fZ') FROM gcw_media_grants WHERE token_hash=?", String.class, tokenHash);
   }
   static String instant(Object value) {
     if(value instanceof java.sql.Timestamp time)return time.toInstant().toString();

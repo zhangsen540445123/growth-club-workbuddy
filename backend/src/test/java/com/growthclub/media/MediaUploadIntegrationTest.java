@@ -72,6 +72,8 @@ class MediaUploadIntegrationTest {
   @Test void resumeUsesPersistedPartsAndDoesNotExtendExpiryOnReadOrDuplicate(){
     byte[] bytes="first---second--last".getBytes();String id=create("admin:a",bytes);
     part("admin:a",id,0,Arrays.copyOfRange(bytes,0,8));Object expiry=uploads.get("admin:a",id).get("expiresAt");
+    long remaining=java.time.Duration.between(java.time.Instant.now(),java.time.Instant.parse(String.valueOf(expiry))).toSeconds();
+    assertTrue(remaining>props.getExpirySeconds()-10 && remaining<=props.getExpirySeconds());
     uploads=new MediaUploads(jdbc,props,locations,mutex,manager);
     part("admin:a",id,0,Arrays.copyOfRange(bytes,0,8));assertEquals(expiry,uploads.get("admin:a",id).get("expiresAt"));
     assertEquals(1,((List<?>)uploads.get("admin:a",id).get("parts")).size());
@@ -141,6 +143,8 @@ class MediaUploadIntegrationTest {
     var courses=new CourseMedia(jdbc,members,mapper,identities,locations,props,uploads);
     var principal=new AuthPrincipal("1","admin","admin","Admin");SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(principal,null,List.of()));when(identities.resolve(any())).thenReturn(principal);
     var descriptor=courses.preview(asset,false);String grant=Maps.text(descriptor.get("url")).substring("/api/media/stream/".length());assertTrue(courses.stream(grant).get("X-Accel-Redirect").startsWith("/_media/local/"));
+    long remaining=java.time.Duration.between(java.time.Instant.now(),java.time.Instant.parse(Maps.text(descriptor.get("expiresAt")))).toSeconds();
+    assertTrue(remaining>props.getGrantSeconds()-10 && remaining<=props.getGrantSeconds(), "Playback expiry must represent the database TTL in UTC");
     String key=jdbc.queryForObject("SELECT access_key FROM gcw_files LIMIT 1",String.class);
     var controller=new com.growthclub.storage.FileController(null,files);assertEquals(404,assertThrows(ApiException.class,()->controller.publicFile(key)).getStatus());assertEquals(404,assertThrows(ApiException.class,()->controller.file(key)).getStatus());
     when(identities.resolve(any())).thenReturn(null);assertEquals(403,assertThrows(ApiException.class,()->courses.stream(grant)).getStatus());when(identities.resolve(any())).thenReturn(principal);
@@ -174,5 +178,31 @@ class MediaUploadIntegrationTest {
     int views=count("gcw_course_view_events");var first=media.playback(course,false);var second=media.playback(course,false);assertNotEquals(first.get("url"),second.get("url"));assertEquals(views,count("gcw_course_view_events"));
     String grant=Maps.text(first.get("url")).substring("/api/media/stream/".length());media.stream(grant);
     jdbc.update("UPDATE gcw_courses SET published=0 WHERE id=?",course);assertEquals(403,assertThrows(ApiException.class,()->media.stream(grant)).getStatus());
+  }
+  @Test void qaMediaIsScopedAndRevalidatesPublishedSnapshot(){
+    String asset=ready("member:qa-operator|qa","qa-video".getBytes());
+    var members=mock(MemberService.class);var identities=mock(CurrentIdentityResolver.class);
+    var operator=new AuthPrincipal("qa-operator","member","operator","QA operator");
+    SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(operator,null,List.of()));
+    jdbc.update("UPDATE gcw_role_permissions SET enabled=1 WHERE role='operator' AND perm_key='manage_questions'");
+    var qa=new QaMedia(jdbc,members,props,locations,new ObjectMapper(),uploads);
+    var media=new CourseMedia(jdbc,members,mock(MemberMapper.class),identities,locations,props,uploads);
+    org.springframework.test.util.ReflectionTestUtils.setField(media,"qaMedia",qa);
+    when(identities.resolve(any())).thenReturn(operator);
+    var preview=qa.preview(asset);String previewToken=Maps.text(preview.get("url")).substring("/api/media/stream/".length());
+    assertTrue(media.stream(previewToken).containsKey("X-Accel-Redirect"));
+    var outsider=new AuthPrincipal("different","member","operator","Other");
+    when(identities.resolve(any())).thenReturn(outsider);assertThrows(ApiException.class,()->media.stream(previewToken));
+    int issue=jdbc.queryForObject("SELECT COALESCE(MAX(issue),0)+1 FROM gcw_qa_rounds WHERE year=2088",Integer.class);
+    jdbc.update("INSERT INTO gcw_qa_rounds(year,issue,title,opens_at,closes_at,enabled,created_by) VALUES(2088,?,'media fixture',NOW(),NOW()+INTERVAL 1 HOUR,1,'test')",issue);
+    long round=jdbc.queryForObject("SELECT id FROM gcw_qa_rounds WHERE year=2088 AND issue=?",Long.class,issue);
+    jdbc.update("INSERT INTO gcw_qa_materials(round_id,kind,payload,state,created_by) VALUES(?,'replay',JSON_OBJECT('sourceType','UPLOAD','mediaAssetId',?),'published','test')",round,asset);
+    var viewer=new AuthPrincipal("qa-viewer","member","member","Viewer");
+    SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(viewer,null,List.of()));when(identities.resolve(any())).thenReturn(viewer);
+    var playback=qa.playback(round);String token=Maps.text(playback.get("url")).substring("/api/media/stream/".length());
+    assertTrue(media.stream(token).containsKey("X-Accel-Redirect"));
+    jdbc.update("UPDATE gcw_qa_materials SET state='withdrawn' WHERE round_id=?",round);
+    assertThrows(ApiException.class,()->media.stream(token));assertThrows(ApiException.class,()->qa.playback(round));
+    jdbc.update("DELETE FROM gcw_media_grants WHERE qa_round_id=?",round);jdbc.update("DELETE FROM gcw_qa_materials WHERE round_id=?",round);jdbc.update("DELETE FROM gcw_qa_rounds WHERE id=?",round);
   }
 }

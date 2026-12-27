@@ -180,7 +180,7 @@ class FileStorageIntegrationTest {
           mock(MemberService.class),mock(NotificationService.class),mock(AuditService.class),
           new JsonSupport(new ObjectMapper()),jdbc,props(root));
       Map<String,Object> backup=service.exportBackup();
-      assertEquals("2.6",backup.get("schemaVersion"));
+      assertEquals("2.7",backup.get("schemaVersion"));
       assertTrue(((Map<?,?>)backup.get("tables")).containsKey("gcw_user_prefs"));
       new TransactionTemplate(manager).executeWithoutResult(status->service.restoreBackup(backup));
       assertEquals(1,count("gcw_file_blobs")); assertEquals(1,count("gcw_files"));
@@ -189,6 +189,7 @@ class FileStorageIntegrationTest {
       oldTables.remove("gcw_files"); oldTables.remove("gcw_file_blobs"); oldTables.remove("gcw_user_prefs");
       oldTables.remove("gcw_media_assets"); oldTables.remove("gcw_media_uploads"); oldTables.remove("gcw_media_parts");
       oldTables.remove("gcw_media_variants");oldTables.remove("gcw_appearance_themes");oldTables.remove("gcw_appearance_images");
+      oldTables.keySet().removeIf(name -> name.startsWith("gcw_qa_"));
       for(String t:List.of("gcw_badge_themes","gcw_badge_theme_images","gcw_badge_theme_slots","gcw_badge_theme_imports"))oldTables.remove(t);
       new TransactionTemplate(manager).executeWithoutResult(status->service.restoreBackup(Map.of("schemaVersion","2.0","tables",oldTables)));
       assertEquals(1,count("gcw_file_blobs")); assertEquals(1,count("gcw_files"));

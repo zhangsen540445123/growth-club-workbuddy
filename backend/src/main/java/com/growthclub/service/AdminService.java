@@ -63,7 +63,7 @@ public class AdminService {
     out.put("monthThemes",Maps.camelList(mapper.listAllMonthThemes()));
     out.put("posts",adminPostProjection(200,assistant));
     out.put("postsTotal",assistant?mapper.countAssignments():mapper.countPosts());
-    out.put("questions",hasPerm("manage_questions")?allQuestions():List.of());
+    out.put("questions",List.of());
     out.put("notices",hasPerm("publish_announcement")?Maps.camelList(mapper.listAllAnnouncements()):List.of());
     out.put("reviewQuestions",Maps.camelList(mapper.listReviewQuestionsFull()));
     out.put("feedback",hasPerm("manage_feedback")?Maps.camelList(mapper.listAllFeedback()):List.of());
@@ -326,6 +326,7 @@ public class AdminService {
     if (patch.containsKey("featured")&&!canFeat) throw ApiException.forbidden("forbidden_feature",ErrorMessages.of("forbidden_feature"));
     boolean mod=patch.keySet().stream().anyMatch(k->List.of("hidden","visibility","tag","title","body").contains(k)); if (mod&&!canMod) throw ApiException.forbidden("forbidden_moderate",ErrorMessages.of("forbidden_moderate"));
     Map<String,Object> p=mapper.lockPost(id); if (p==null) throw ApiException.notFound("not_found",ErrorMessages.of("not_found"));
+    if(jdbc.queryForObject("SELECT COUNT(*) FROM gcw_qa_feed WHERE post_id=?",Long.class,id)>0&&patch.keySet().stream().anyMatch(k->!List.of("pinned","featured").contains(k)))throw ApiException.badRequest("qa_review_required","请在答疑管理修改或撤下关联回答。");
     String tag=patch.containsKey("tag")?trim(patch.get("tag")):Maps.text(p.get("tag")); if (patch.containsKey("tag")&&!Maps.flag(Optional.ofNullable(mapper.findTagByLabel(tag)).map(x->x.get("enabled")).orElse(0))) throw ApiException.badRequest("invalid_tag",ErrorMessages.of("invalid_tag"));
     jdbc.update("UPDATE gcw_posts SET featured=?,pinned=?,hidden=?,tag=?,title=?,body=?,visibility=?,updated_at=NOW(3) WHERE id=?",
       patch.containsKey("featured")?(Maps.flag(patch.get("featured"))?1:0):(Maps.flag(p.get("featured"))?1:0),patch.containsKey("pinned")?(Maps.flag(patch.get("pinned"))?1:0):(Maps.flag(p.get("pinned"))?1:0),patch.containsKey("hidden")?(Maps.flag(patch.get("hidden"))?1:0):(Maps.flag(p.get("hidden"))?1:0),tag,patch.containsKey("title")?trim(patch.get("title")):p.get("title"),patch.containsKey("body")?trim(patch.get("body")):p.get("body"),patch.containsKey("visibility")?trim(patch.get("visibility")):p.get("visibility"),id);
@@ -347,9 +348,9 @@ public class AdminService {
     member.requirePermission("manage_questions"); if (status==null||!List.of("已提交","待筛选","已入选","暂缓","已回答").contains(status)) throw ApiException.badRequest("invalid_status",ErrorMessages.of("invalid_status"));
     Map<String,Object> question=mapper.findQuestion(id);
     if(question==null) throw ApiException.notFound("not_found",ErrorMessages.of("not_found"));
+    if(question.get("roundId")!=null)throw ApiException.badRequest("qa_review_required","请使用按期答疑管理更新状态。");
     mapper.setQuestionStatus(id,status);
-    String body=Maps.text(question.get("body"));
-    notificationService.send(Maps.text(question.get("userId")),"你的提问状态更新了","「"+body.substring(0,Math.min(body.length(),40))+"」已更新为："+status,"question_status","question",String.valueOf(id));
+    notificationService.send(Maps.text(question.get("userId")),"你的提问状态更新了","状态已更新为："+status+"，点击查看详情。","question_status","question",String.valueOf(id));
     audit.log(actor().id(),actorName(),"set_question","gcw_questions",String.valueOf(id),Maps.map("status",status,"notified",true)); return Maps.map("ok",true,"notified",true);
   }
   public Map<String,Object> logs(int page,int size,String action,String actorSearch) {
@@ -487,12 +488,13 @@ public class AdminService {
   private String csvRow(Object... values){StringBuilder b=new StringBuilder();for(int i=0;i<values.length;i++){if(i>0)b.append(',');String v=values[i]==null?"":String.valueOf(values[i]);b.append('"').append(v.replace("\"","\"\"")).append('"');}return b.toString();}
   private static final List<String> BADGE_THEME_TABLES=List.of("gcw_badge_themes","gcw_badge_theme_images","gcw_badge_theme_slots","gcw_badge_theme_imports");
   private static final List<String> APPEARANCE_TABLES=List.of("gcw_appearance_themes","gcw_appearance_images");
-  private static final List<String> BACKUP_TABLES=List.of("gcw_years","gcw_member_groups","gcw_profiles","gcw_member_invites","gcw_file_blobs","gcw_files","gcw_media_assets","gcw_media_variants","gcw_media_uploads","gcw_media_parts","gcw_month_themes","gcw_courses","gcw_assignment_templates","gcw_growth_rules","gcw_badges","gcw_badge_themes","gcw_badge_theme_images","gcw_badge_theme_slots","gcw_badge_theme_imports","gcw_posts","gcw_learning_progress","gcw_weekly_reviews","gcw_questions","gcw_answers","gcw_post_likes","gcw_post_comments","gcw_post_bookmarks","gcw_review_questions","gcw_announcements","gcw_notifications","gcw_growth_feedback","gcw_points_ledger","gcw_user_badges","gcw_badge_boxes","gcw_activity_log","gcw_audit_logs","gcw_app_config","gcw_role_permissions","gcw_tags","gcw_course_views","gcw_course_view_events","gcw_user_prefs");
+  private static final List<String> QA_TABLES=List.of("gcw_qa_rounds","gcw_qa_control","gcw_qa_materials","gcw_qa_feedback","gcw_qa_feed","gcw_qa_events");
+  private static final List<String> BACKUP_TABLES=List.of("gcw_years","gcw_member_groups","gcw_profiles","gcw_member_invites","gcw_file_blobs","gcw_files","gcw_media_assets","gcw_media_variants","gcw_media_uploads","gcw_media_parts","gcw_month_themes","gcw_courses","gcw_assignment_templates","gcw_growth_rules","gcw_badges","gcw_badge_themes","gcw_badge_theme_images","gcw_badge_theme_slots","gcw_badge_theme_imports","gcw_posts","gcw_learning_progress","gcw_weekly_reviews","gcw_qa_rounds","gcw_qa_control","gcw_questions","gcw_qa_materials","gcw_qa_feedback","gcw_qa_feed","gcw_qa_events","gcw_answers","gcw_post_likes","gcw_post_comments","gcw_post_bookmarks","gcw_review_questions","gcw_announcements","gcw_notifications","gcw_growth_feedback","gcw_points_ledger","gcw_user_badges","gcw_badge_boxes","gcw_activity_log","gcw_audit_logs","gcw_app_config","gcw_role_permissions","gcw_tags","gcw_course_views","gcw_course_view_events","gcw_user_prefs");
   @Transactional(readOnly=true) public Map<String,Object> exportBackup() {
     member.requirePermission("export_backup"); Map<String,Object> tables=new LinkedHashMap<>(),counts=new LinkedHashMap<>();
     for (String t: BACKUP_TABLES) { List<Map<String,Object>> rows=jdbc.queryForList("SELECT * FROM "+t); tables.put(t,Maps.jsonList(rows)); counts.put(t,rows.size()); }
     for(String t:APPEARANCE_TABLES){var rows=jdbc.queryForList("SELECT * FROM "+t);tables.put(t,Maps.jsonList(rows));counts.put(t,rows.size());}
-    return Maps.map("exportedAt",LocalDateTime.now().toString(),"application","growth-club-workbuddy","schemaVersion","2.6","counts",counts,"tables",tables);
+    return Maps.map("exportedAt",LocalDateTime.now().toString(),"application","growth-club-workbuddy","schemaVersion","2.7","counts",counts,"tables",tables);
   }
   public Map<String,Object> restorePreview(Map<String,Object> backup) {
     member.requirePermission("export_backup"); Map<String,Object> expected=backup.get("counts") instanceof Map<?,?> m?castMap(m):Map.of(); Map<String,Object> current=new LinkedHashMap<>(); List<Map<String,Object>> tables=new ArrayList<>();
@@ -501,17 +503,17 @@ public class AdminService {
   }
   @Transactional public Map<String,Object> restoreBackup(Map<String,Object> backup) {
     member.requirePermission("export_backup"); String ver=String.valueOf(backup.get("schemaVersion"));
-    if (!List.of("1.1.0","1.2.0","2.0","2.1","2.2","2.3","2.4","2.5","2.6").contains(ver)) throw ApiException.badRequest("unsupported_schema_version",ErrorMessages.of("unsupported_schema_version"));
+    if (!List.of("1.1.0","1.2.0","2.0","2.1","2.2","2.3","2.4","2.5","2.6","2.7").contains(ver)) throw ApiException.badRequest("unsupported_schema_version",ErrorMessages.of("unsupported_schema_version"));
     if (!(backup.get("tables") instanceof Map<?,?> raw)) throw ApiException.badRequest("missing_tables",ErrorMessages.of("missing_tables"));
     Map<String,Object> tables=castMap(raw), before=exportCounts();
     boolean hasFiles=tables.containsKey("gcw_files"), hasBlobs=tables.containsKey("gcw_file_blobs");
-    if (hasFiles!=hasBlobs || (List.of("2.1","2.2","2.3","2.4","2.5","2.6").contains(ver)&&!hasFiles)
+    if (hasFiles!=hasBlobs || (List.of("2.1","2.2","2.3","2.4","2.5","2.6","2.7").contains(ver)&&!hasFiles)
         || (hasFiles&&(!(tables.get("gcw_files") instanceof List<?>)||!(tables.get("gcw_file_blobs") instanceof List<?>))))
       throw ApiException.badRequest("invalid_input","文件备份必须同时包含上传记录和实体文件记录。");
-    if ((List.of("2.2","2.3","2.4","2.5","2.6").contains(ver)&&!tables.containsKey("gcw_user_prefs")) || (tables.containsKey("gcw_user_prefs")&&!(tables.get("gcw_user_prefs") instanceof List<?>)))
+    if ((List.of("2.2","2.3","2.4","2.5","2.6","2.7").contains(ver)&&!tables.containsKey("gcw_user_prefs")) || (tables.containsKey("gcw_user_prefs")&&!(tables.get("gcw_user_prefs") instanceof List<?>)))
       throw ApiException.badRequest("invalid_input","新版备份需要包含会员提醒偏好记录。");
-    boolean hasMedia=List.of("2.3","2.4","2.5","2.6").contains(ver);
-    boolean hasThemes=List.of("2.5","2.6").contains(ver),hasAppearance="2.6".equals(ver);
+    boolean hasMedia=List.of("2.3","2.4","2.5","2.6","2.7").contains(ver);
+    boolean hasThemes=List.of("2.5","2.6","2.7").contains(ver),hasAppearance=List.of("2.6","2.7").contains(ver);
     if(hasAppearance&&APPEARANCE_TABLES.stream().anyMatch(t->!(tables.get(t) instanceof List<?>)))throw ApiException.badRequest("invalid_input","新版备份必须包含完整皮肤元数据。");
     if(!hasAppearance&&APPEARANCE_TABLES.stream().anyMatch(tables::containsKey))throw ApiException.badRequest("invalid_input","皮肤备份版本不匹配。");
     if(hasThemes&&BADGE_THEME_TABLES.stream().anyMatch(t->!(tables.get(t) instanceof List<?>)))throw ApiException.badRequest("invalid_input","新版备份必须完整包含徽章主题元数据；图片字节需单独备份。");
@@ -521,6 +523,11 @@ public class AdminService {
       throw ApiException.badRequest("invalid_input","新版备份必须完整包含媒体资源、上传会话和分片元数据；视频字节需单独备份。");
     if(!hasMedia&&mediaTables.stream().anyMatch(tables::containsKey))throw ApiException.badRequest("invalid_input","媒体备份版本不匹配。");
     if(!hasMedia&&tableCount("gcw_media_assets")>0){tables.remove("gcw_files");tables.remove("gcw_file_blobs");hasFiles=false;}
+    jdbc.queryForList("SELECT id FROM gcw_qa_control WHERE id=1 FOR UPDATE");
+    boolean hasQa="2.7".equals(ver);
+    if(hasQa&&QA_TABLES.stream().anyMatch(t->!(tables.get(t) instanceof List<?>)))throw ApiException.badRequest("invalid_input","新版备份必须包含完整答疑期、资料、反馈和通知记录。");
+    if(!hasQa&&QA_TABLES.stream().anyMatch(tables::containsKey))throw ApiException.badRequest("invalid_input","答疑备份版本不匹配。");
+    if(!hasQa&&tableCount("gcw_qa_rounds")>0)throw ApiException.badRequest("qa_backup_required","当前已有按期答疑数据，旧备份缺少关联记录。请先导出完整备份，在空的隔离环境恢复旧版本。");
     if(mediaRestore!=null)mediaRestore.begin();
     if(badgeThemes!=null)badgeThemes.lockConfiguration();
     if(appearance!=null)appearance.lockConfiguration();
@@ -530,12 +537,14 @@ public class AdminService {
       jdbc.update("DELETE FROM gcw_appearance_images");jdbc.update("DELETE FROM gcw_appearance_themes");
       jdbc.update("DELETE FROM gcw_badge_theme_imports");jdbc.update("DELETE FROM gcw_badge_theme_slots");jdbc.update("DELETE FROM gcw_badge_theme_images");jdbc.update("DELETE FROM gcw_badge_themes");
       jdbc.update("DELETE FROM gcw_media_grants");jdbc.update("DELETE FROM gcw_media_writes");
+      if(hasQa)for(String t:List.of("gcw_qa_events","gcw_qa_feed","gcw_qa_feedback","gcw_qa_materials","gcw_qa_control","gcw_qa_rounds"))jdbc.update("DELETE FROM "+t);
       if(hasMedia){jdbc.update("DELETE FROM gcw_media_parts");jdbc.update("DELETE FROM gcw_media_uploads");jdbc.update("DELETE FROM gcw_media_variants");jdbc.update("DELETE FROM gcw_media_assets");}
       if (hasFiles) { jdbc.update("DELETE FROM gcw_files"); jdbc.update("DELETE FROM gcw_file_blobs"); }
       if (tables.containsKey("gcw_user_prefs")) jdbc.update("DELETE FROM gcw_user_prefs");
       for (String t: List.of("gcw_course_view_events","gcw_course_views","gcw_post_bookmarks","gcw_post_likes","gcw_post_comments","gcw_answers","gcw_weekly_reviews","gcw_notifications","gcw_points_ledger","gcw_user_badges","gcw_badge_boxes","gcw_activity_log","gcw_growth_feedback","gcw_audit_logs","gcw_app_config","gcw_growth_rules","gcw_badges","gcw_learning_progress","gcw_assignment_templates","gcw_posts","gcw_questions","gcw_announcements","gcw_review_questions","gcw_courses","gcw_month_themes","gcw_member_invites","gcw_profiles","gcw_member_groups","gcw_years","gcw_role_permissions","gcw_tags")) { if (tables.containsKey(t)) jdbc.update("DELETE FROM "+t); }
       for (String t: BACKUP_TABLES) if (tables.get(t) instanceof List<?> list) for (Object obj: list) if (obj instanceof Map<?,?> mm) insertBackupRow(t,castMap(mm));
       for(String t:APPEARANCE_TABLES)if(tables.get(t) instanceof List<?> list)for(Object obj:list)if(obj instanceof Map<?,?> mm)insertBackupRow(t,castMap(mm));
+      validateQaRestored();
       if(badgeThemes!=null)badgeThemes.validateRestoredConfiguration(hasThemes);
       if(appearance!=null)appearance.validateRestoredConfiguration(hasAppearance);
       jdbc.update("UPDATE gcw_profiles SET archive=JSON_SET(archive,'$.goalsByYear',JSON_OBJECT(CAST(YEAR(CONVERT_TZ(UTC_TIMESTAMP(),'+00:00','+08:00')) AS CHAR),JSON_EXTRACT(archive,'$.goals'))) WHERE JSON_TYPE(JSON_EXTRACT(archive,'$.goals'))='ARRAY' AND NOT JSON_CONTAINS_PATH(archive,'one','$.goalsByYear')");
@@ -545,6 +554,18 @@ public class AdminService {
     return Maps.map("ok",true,"schemaVersion",ver,"counts",counts,"beforeCounts",before,"expectedCounts",backup.get("counts"));
   }
   private Map<String,Object> exportCounts(){Map<String,Object> c=new LinkedHashMap<>();for(String t:BACKUP_TABLES)c.put(t,tableCount(t));for(String t:APPEARANCE_TABLES)c.put(t,tableCount(t));return c;}
+  private void validateQaRestored(){
+    List<String> invalid=List.of(
+      "SELECT COUNT(*) FROM gcw_questions q LEFT JOIN gcw_qa_rounds r ON r.id=q.round_id WHERE q.round_id IS NOT NULL AND r.id IS NULL",
+      "SELECT COUNT(*) FROM gcw_qa_control c LEFT JOIN gcw_qa_rounds r ON r.id=c.current_round_id WHERE c.id<>1 OR (c.current_round_id IS NOT NULL AND r.id IS NULL)",
+      "SELECT COUNT(*) FROM gcw_qa_materials m LEFT JOIN gcw_qa_rounds r ON r.id=m.round_id LEFT JOIN gcw_questions q ON q.id=m.question_id WHERE (m.round_id IS NOT NULL AND r.id IS NULL) OR (m.kind='answer' AND (q.id IS NULL OR NOT(m.round_id <=> q.round_id))) OR (m.kind<>'answer' AND (m.question_id IS NOT NULL OR m.round_id IS NULL))",
+      "SELECT COUNT(*) FROM gcw_qa_feedback f LEFT JOIN gcw_questions q ON q.id=f.question_id WHERE q.id IS NULL OR f.user_id<>q.user_id",
+      "SELECT COUNT(*) FROM gcw_qa_feed f LEFT JOIN gcw_questions q ON q.id=f.question_id LEFT JOIN gcw_posts p ON p.id=f.post_id WHERE q.id IS NULL OR p.id IS NULL",
+      "SELECT COUNT(*) FROM gcw_qa_events e LEFT JOIN gcw_qa_rounds r ON r.id=e.round_id WHERE e.round_id IS NOT NULL AND r.id IS NULL",
+      "SELECT COUNT(*) FROM (SELECT kind,round_id,question_id FROM gcw_qa_materials WHERE state='published' GROUP BY kind,round_id,question_id HAVING COUNT(*)>1) duplicates");
+    if(jdbc.queryForObject("SELECT COUNT(*) FROM gcw_qa_control WHERE id=1",Long.class)!=1 || invalid.stream().anyMatch(sql->jdbc.queryForObject(sql,Long.class)>0))
+      throw ApiException.badRequest("invalid_qa_backup","答疑备份关联不完整，恢复已回滚。");
+  }
   private int tableCount(String table){try{Integer n=jdbc.queryForObject("SELECT COUNT(*) FROM "+table,Integer.class);return n==null?0:n;}catch(Exception e){return 0;}}
   private void insertBackupRow(String table,Map<String,Object> row){
     if(row.isEmpty())return;

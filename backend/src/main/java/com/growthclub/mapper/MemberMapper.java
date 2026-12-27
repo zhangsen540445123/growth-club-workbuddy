@@ -97,7 +97,7 @@ public interface MemberMapper {
   List<Map<String,Object>> listVisibleQuestions(@Param("userId") String userId);
   @Select("SELECT id, user_id AS userId, author_name AS authorName, body, visibility, status, week_start AS weekStart, created_at AS createdAt FROM gcw_questions ORDER BY created_at DESC")
   List<Map<String,Object>> listAllQuestions();
-  @Select("SELECT id,user_id AS userId,author_name AS authorName,body,visibility,status,week_start AS weekStart,created_at AS createdAt FROM gcw_questions WHERE id=#{id}")
+  @Select("SELECT id,user_id AS userId,author_name AS authorName,body,visibility,status,round_id AS roundId,week_start AS weekStart,created_at AS createdAt FROM gcw_questions WHERE id=#{id}")
   Map<String,Object> findQuestion(@Param("id") long id);
   @Insert("INSERT INTO gcw_questions(user_id,author_name,body,visibility,status,week_start) VALUES(#{userId},#{authorName},#{body},#{visibility},'已提交',#{weekStart})")
   @Options(useGeneratedKeys=true, keyProperty="id")
@@ -174,7 +174,7 @@ public interface MemberMapper {
   int countHiddenPosts();
   @Select("SELECT COUNT(*) FROM gcw_posts WHERE featured=1")
   int countFeaturedPosts();
-  @Select("SELECT COUNT(*) FROM gcw_questions q WHERE NOT EXISTS(SELECT 1 FROM gcw_answers a WHERE a.question_id=q.id)")
+  @Select("SELECT COUNT(*) FROM gcw_questions q WHERE q.withdrawn=0 AND NOT EXISTS(SELECT 1 FROM gcw_qa_materials m WHERE m.question_id=q.id AND m.kind='answer' AND m.state='published') AND (q.round_id IS NOT NULL OR NOT EXISTS(SELECT 1 FROM gcw_answers a WHERE a.question_id=q.id AND a.is_team=1))")
   int countPendingQuestions();
   @Select("SELECT COUNT(*) FROM gcw_questions")
   int countQuestions();
@@ -215,9 +215,9 @@ public interface MemberMapper {
   @Delete("DELETE FROM gcw_posts WHERE id=#{id}")
   int deletePostAdmin(@Param("id") long id);
 
-  @Select("SELECT COUNT(*) FROM gcw_posts WHERE id=#{postId} AND hidden=0 AND (visibility='public' OR user_id=#{userId} OR #{staff}=1)")
+  @Select("SELECT COUNT(*) FROM gcw_posts p WHERE id=#{postId} AND hidden=0 AND (visibility='public' OR user_id=#{userId} OR #{staff}=1) AND NOT EXISTS(SELECT 1 FROM gcw_qa_feed f JOIN gcw_questions q ON q.id=f.question_id WHERE f.post_id=p.id AND (q.visibility<>'public' OR q.withdrawn=1 OR EXISTS(SELECT 1 FROM gcw_qa_rounds r WHERE r.id=q.round_id AND (r.enabled=0 OR r.cancelled=1)) OR NOT EXISTS(SELECT 1 FROM gcw_qa_materials m WHERE m.question_id=q.id AND m.kind='answer' AND m.state='published')))")
   int countVisiblePost(@Param("postId") long postId, @Param("userId") String userId, @Param("staff") int staff);
-  @Select("SELECT COUNT(*) FROM gcw_posts WHERE id=#{postId} AND hidden=0 AND (visibility='public' OR user_id=#{userId})")
+  @Select("SELECT COUNT(*) FROM gcw_posts p WHERE id=#{postId} AND hidden=0 AND (visibility='public' OR user_id=#{userId}) AND NOT EXISTS(SELECT 1 FROM gcw_qa_feed f JOIN gcw_questions q ON q.id=f.question_id WHERE f.post_id=p.id AND (q.visibility<>'public' OR q.withdrawn=1 OR EXISTS(SELECT 1 FROM gcw_qa_rounds r WHERE r.id=q.round_id AND (r.enabled=0 OR r.cancelled=1)) OR NOT EXISTS(SELECT 1 FROM gcw_qa_materials m WHERE m.question_id=q.id AND m.kind='answer' AND m.state='published')))")
   int countVisiblePublicOrOwn(@Param("postId") long postId, @Param("userId") String userId);
   @Select("SELECT user_id FROM gcw_posts WHERE id=#{postId}")
   String findPostOwner(@Param("postId") long postId);
@@ -307,12 +307,12 @@ public interface MemberMapper {
   @Select("SELECT COUNT(DISTINCT p.user_id) FROM gcw_points_ledger l JOIN gcw_posts p ON p.id=l.ref_id WHERE l.user_id=#{userId} AND l.kind='reply' AND p.user_id<>#{userId}")
   int countDistinctRepliedUsers(@Param("userId") String userId);
 
-  @Select("SELECT p.id,p.user_id AS userId,p.owner_name AS ownerName,p.tag,p.title,p.body,p.image_path AS imagePath,p.visibility,p.kind,p.course_id AS courseId,p.pinned,p.featured,p.hidden,p.feedback,p.feedback_by AS feedbackBy,p.feedback_at AS feedbackAt,p.created_at AS createdAt,p.updated_at AS updatedAt FROM gcw_posts p WHERE p.user_id=#{userId} OR (p.visibility='public' AND p.hidden=0) ORDER BY p.pinned DESC,p.created_at DESC LIMIT #{size} OFFSET #{offset}")
+  @Select("SELECT p.id,p.user_id AS userId,p.owner_name AS ownerName,p.tag,p.title,p.body,p.image_path AS imagePath,p.visibility,p.kind,p.course_id AS courseId,p.pinned,p.featured,p.hidden,p.feedback,p.feedback_by AS feedbackBy,p.feedback_at AS feedbackAt,p.created_at AS createdAt,p.updated_at AS updatedAt FROM gcw_posts p WHERE (p.user_id=#{userId} OR (p.visibility='public' AND p.hidden=0)) AND NOT EXISTS(SELECT 1 FROM gcw_qa_feed f JOIN gcw_questions q ON q.id=f.question_id WHERE f.post_id=p.id AND (q.visibility<>'public' OR q.withdrawn=1 OR EXISTS(SELECT 1 FROM gcw_qa_rounds r WHERE r.id=q.round_id AND (r.enabled=0 OR r.cancelled=1)) OR NOT EXISTS(SELECT 1 FROM gcw_qa_materials m WHERE m.question_id=q.id AND m.kind='answer' AND m.state='published'))) ORDER BY p.pinned DESC,p.created_at DESC LIMIT #{size} OFFSET #{offset}")
   List<Map<String,Object>> listMemberPosts(@Param("userId") String userId, @Param("size") int size, @Param("offset") int offset);
-  @Select("SELECT COUNT(*) FROM gcw_posts p WHERE p.user_id=#{userId} OR (p.visibility='public' AND p.hidden=0)")
+  @Select("SELECT COUNT(*) FROM gcw_posts p WHERE (p.user_id=#{userId} OR (p.visibility='public' AND p.hidden=0)) AND NOT EXISTS(SELECT 1 FROM gcw_qa_feed f JOIN gcw_questions q ON q.id=f.question_id WHERE f.post_id=p.id AND (q.visibility<>'public' OR q.withdrawn=1 OR EXISTS(SELECT 1 FROM gcw_qa_rounds r WHERE r.id=q.round_id AND (r.enabled=0 OR r.cancelled=1)) OR NOT EXISTS(SELECT 1 FROM gcw_qa_materials m WHERE m.question_id=q.id AND m.kind='answer' AND m.state='published')))")
   int countVisiblePosts(@Param("userId") String userId);
   String MEMBER_POST_COLUMNS="p.id,p.user_id AS userId,p.owner_name AS ownerName,p.tag,p.title,p.body,p.image_path AS imagePath,p.visibility,p.kind,p.course_id AS courseId,p.pinned,p.featured,p.hidden,p.feedback,p.feedback_by AS feedbackBy,p.feedback_at AS feedbackAt,p.created_at AS createdAt,p.updated_at AS updatedAt";
-  String MEMBER_POST_VISIBILITY="(p.user_id=#{userId} OR (p.visibility='public' AND p.hidden=0))";
+  String MEMBER_POST_VISIBILITY="(p.user_id=#{userId} OR (p.visibility='public' AND p.hidden=0)) AND NOT EXISTS(SELECT 1 FROM gcw_qa_feed f JOIN gcw_questions q ON q.id=f.question_id WHERE f.post_id=p.id AND (q.visibility<>'public' OR q.withdrawn=1 OR EXISTS(SELECT 1 FROM gcw_qa_rounds r WHERE r.id=q.round_id AND (r.enabled=0 OR r.cancelled=1)) OR NOT EXISTS(SELECT 1 FROM gcw_qa_materials m WHERE m.question_id=q.id AND m.kind='answer' AND m.state='published')))";
   @Select("SELECT "+MEMBER_POST_COLUMNS+" FROM gcw_posts p WHERE "+MEMBER_POST_VISIBILITY+" AND LOCATE(#{query},CONCAT(COALESCE(p.title,''),' ',COALESCE(p.body,''),' ',COALESCE(p.tag,''),' ',COALESCE(p.owner_name,''))) > 0 ORDER BY p.created_at DESC,p.id DESC LIMIT #{size}")
   List<Map<String,Object>> searchMemberPosts(@Param("userId") String userId,@Param("query") String query,@Param("size") int size);
   @Select("SELECT "+MEMBER_POST_COLUMNS+" FROM gcw_posts p WHERE p.id=#{id} AND "+MEMBER_POST_VISIBILITY)

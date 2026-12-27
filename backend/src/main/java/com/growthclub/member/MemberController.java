@@ -17,6 +17,7 @@ public class MemberController {
   private final MemberExperienceService experience;
   private final AdminService admin;
   private final WeChatClient wechat;
+  @org.springframework.beans.factory.annotation.Autowired private com.growthclub.qa.QaService qa;
   public MemberController(MemberService member,MemberExperienceService experience,AdminService admin,WeChatClient wechat) { this.member = member;this.experience=experience;this.admin=admin;this.wechat=wechat; }
 
   @GetMapping("/state") public ApiResponse<Map<String,Object>> state() { return ApiResponse.success(experience.enrichState(member.myState())); }
@@ -63,7 +64,7 @@ public class MemberController {
   public record ReviewRequest(String week, List<String> answers, String visibility, boolean draft) {}
   @PostMapping("/reviews") public ApiResponse<Map<String,Object>> review(@RequestBody ReviewRequest r) { return ApiResponse.success(member.saveReview(r.week(), r.answers(), r.visibility(), r.draft())); }
   public record QuestionRequest(String body, String visibility) {}
-  @PostMapping("/questions") public ApiResponse<Map<String,Object>> question(@RequestBody QuestionRequest r) { return ApiResponse.success(member.askQuestion(r.body(), r.visibility())); }
+  @PostMapping("/questions") public ApiResponse<Map<String,Object>> question(@RequestBody Map<String,Object> r) { return ApiResponse.success(qa.submit(r)); }
   public record AnswerRequest(String body) {}
   @PostMapping("/questions/{id}/answers") public ApiResponse<Map<String,Object>> answer(@PathVariable long id, @RequestBody AnswerRequest r) { return ApiResponse.success(member.answerQuestion(id, r.body())); }
   public record ArchiveRequest(String kind, Object value, Integer year) {}

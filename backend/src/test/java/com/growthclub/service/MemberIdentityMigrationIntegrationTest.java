@@ -32,7 +32,7 @@ import static org.mockito.Mockito.*;
 class MemberIdentityMigrationIntegrationTest {
   static final String OLD="migration-old-fixture",OPENID="migration-new-openid",NEW=WechatUserIds.fromOpenid(OPENID);
   static final String OLD_PHONE="13900009601",NEW_PHONE="13900009602";
-  static final List<String> TABLES=List.of("gcw_post_likes","gcw_post_comments","gcw_post_bookmarks","gcw_answers","gcw_weekly_reviews","gcw_activity_log","gcw_badge_boxes","gcw_course_view_events","gcw_course_views","gcw_growth_feedback","gcw_learning_progress","gcw_notifications","gcw_points_ledger","gcw_user_badges","gcw_posts","gcw_questions","gcw_user_prefs");
+  static final List<String> TABLES=List.of("gcw_qa_feedback","gcw_post_likes","gcw_post_comments","gcw_post_bookmarks","gcw_answers","gcw_weekly_reviews","gcw_activity_log","gcw_badge_boxes","gcw_course_view_events","gcw_course_views","gcw_growth_feedback","gcw_learning_progress","gcw_notifications","gcw_points_ledger","gcw_user_badges","gcw_posts","gcw_questions","gcw_user_prefs");
   @DynamicPropertySource static void datasource(DynamicPropertyRegistry registry){
     String url=System.getenv("GCW_PARITY_DB_URL");
     if(!url.startsWith("jdbc:mysql://127.0.0.1:")||!url.contains("/gcw_parity"))throw new IllegalArgumentException("Requires isolated local gcw_parity database");
@@ -45,13 +45,14 @@ class MemberIdentityMigrationIntegrationTest {
   @Autowired VerifiedPhoneService verifications;
   @Autowired AuthService auth;
   @Autowired MemberService member;
+  @Autowired com.growthclub.qa.QaService qa;
   @Autowired StorageService storage;
   @Autowired CurrentIdentityResolver resolver;
   @Autowired JwtService jwt;
   @Autowired PlatformTransactionManager manager;
   @MockitoBean WeChatClient wechat;
   @MockitoSpyBean AuditService audit;
-  long course,post,question;
+  long course,post,question,round;
   Map<String,Object> file;
   static void login(String id,String type,String role){SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(new AuthPrincipal(id,type,role,"Migration fixture"),null,List.of()));}
   @BeforeEach void setup(){
@@ -67,6 +68,10 @@ class MemberIdentityMigrationIntegrationTest {
     post=jdbc.queryForObject("SELECT id FROM gcw_posts WHERE user_id=?",Long.class,OLD);
     jdbc.update("INSERT INTO gcw_questions(user_id,body) VALUES(?,'keep question')",OLD);
     question=jdbc.queryForObject("SELECT id FROM gcw_questions WHERE user_id=?",Long.class,OLD);
+    jdbc.update("INSERT INTO gcw_qa_feedback(question_id,user_id,inspired) VALUES(?,?,1)",question,OLD);
+    jdbc.update("INSERT INTO gcw_qa_events(event_key,target_user_id,title,target_type,target_id) VALUES('migration-fixture',?,'Migration fixture','qa_question',?)",OLD,String.valueOf(question));
+    jdbc.update("INSERT INTO gcw_qa_rounds(year,issue,title,opens_at,closes_at,enabled,created_by) VALUES(2199,9999,'Migration fixture',CONVERT_TZ(UTC_TIMESTAMP(),'+00:00','+08:00')-INTERVAL 1 HOUR,CONVERT_TZ(UTC_TIMESTAMP(),'+00:00','+08:00')+INTERVAL 1 HOUR,1,'fixture')");
+    round=jdbc.queryForObject("SELECT id FROM gcw_qa_rounds WHERE title='Migration fixture'",Long.class);
     jdbc.update("INSERT INTO gcw_answers(question_id,user_id,body) VALUES(?,?,'keep answer')",question,OLD);
     jdbc.update("INSERT INTO gcw_post_likes(post_id,user_id) VALUES(?,?)",post,OLD);
     jdbc.update("INSERT INTO gcw_post_bookmarks(post_id,user_id) VALUES(?,?)",post,OLD);
@@ -91,6 +96,8 @@ class MemberIdentityMigrationIntegrationTest {
   }
   @AfterEach void cleanup(){
     reset(audit);
+    jdbc.update("DELETE FROM gcw_qa_events WHERE event_key='migration-fixture'");
+    jdbc.update("DELETE FROM gcw_qa_rounds WHERE title='Migration fixture'");
     for(String table:TABLES)jdbc.update("DELETE FROM "+table+" WHERE user_id IN (?,?)",OLD,NEW);
     jdbc.update("DELETE FROM gcw_files WHERE owner_user_id IN (?,?)",OLD,NEW);
     jdbc.update("DELETE FROM gcw_announcements WHERE title='Migration fixture'");
@@ -113,6 +120,7 @@ class MemberIdentityMigrationIntegrationTest {
     assertNull(identities.findProfileByUserId(OLD));
     var profile=identities.findProfileByUserId(NEW);assertEquals("MIGRATION-MEMBER",profile.get("memberNo"));assertEquals(2020,profile.get("joinedYear"));assertTrue(profile.get("archive").toString().contains("keep my archive"));
     for(String table:TABLES){assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM "+table+" WHERE user_id=?",Integer.class,OLD));assertTrue(jdbc.queryForObject("SELECT COUNT(*) FROM "+table+" WHERE user_id=?",Integer.class,NEW)>0,table);}
+    assertEquals(NEW,jdbc.queryForObject("SELECT target_user_id FROM gcw_qa_events WHERE event_key='migration-fixture'",String.class));
     assertEquals(NEW,jdbc.queryForObject("SELECT linked_profile_user_id FROM sys_admin_users WHERE username='migration-linked-admin'",String.class));
     assertEquals(NEW,jdbc.queryForObject("SELECT audience_ref FROM gcw_announcements WHERE title='Migration fixture'",String.class));
     assertEquals(NEW_PHONE,jdbc.queryForObject("SELECT contact FROM gcw_member_invites WHERE code='MIGRATION-INVITE'",String.class));
@@ -140,6 +148,8 @@ class MemberIdentityMigrationIntegrationTest {
     doThrow(new IllegalStateException("audit disk fixture failure")).when(audit).logRequired(any(),any(),eq("migrate_contact"),any(),any(),any());
     assertThrows(IllegalStateException.class,()->migration.migrate(OLD_PHONE,NEW_PHONE));
     assertNotNull(identities.findProfileByUserId(OLD));assertNull(identities.findProfileByUserId(NEW));
+    assertEquals(OLD,jdbc.queryForObject("SELECT user_id FROM gcw_qa_feedback WHERE question_id=?",String.class,question));
+    assertEquals(OLD,jdbc.queryForObject("SELECT target_user_id FROM gcw_qa_events WHERE event_key='migration-fixture'",String.class));
     assertEquals(OLD,jdbc.queryForObject("SELECT owner_user_id FROM gcw_files WHERE id=?",String.class,file.get("id")));
     assertEquals(OLD,jdbc.queryForObject("SELECT user_id FROM gcw_posts WHERE id=?",String.class,post));
     assertEquals(OLD,identities.findWechatIdentity("migration-old-openid").get("userId"));assertNull(identities.findWechatIdentity(OPENID).get("userId"));
@@ -164,9 +174,9 @@ class MemberIdentityMigrationIntegrationTest {
     verifications.remember(OPENID,NEW_PHONE);
     var locked=new CountDownLatch(1);var go=new CountDownLatch(1);
     try(var executor=Executors.newFixedThreadPool(2)){
-      Future<?> moving=executor.submit(()->{login("1","admin","admin");try{new TransactionTemplate(manager).executeWithoutResult(status->{identities.lockIdentityChanges();identities.lockProfileContacts();locked.countDown();try{if(!go.await(10,TimeUnit.SECONDS))throw new IllegalStateException("timeout");}catch(InterruptedException e){Thread.currentThread().interrupt();throw new IllegalStateException(e);}migration.migrate(OLD_PHONE,NEW_PHONE);});}finally{SecurityContextHolder.clearContext();}});
+      Future<?> moving=executor.submit(()->{login("1","admin","admin");try{new TransactionTemplate(manager).executeWithoutResult(status->{jdbc.queryForList("SELECT id FROM gcw_qa_control WHERE id=1 FOR UPDATE");identities.lockIdentityChanges();identities.lockProfileContacts();locked.countDown();try{if(!go.await(10,TimeUnit.SECONDS))throw new IllegalStateException("timeout");}catch(InterruptedException e){Thread.currentThread().interrupt();throw new IllegalStateException(e);}migration.migrate(OLD_PHONE,NEW_PHONE);});}finally{SecurityContextHolder.clearContext();}});
       assertTrue(locked.await(10,TimeUnit.SECONDS));
-      Future<String> writing=executor.submit(()->{login(OLD,"member","member");try{member.askQuestion("late write","public");return "unexpected success";}catch(ApiException e){return e.getErrorCode();}finally{SecurityContextHolder.clearContext();}});
+      Future<String> writing=executor.submit(()->{login(OLD,"member","member");try{qa.submit(Maps.map("roundId",round,"situation","背景","problem","问题","helpText","期待","visibility","public","version",0));return "unexpected success";}catch(ApiException e){return e.getErrorCode();}finally{SecurityContextHolder.clearContext();}});
       go.countDown();moving.get(30,TimeUnit.SECONDS);assertEquals("membership_required",writing.get(30,TimeUnit.SECONDS));
     }
     assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM gcw_questions WHERE user_id=?",Integer.class,OLD));

@@ -22,6 +22,7 @@ public class CourseMedia {
   private final List<CourseSourceResolver> sources;
   private final List<MediaDeliveryResolver> deliveries;
   private final SecureRandom random=new SecureRandom();
+  @org.springframework.beans.factory.annotation.Autowired private QaMedia qaMedia;
   public CourseMedia(JdbcTemplate jdbc,MemberService member,MemberMapper mapper,CurrentIdentityResolver identities,StorageLocations locations,MediaProperties props,MediaUploads uploads){
     this(jdbc,member,mapper,identities,locations,props,uploads,List.of(new ExternalCourseSource(),new UploadedCourseSource()),List.of(new InternalMediaDelivery()));
   }
@@ -78,7 +79,7 @@ public class CourseMedia {
     if(!provider.readable(Maps.text(asset.get("object_key"))))throw ApiException.notFound("media_missing","视频文件暂不可用，请联系管理员。");
     byte[] value=new byte[32];random.nextBytes(value);String token=Base64.getUrlEncoder().withoutPadding().encodeToString(value);var actor=SecurityUtils.current();
     jdbc.update("INSERT INTO gcw_media_grants(token_hash,asset_id,course_id,actor_id,actor_type,purpose,expires_at) VALUES(?,?,?,?,?,?,TIMESTAMPADD(SECOND,?,NOW(3)))",MediaDigests.text(token),asset.get("id"),courseId,actor.id(),actor.userType(),download?"download":"play",props.getGrantSeconds());
-    String expiry=MediaUploads.instant(jdbc.queryForObject("SELECT expires_at FROM gcw_media_grants WHERE token_hash=?",Object.class,MediaDigests.text(token)));
+    String expiry=MediaUploads.grantExpiry(jdbc,MediaDigests.text(token));
     return descriptor("/api/media/stream/"+token,expiry,"UPLOAD");
   }
   private Map<String,Object> descriptor(String url,String expiry,String source){return Maps.map("url",url,"expiresAt",expiry,"contentType","video/mp4","sourceType",source,"variants",List.of(),"subtitles",List.of());}
@@ -90,7 +91,8 @@ public class CourseMedia {
     AuthPrincipal actor=identities.resolve(new AuthPrincipal(Maps.text(grant.get("actor_id")),Maps.text(grant.get("actor_type")),"member",""));
     if(actor==null)throw ApiException.forbidden("media_access_revoked","账号已停用或无权访问视频。");
     var asset=asset(Maps.text(grant.get("asset_id")));
-    if(grant.get("course_id")!=null){
+    if("qa".equals(grant.get("business_type"))){qaMedia.validate(grant,actor);}
+    else if(grant.get("course_id")!=null){
       if(!actor.isMemberAccount()||jdbc.queryForObject("SELECT COUNT(*) FROM gcw_courses WHERE id=? AND published=1 AND source_type='UPLOAD' AND media_asset_id=?",Integer.class,grant.get("course_id"),asset.get("id"))!=1)throw ApiException.forbidden("media_access_revoked","课程已下架或视频已更换。");
     }else if(!canEdit(asset,actor))throw ApiException.forbidden("media_access_revoked","当前账号无权预览此视频。");
     var provider=locations.get(Maps.text(asset.get("storage_location_id")));String key=Maps.text(asset.get("object_key"));

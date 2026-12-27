@@ -18,7 +18,7 @@ public class MemberIdentityMigrationService {
     "gcw_activity_log","gcw_answers","gcw_badge_boxes","gcw_course_view_events","gcw_course_views",
     "gcw_growth_feedback","gcw_learning_progress","gcw_notifications","gcw_points_ledger",
     "gcw_post_bookmarks","gcw_post_comments","gcw_post_likes","gcw_posts","gcw_questions",
-    "gcw_user_badges","gcw_weekly_reviews","gcw_user_prefs");
+    "gcw_user_badges","gcw_weekly_reviews","gcw_user_prefs","gcw_qa_feedback");
   private static final Map<String,String> REFERENCES=Map.of(
     "gcw_posts","feedback_by","gcw_growth_feedback","author_id","gcw_announcements","created_by",
     "gcw_courses","created_by","gcw_member_groups","assistant_user_id","gcw_member_invites","bound_user_id",
@@ -33,6 +33,7 @@ public class MemberIdentityMigrationService {
     if(!"admin".equals(actor.role()))throw ApiException.forbidden("migrate_admin_only","只有管理员可以执行换号迁移。");
     String from=PhoneContacts.validate(oldPhone,true),to=PhoneContacts.validate(newPhone,true);
     if(from.equals(to))throw ApiException.badRequest("same_contact_phone","新旧手机号不能相同。");
+    jdbc.queryForList("SELECT id FROM gcw_qa_control WHERE id=1 FOR UPDATE");
     var registry=PhoneContacts.lock(identities);
     var owners=registry.profiles().stream().filter(row->from.equals(PhoneContacts.normalize(row.get("contact")))).toList();
     if(owners.isEmpty())throw ApiException.notFound("old_contact_not_found","找不到旧手机号对应的会员。");
@@ -56,6 +57,7 @@ public class MemberIdentityMigrationService {
       jdbc.update("UPDATE gcw_member_invites SET contact=? WHERE id=?",to,invite.get("id"));
     for(String table:OWNED_TABLES)move(table,"user_id",oldUid,newUid,moved);
     for(var entry:REFERENCES.entrySet())move(entry.getKey(),entry.getValue(),oldUid,newUid,moved);
+    move("gcw_qa_events","target_user_id",oldUid,newUid,moved);
     int audiences=jdbc.update("UPDATE gcw_announcements SET audience_ref=? WHERE audience='member' AND audience_ref=?",newUid,oldUid);
     if(audiences>0)moved.put("gcw_announcements.audience_ref",audiences);
     jdbc.update("UPDATE gcw_wechat_identities SET user_id=NULL,updated_at=NOW(3) WHERE user_id=?",oldUid);

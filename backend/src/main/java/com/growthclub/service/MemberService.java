@@ -21,6 +21,7 @@ public class MemberService {
   private final WeChatClient wechatClient;
   private final JsonSupport json;
   @org.springframework.beans.factory.annotation.Autowired private com.growthclub.badges.BadgeThemeService badgeThemes;
+  @org.springframework.beans.factory.annotation.Autowired private org.springframework.jdbc.core.JdbcTemplate qaJdbc;
 
   public MemberService(MemberMapper mapper, IdentityMapper identityMapper, GrowthService growth,
                        NotificationMapper notificationMapper, FileMapper fileMapper,
@@ -68,7 +69,8 @@ public class MemberService {
     out.put("done",mapper.listDoneCourseIds(uid));
     out.put("likes",mapper.listLikePostIds(uid));
     out.put("saved",mapper.listBookmarkPostIds(uid));
-    out.put("questions",myQuestions(uid));
+    // Q&A detail is paginated separately; never ship transcripts/history to every home refresh.
+    out.put("questions",List.of());
     out.put("reviews",myReviews(uid));
     out.put("drafts",myDrafts(uid));
     out.put("activity",myActivity(uid));
@@ -207,6 +209,7 @@ public class MemberService {
       });
       x.put("ownerTag",MembershipLabels.displayTag(author)); x.put("feedbackTag",authorTag(p.get("feedbackBy")));
       x.put("ownerAvatar",author.get("avatar")); x.put("ownerAvatarUrl",author.get("avatarUrl"));
+      if(qaJdbc!=null){var qa=qaJdbc.queryForList("SELECT question_id FROM gcw_qa_feed WHERE post_id=?",pid);if(!qa.isEmpty())x.put("qaQuestionId",qa.getFirst().get("question_id"));}
       x.put("replies",replies); x.put("featured",Maps.flag(p.get("featured"))); x.put("pinned",Maps.flag(p.get("pinned"))); x.put("private","private".equals(p.get("visibility"))); x.put("hidden",Maps.flag(p.get("hidden")));
       x.put("task",p.get("courseId")); x.put("image_path",p.get("imagePath")); x.put("image",null); x.put("createdAt",Maps.dateValue(p.get("createdAt")));
       x.put("feedback",p.get("feedback")); x.put("feedbackName",Maps.text(p.get("feedback")).isBlank()?null:Maps.keep(mapper.findFeedbackAuthorName(Maps.text(p.get("feedbackBy"))),"成长会团队"));
@@ -272,6 +275,7 @@ public class MemberService {
     String vis=Maps.keep(visibility,"public"), k=Maps.keep(kind,"post");
     if (!List.of("public","private").contains(vis)||!List.of("post","assignment","goodnews","review","restart").contains(k)) throw ApiException.badRequest("invalid_input",ErrorMessages.of("invalid_input"));
     Map<String,Object> existing=id==null?null:mapper.findPost(id);
+    if(id!=null&&qaJdbc!=null&&qaJdbc.queryForObject("SELECT COUNT(*) FROM gcw_qa_feed WHERE post_id=?",Long.class,id)>0)throw ApiException.badRequest("qa_review_required","请在答疑管理中修改关联回答。");
     if ("assignment".equals(k)||(existing!=null&&"assignment".equals(existing.get("kind")))) vis="public";
     if (courseId!=null) { Map<String,Object> c=mapper.findCourse(courseId); if (c==null||(!Maps.flag(c.get("published"))&&!isStaff())) throw ApiException.notFound("course_not_found",ErrorMessages.of("course_not_found")); }
     long postId;
@@ -343,25 +347,28 @@ public class MemberService {
     mapper.upsertReview(Maps.map("userId",uid,"weekStart",ws,"answers",json.write(answers==null?List.of():answers),"draft",null,"visibility",vis,"postId",pid));
     return merge(Maps.map("ok",true,"post_id",pid),growth.award(uid,"review",ws.toString()));
   }
-  @Transactional public Map<String,Object> askQuestion(String body,String visibility) {
-    requireActiveMember(); String uid=currentUserId(); String vis=Maps.keep(visibility,"public");
-    if (body==null||body.trim().isEmpty()||!List.of("public","private").contains(vis)) throw ApiException.badRequest("invalid_input",ErrorMessages.of("invalid_input"));
-    LocalDate mon=LocalDate.now(ZoneId.of("Asia/Shanghai")).with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY));
-    Map<String,Object> q=Maps.map("userId",uid,"authorName",Maps.keep(displayName(),"会员"),"body",body.trim(),"visibility",vis,"weekStart",mon); mapper.insertQuestion(q);
-    long qid=((Number)q.get("id")).longValue(); return merge(Maps.map("ok",true,"id",qid),growth.award(uid,"question",String.valueOf(qid)));
+  /** Legacy unstructured entry point cannot bypass period and SPAH validation. */
+  @Deprecated public Map<String,Object> askQuestion(String body,String visibility) {
+    throw ApiException.badRequest("qa_spah_required","请使用当期答疑的 SPAH 表单提交。");
   }
   @Transactional public Map<String,Object> answerQuestion(long qid,String body) {
     return answerQuestion(qid,body,currentUserId(),displayName());
   }
   @Transactional public Map<String,Object> answerQuestion(long qid,String body,String authorId,String authorName) {
     if (body==null||body.trim().isEmpty()) throw ApiException.badRequest("empty_body",ErrorMessages.of("empty_body"));
+    if(qaJdbc!=null)qaJdbc.queryForList("SELECT id FROM gcw_qa_control WHERE id=1 FOR UPDATE");
     AuthPrincipal p=SecurityUtils.current(); boolean staff=isStaff(); Map<String,Object> q=mapper.findQuestion(qid);
     if (q==null) throw ApiException.notFound("question_not_found",ErrorMessages.of("question_not_found"));
+    if(qaJdbc!=null&&qaJdbc.queryForObject("SELECT COUNT(*) FROM gcw_questions WHERE id=? AND round_id IS NOT NULL",Long.class,qid)>0){
+      if(staff)throw ApiException.badRequest("qa_review_required","请在答疑管理中编辑、审核并发布正式回答。");
+      if(qaJdbc.queryForObject("SELECT COUNT(*) FROM gcw_questions q JOIN gcw_qa_rounds r ON r.id=q.round_id WHERE q.id=? AND q.withdrawn=0 AND r.enabled=1 AND r.cancelled=0",Long.class,qid)==0)throw ApiException.notFound("question_not_found","问题不可访问。");
+    }
     if ("private".equals(q.get("visibility"))&&!staff) throw ApiException.forbidden("forbidden",ErrorMessages.of("forbidden"));
     if(p.isMemberAccount())requireActiveMember();
     if (staff) requirePermission("manage_questions"); else requireActiveMember();
     mapper.insertAnswer(Maps.map("questionId",qid,"userId",authorId,"authorName",Maps.keep(authorName,"伙伴"),"body",body.trim(),"isTeam",staff?1:0));
-    mapper.setQuestionStatus(qid,"已回答"); notificationMapper.insert(String.valueOf(q.get("userId")),"你的提问有了回应",truncate(Maps.text(q.get("body")),80),"answer","question",String.valueOf(qid));
+    if(staff)mapper.setQuestionStatus(qid,"已回答");
+    notificationMapper.insert(String.valueOf(q.get("userId")),"你的提问有了回应","点击查看问题回应","answer","qa_question",String.valueOf(qid));
     return Maps.map("ok",true,"notified",true);
   }
   @Transactional public Map<String,Object> saveArchive(String kind,Object value) {
@@ -501,7 +508,7 @@ public class MemberService {
     String url=avatarPublicUrl(String.valueOf(avatar));
     if (url!=null) profile.put("avatarUrl",url);
   }
-  private String avatarPublicUrl(String path) {
+  public String avatarPublicUrl(String path) {
     Map<String,Object> file=fileMapper.findByPath(path);
     if (file==null) return null;
     Object key=file.get("accessKey"); if (key==null) key=file.get("access_key");

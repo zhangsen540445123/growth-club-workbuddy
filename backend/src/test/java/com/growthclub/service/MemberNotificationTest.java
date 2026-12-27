@@ -49,6 +49,6 @@ class MemberNotificationTest {
     assertThrows(ApiException.class,()->admin.setQuestionStatus(7L,"已入选"));
     when(mapper.findQuestion(7L)).thenReturn(Map.of("userId","author","body","Question"));
     assertEquals(true,admin.setQuestionStatus(7L,"已入选").get("notified"));
-    verify(sender).send(eq("author"),anyString(),contains("Question"),eq("question_status"),eq("question"),eq("7"));
+    verify(sender).send(eq("author"),anyString(),eq("状态已更新为：已入选，点击查看详情。"),eq("question_status"),eq("question"),eq("7"));
   }
 }
