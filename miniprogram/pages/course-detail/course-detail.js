@@ -92,6 +92,6 @@ Page({behaviors:[require('../../behaviors/appearance'),memberUi],
   onUnload:function(){this.closeVideo();},
   toggleDone:function(){const that=this;request('/member/courses/mark',{method:'POST',data:{courseId:this.data.id,completed:!this.data.done}}).then(function(r){that.showReward(r);that.refresh();}).catch(toast);},
   submitAssignment:function(){this.setData({uiPanel:'assignment',uiCourseId:this.data.id});},
-  uiDone:function(e){const r=e.detail||{};this.setData({uiPanel:'',workFilter:'我的作业'});this.showReward(r);this.refresh();},
+  uiDone:function(e){const r=e.detail||{};this.setData({uiPanel:'',workFilter:'我的作业'});this.showReward(r);return this.refresh({afterSubmission:!!r.celebrate});},
   noop:function(){}
 });

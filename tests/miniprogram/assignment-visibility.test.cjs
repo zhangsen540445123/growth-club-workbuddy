@@ -18,6 +18,7 @@ function compose({drafts = {}, posts = [], post = {}} = {}) {
         clearDraft: key => { delete drafts[key]; }
       };
       if (name.endsWith('/ui-model')) return require('../../miniprogram/utils/ui-model');
+      if (name.endsWith('/celebration')) return require('../../miniprogram/utils/celebration');
       return {};
     }
   });

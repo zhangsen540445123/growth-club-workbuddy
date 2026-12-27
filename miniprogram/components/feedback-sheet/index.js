@@ -3,6 +3,7 @@ const {toast}=require('../../utils/errorMap');
 const {monday,ymd}=require('../../utils/date');
 const {readDrafts,writeDraft,clearDraft}=require('../../utils/identityStore');
 const {createReviewDraftSync}=require('../../utils/review-draft-sync');
+const {submissionReward}=require('../../utils/celebration');
 
 Component({behaviors:[require('../../behaviors/appearance')],
   lifetimes:{
@@ -78,12 +79,12 @@ Component({behaviors:[require('../../behaviors/appearance')],
     },
     submit:function(path,payload,key){
       if(this.data.saving)return;
-      const that=this;
+      const that=this,kind=this.data.mode;
       this.setData({saving:true});
-      request(path,{method:'POST',data:payload}).then(function(r){clearDraft(key);that.setData({body:''});that.triggerEvent('done',r);}).catch(toast).then(function(){that.setData({saving:false});});
+      return request(path,{method:'POST',data:payload}).then(function(r){clearDraft(key);that.setData({body:''});that.triggerEvent('done',submissionReward(r,kind,false));}).catch(toast).then(function(){that.setData({saving:false});});
     },
-    submitQuestion:function(){if(!this.data.body.trim())return toast('先写下一句话吧');this.submit('/member/questions',{body:this.data.body.trim(),visibility:this.data.visIndex?'private':'public'},'question:new');},
-    submitAnswer:function(){if(!this.data.body.trim())return toast('请写下回应');this.submit('/member/questions/'+this.data.questionId+'/answers',{body:this.data.body.trim()},'answer:'+this.data.questionId);},
+    submitQuestion:function(){if(!this.data.body.trim())return toast('先写下一句话吧');return this.submit('/member/questions',{body:this.data.body.trim(),visibility:this.data.visIndex?'private':'public'},'question:new');},
+    submitAnswer:function(){if(!this.data.body.trim())return toast('请写下回应');return this.submit('/member/questions/'+this.data.questionId+'/answers',{body:this.data.body.trim()},'answer:'+this.data.questionId);},
     submitReview:async function(){
       if(this.data.saving)return;
       const text=this.data.reviewText.trim();
@@ -94,7 +95,7 @@ Component({behaviors:[require('../../behaviors/appearance')],
         if(this.reviewSync)await this.reviewSync.flush();
         const r=await request('/member/reviews',{method:'POST',data:{week:week,answers:[text],visibility:visibility,draft:false}});
         clearDraft('review:'+week);
-        this.triggerEvent('done',r);
+        this.triggerEvent('done',submissionReward(r,'review',!!(this.data.state.reviews||{})[week]));
       }catch(e){toast(e);}finally{this.setData({saving:false});}
     }
   }

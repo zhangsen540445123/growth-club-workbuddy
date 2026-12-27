@@ -1,5 +1,22 @@
 @import "../../styles/base.wxss";
-:host{display:block}.reward-mask{z-index:50}.celebrate{position:fixed;inset:0;z-index:50;pointer-events:none;display:flex;align-items:center;justify-content:center}.message{background:var(--gcw-legacy-fffaf0, #fffaf0);border-radius:24px;padding:20px;max-width:90%;text-align:center;box-shadow:0 10px 70px var(--gcw-legacy-28412b44, #28412b44);animation:pop .5s ease-out}.celebrate-icon{font-size:38px}.confetti{position:absolute;top:50%;left:50%;width:8px;height:13px;background:var(--c);animation:burst 1.7s ease-out both;transform:translate(-50%,-50%)}.gift-art{width:90px;height:90px}
-@keyframes burst{0%{opacity:1;transform:translate(-50%,-50%) scale(.3)}85%{opacity:1}100%{opacity:0;transform:translate(var(--x),var(--y)) rotate(var(--r))}}
-@keyframes pop{from{transform:scale(.6);opacity:0}to{transform:scale(1);opacity:1}}
-@media(prefers-reduced-motion:reduce){.message,.confetti{animation:none}.confetti{display:none}}
+:host{display:block}
+.reward-mask{z-index:50}
+.celebrate{position:fixed;inset:0;z-index:50;pointer-events:none;overflow:hidden;display:flex;align-items:center;justify-content:center}
+.message{box-sizing:border-box;background:var(--gcw-card, #fffaf0);color:var(--gcw-title, #314731);border:1px solid var(--gcw-line, #dce5d8);border-radius:8px;padding:18px 20px;width:304px;max-width:calc(100% - 40px);text-align:center;box-shadow:0 10px 70px var(--gcw-celebrateShadow, #28412b44);animation:celebration-message 2s ease both;pointer-events:none}
+.celebrate-icon{height:36px;display:flex;align-items:center;justify-content:center;margin-bottom:8px}
+.celebration-title{font-size:21px;font-weight:700;line-height:1.4;overflow-wrap:break-word}
+.celebration-note{margin-top:8px;font-size:13px;line-height:1.6;color:var(--gcw-meta, #71866a)}
+.celebration-points{margin-top:8px;font-size:15px;font-weight:700;line-height:1.5;color:var(--gcw-brand, #e88943)}
+.confetti{position:absolute;width:var(--size);height:calc(var(--size) * 1.6);background:var(--c);opacity:0;pointer-events:none;animation:celebration-particle 1.75s linear both}
+.effect-cannons .confetti{animation-name:celebration-cannon}
+.effect-stars .confetti{animation-name:celebration-star}
+.effect-fireworks .confetti{animation-name:celebration-firework}
+.particle-star{height:var(--size);clip-path:polygon(50% 0,62% 36%,100% 50%,62% 64%,50% 100%,38% 64%,0 50%,38% 36%)}
+.particle-spark{height:var(--size);border-radius:50%}
+.gift-art{width:90px;height:90px}
+@keyframes celebration-particle{0%{opacity:0;transform:translate(0,0) rotate(0)}10%{opacity:1}80%{opacity:.9}100%{opacity:0;transform:translate(var(--x),var(--y)) rotate(var(--r))}}
+@keyframes celebration-cannon{0%{opacity:0;transform:translate(0,0) rotate(0) scale(.5)}8%{opacity:1}55%{opacity:1;transform:translate(var(--mx),var(--my)) rotate(var(--r)) scale(1)}100%{opacity:0;transform:translate(var(--x),var(--y)) rotate(var(--r)) scale(.65)}}
+@keyframes celebration-star{0%{opacity:0;transform:translate(0,0) scale(.1) rotate(0)}15%{opacity:1}55%{opacity:1;transform:translate(var(--mx),var(--my)) scale(1.1) rotate(var(--r))}75%{opacity:.5}85%{opacity:.9}100%{opacity:0;transform:translate(var(--x),var(--y)) scale(.3) rotate(var(--r))}}
+@keyframes celebration-firework{0%{opacity:0;transform:translate(0,0) scale(.2)}10%{opacity:1}65%{opacity:.9;transform:translate(var(--mx),var(--my)) scale(1)}100%{opacity:0;transform:translate(var(--x),var(--y)) scale(.2)}}
+@keyframes celebration-message{0%{opacity:0;transform:translateY(8px) scale(.92)}15%,85%{opacity:1;transform:translateY(0) scale(1)}100%{opacity:0;transform:translateY(-6px) scale(.98)}}
+@media(prefers-reduced-motion:reduce){.message{animation:none}.confetti{display:none;animation:none}}

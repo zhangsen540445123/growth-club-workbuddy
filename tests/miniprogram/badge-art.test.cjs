@@ -22,7 +22,7 @@ test('collection, detail and hidden award share artwork and refresh selected ima
   spec.methods.imageError.call(instance,{currentTarget:{dataset:{key:'first'}}});assert.equal(instance.data['selected.art'],'/assets/ui/badge-clip.png');
 });
 test('reward artwork refreshes without changing earned keys or reward sequence',()=>{
-  const spec=component('reward-layer'),instance={data:{...spec.data,state:{badgeCatalog:[{key:'warm',name:'微光使者',icon:'heart',hidden:true,artworkUrl:'https://example.test/warm.png'}]},badgeIds:['warm'],boxKeys:[]},setData(value){Object.assign(this.data,value);},pieces:()=>[],triggerEvent(){}};
+  const spec=component('reward-layer'),instance={...spec.methods,data:{...spec.data,state:{badgeCatalog:[{key:'warm',name:'微光使者',icon:'heart',hidden:true,artworkUrl:'https://example.test/warm.png'}]},badgeIds:['warm'],boxKeys:[]},setData(value){Object.assign(this.data,value);},triggerEvent(){}};
   spec.methods.next.call(instance);assert.equal(instance.data.badge.key,'warm');assert.equal(instance.data.badge.art,'https://example.test/warm.png');assert.equal(instance.data.stage,'award');
   spec.methods.imageError.call(instance);assert.equal(instance.data['badge.art'],'/assets/ui/badge-heart-hidden.png');
 });
