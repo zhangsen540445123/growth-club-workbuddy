@@ -9,6 +9,7 @@
     "image-uploader": "/components/image-uploader/index",
     "profile-sheet": "/components/profile-sheet/index",
     "reward-layer": "/components/reward-layer/index",
-    "post-tools": "/components/post-tools/index"
+    "post-tools": "/components/post-tools/index",
+    "qa-question": "/components/qa-question/index"
   }
 }

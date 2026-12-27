@@ -17,5 +17,5 @@ module.exports=Behavior({
   data:{themeStyle:'',themeAssets:{},themeIconAtlas:'',themeTokens:{},themePreset:'forest-original-v1'},
   lifetimes:{attached:attach,detached:detach},
   pageLifetimes:{show:attach,hide:detach},
-  methods:{onLoad:attach,onUnload:detach}
+  methods:{onLoad:attach,onUnload:detach,initAppearance:attach,disposeAppearance:detach}
 });

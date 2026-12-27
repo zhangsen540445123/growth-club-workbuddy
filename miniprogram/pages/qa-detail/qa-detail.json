@@ -1,0 +1,10 @@
+{
+  "navigationBarTitleText": "成长答疑",
+  "enablePullDownRefresh": true,
+  "usingComponents": {
+    "page-header": "/components/page-header/index",
+    "member-overlays": "/components/member-overlays/index",
+    "ui-icon": "/components/ui-icon/index",
+    "member-avatar": "/components/member-avatar/index"
+  }
+}

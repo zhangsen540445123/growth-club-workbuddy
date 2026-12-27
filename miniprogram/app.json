@@ -6,7 +6,8 @@
     "pages/mine/mine",
     "pages/course-detail/course-detail",
     "pages/profile/profile",
-    "pages/video/video"
+    "pages/video/video",
+    "pages/qa-detail/qa-detail"
   ],
   "window": {
     "navigationBarTitleText": "只管去做成长会",

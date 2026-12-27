@@ -8,6 +8,7 @@
     "ui-icon": "/components/ui-icon/index",
     "page-header": "/components/page-header/index",
     "member-overlays": "/components/member-overlays/index",
-    "post-card": "/components/post-card/index"
+    "post-card": "/components/post-card/index",
+    "member-avatar": "/components/member-avatar/index"
   }
 }
