@@ -1,2 +1,3 @@
 @import "../../app.wxss";
+@import "../../styles/qa.wxss";
 .qa-sheet{max-height:86vh;overflow-y:auto;padding-bottom:calc(24px + env(safe-area-inset-bottom))}.qa-sheet textarea{height:110px;margin:8px 0 18px;box-sizing:border-box}.qa-sheet .ui-small{margin:8px 0;display:block}.qa-error{color:var(--gcw-legacy-a12d2d,#a12d2d);margin:12px 0;white-space:pre-wrap}

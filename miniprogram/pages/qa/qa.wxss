@@ -1,5 +1,6 @@
+@import "../../styles/qa.wxss";
 .search{margin-bottom:12px}.question-title{margin:8px 0}
 
-.qa-status .ui-small{display:block;margin:10px 0}.qa-status .ui-button{margin-top:12px}.qa-tag{font-size:12px;border-radius:20px;padding:5px 10px;background:var(--soft);color:var(--green)}.qa-progress{height:5px;background:var(--soft);border-radius:6px;overflow:hidden;margin:12px 0}.qa-progress view{height:100%;background:var(--green)}.qa-personal{font-size:14px;padding:12px;background:var(--soft);border-radius:10px;color:var(--green);margin:12px 0}.qa-list .ui-h3{font-size:17px;line-height:1.7;margin:12px 0;overflow-wrap:anywhere}.qa-error{color:var(--gcw-legacy-a12d2d,#a12d2d);margin:16px 0;overflow-wrap:anywhere}.qa-loading{text-align:center;padding:20px}.qa-list{margin-top:14px}
+.qa-list .ui-h3{font-size:17px;line-height:1.7;margin:12px 0;overflow-wrap:anywhere}.qa-error{color:var(--gcw-legacy-a12d2d,#a12d2d);margin:16px 0;overflow-wrap:anywhere}.qa-loading{text-align:center;padding:20px}.qa-list{margin-top:14px}
 
 .qa-author{gap:8px;margin-bottom:10px;flex-wrap:nowrap}.qa-author .ui-small{min-width:0;overflow-wrap:anywhere}

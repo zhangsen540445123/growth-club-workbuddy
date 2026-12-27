@@ -54,7 +54,7 @@ function pageHarness(file,request){
   let def;const wx={createVideoContext:()=>({pause(){}}),navigateTo(){},stopPullDownRefresh(){}};
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../../miniprogram/pages/'+file),'utf8'),{
     Page:d=>def=d,wx,console,setTimeout,clearTimeout,getApp:()=>({globalData:{}}),
-    require:n=>n.endsWith('/request')?{request,getToken:()=> 'alice'}:n.endsWith('/qa')?{round:r=>r}:{}
+    require:n=>n.endsWith('/request')?{request,getToken:()=> 'alice'}:n.endsWith('/qa')?require('../../miniprogram/utils/qa'):{}
   });
   return {...def,_wx:wx,data:structuredClone(def.data),pageActive:true,setData(p){Object.assign(this.data,p);}};
 }
@@ -80,4 +80,54 @@ test('withdrawal confirmation survives background refresh but ignores navigation
   p.withdraw();p.turn++;await confirm({confirm:true});
   assert.equal(calls.length,1);assert.equal(calls[0].args.data.version,3);
   p.withdraw();p.pageActive=false;await confirm({confirm:true});assert.equal(calls.length,1);
+});
+
+const qaModel=require('../../miniprogram/utils/qa');
+const baseRound={id:12,title:'本期答疑',used:6,capacity:10,phase:'open',canSubmit:true,materials:[],serverTime:'2026-12-29T10:00:00+08:00'};
+test('QA hero preserves server permissions and distinguishes withdrawn from submitted',()=>{
+  const open=qaModel.round(baseRound);assert.equal(open.hero.action,'submit');assert.equal(open.progress,60);
+  const denied=qaModel.round({...baseRound,canSubmit:false});assert.equal(denied.hero.action,'round');
+  const mine=qaModel.round({...baseRound,submitted:true,myQuestionId:3,canSubmit:false});assert.equal(mine.hero.action,'mine');assert.equal(mine.hero.badge,'已提交');
+  const withdrawn=qaModel.round({...baseRound,submitted:false,myQuestionId:3});assert.equal(withdrawn.hero.action,'submit');assert.equal(withdrawn.hero.badge,'开放中');
+  assert.equal(qaModel.round({...baseRound,phase:'full',canSubmit:false}).hero.badge,'名额已满');
+  assert.equal(qaModel.round({...baseRound,phase:'full',canSubmit:false,submitted:true}).hero.action,'mine');
+  assert.equal(qaModel.round({...baseRound,materials:[{kind:'replay'}]}).hero.action,'submit');
+});
+test('live and published phases remain primary while the personal status stays independent',()=>{
+  const upcoming=qaModel.round({...baseRound,submitted:true,phase:'upcoming',liveStartsAt:'2026-12-29T20:00:00',meetingNumber:'123'});
+  assert.equal(upcoming.submitted,true);assert.equal(upcoming.hero.action,'meeting');assert.equal(upcoming.hero.title,'今晚，我们聊聊。');
+  assert.match(qaModel.round({...baseRound,phase:'upcoming',liveStartsAt:'2026-12-30T20:00:00'}).hero.title,/下一次/);
+  assert.equal(qaModel.round({...baseRound,phase:'live',liveStartsAt:'2026-12-29T10:00:00'}).hero.action,'round');
+  const published=qaModel.round({...baseRound,submitted:true,phase:'published',materials:[{kind:'transcript'}]});
+  assert.equal(published.hero.button,'回顾本期答疑');assert.equal(published.hero.badge,'逐字稿已更新');assert.equal(published.replayReady,false);
+  assert.equal(qaModel.round({...baseRound,phase:'preparing'}).hero.button,'查看整理进展');
+});
+test('cancelled and archived periods never present a submit or live invitation',()=>{
+  for(const phase of ['cancelled','archived']){
+    const r=qaModel.round({...baseRound,phase,materials:[{kind:'replay'}],submitted:true});
+    assert.equal(r.hero.action,'round');assert.equal(r.hero.button,'查看本期记录');
+  }
+  assert.equal(qaModel.round({...baseRound,phase:'scheduled'}).hero.badge,'尚未开放');
+  assert.equal(qaModel.round({...baseRound,phase:'closed'}).hero.badge,'提问已截止');
+  assert.equal(qaModel.round(null),null);
+});
+test('own question summary is optional and a late response cannot repopulate a hidden page',async()=>{
+  let release;const calls=[];
+  const p=pageHarness('qa/qa.js',async(url)=>{calls.push(url);return new Promise(r=>release=r);});
+  p.generation=1;p.qaToken='alice';
+  await p.loadOwnSummary({...baseRound,submitted:false,myQuestionId:3},1);assert.equal(calls.length,0);
+  const pending=p.loadOwnSummary({...baseRound,submitted:true,myQuestionId:3},1);
+  p.onHide();release({problem:'仅本人可见'});await pending;assert.equal(p.data.myQuestionSummary,'');
+  p.pageActive=true;p.generation=3;
+  const next=p.loadOwnSummary({...baseRound,submitted:true,myQuestionId:3},3);release({problem:'新的问题'});await next;
+  assert.equal(p.data.myQuestionSummary,'新的问题');
+});
+test('the primary action checks permission and copies meeting information without launching another app',()=>{
+  const p=pageHarness('qa/qa.js',async()=>({}));const actions=[];
+  p.openQuestion=()=>actions.push('submit');p.openRound=()=>actions.push('round');p.openItem=()=>actions.push('mine');p._wx.setClipboardData=o=>actions.push(o.data);
+  p.data.round=qaModel.round(baseRound);p.openQaPrimary();
+  p.data.round.canSubmit=false;p.openQaPrimary();
+  p.data.round=qaModel.round({...baseRound,submitted:true,myQuestionId:3});p.openQaPrimary();
+  p.data.round=qaModel.round({...baseRound,phase:'upcoming',meetingNumber:'123',liveStartsAt:'2026-12-29T20:00:00'});p.openQaPrimary();
+  assert.deepEqual(actions.slice(0,3),['submit','round','mine']);assert.match(actions[3],/123/);
 });

@@ -1,6 +1,18 @@
 const test=require('node:test'),assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path'),vm=require('node:vm');
 const root=path.resolve(__dirname,'../..'),core=require('../../miniprogram/utils/appearance-core');
 const theme=(id='orange-light-v1.3')=>({...core.contract.presets[id],schemaVersion:1,basePreset:id,id,version:2,assets:{}});
+test('QA preview uses the same semantic styles as the live cards and form',()=>{
+ const read=file=>fs.readFileSync(path.join(root,file),'utf8').replace(/\r\n/g,'\n');
+ assert.equal(read('miniprogram/styles/qa.wxss'),read('admin-web/src/styles/qa.css'));
+ const form=fs.readFileSync(path.join(root,'miniprogram/components/qa-question/index.wxml'),'utf8');
+ assert.match(form,/themePreset==='orange-light-v1.3'/);assert.match(form,/qa-guidance/);assert.match(form,/qa-letter/);
+});
+test('fixed QA preview covers progress and SPAH without requiring new theme fields',async()=>{
+ const {qaPreviewPhases,memberQaPreview,memberQaFormPreview,adminQaPreview}=await import('../../admin-web/src/qa-appearance-preview.mjs');
+ for(const [phase] of qaPreviewPhases)assert.match(memberQaPreview(phase),/qa-status/);
+ const form=memberQaFormPreview();assert.equal((form.match(/class="qa-letter"/g)||[]).length,4);assert.match(form,/qa-guidance/);assert.match(form,/仅自己可见/);
+ assert.match(adminQaPreview(),/发布已审核内容/);
+});
 test('one contract and one core drive both clients and server',()=>{
  const source=JSON.parse(fs.readFileSync(path.join(root,'backend/src/main/resources/appearance/contract.json'),'utf8'));
  assert.deepEqual(source,core.contract);assert.deepEqual(source,JSON.parse(fs.readFileSync(path.join(root,'admin-web/src/appearance-contract.json'),'utf8')));

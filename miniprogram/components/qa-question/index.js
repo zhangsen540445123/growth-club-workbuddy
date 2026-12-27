@@ -4,22 +4,27 @@ const { submissionReward } = require("../../utils/celebration");
 const fields = [
   {
     key: "situation",
-    label: "S · 背景 Situation",
+    letter: "S",
+    label: "背景 Situation",
     hint: "先说说你遇到了什么情境。",
   },
   {
     key: "problem",
-    label: "P · 问题 Problem",
+    letter: "P",
+    label: "问题 Problem",
     hint: "你真正想解决的困惑是什么？",
   },
   {
     key: "actionText",
-    label: "A · 尝试 Action（选填）",
+    letter: "A",
+    label: "尝试 Action",
+    optional: true,
     hint: "已经做过哪些尝试，效果如何？",
   },
   {
     key: "helpText",
-    label: "H · 期待 Help",
+    letter: "H",
+    label: "期待 Help",
     hint: "希望从这次答疑中获得什么帮助？",
   },
 ];

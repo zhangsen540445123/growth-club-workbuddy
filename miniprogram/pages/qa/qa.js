@@ -9,6 +9,7 @@ Page({
     tabs: ["本周答疑", "我的答疑", "往期答疑"],
     tab: "本周答疑",
     round: null,
+    myQuestionSummary: "",
     items: [],
     rounds: [],
     query: "",
@@ -47,9 +48,11 @@ Page({
     this.generation = (this.generation || 0) + 1;
   },
   onPullDownRefresh: function () {
+    require("../../services/appearance").refresh(true);
     return this.refresh().finally(() => wx.stopPullDownRefresh());
   },
   loadQa: async function () {
+    const previousToken = this.qaToken;
     this.qaToken = getToken();
     const turn = (this.generation = (this.generation || 0) + 1);
     this.setData({
@@ -59,6 +62,8 @@ Page({
       rounds: [],
       page: 1,
       hasMore: false,
+      myQuestionSummary: "",
+      ...(previousToken !== this.qaToken ? { round: null } : {}),
     });
     try {
       const current = await request("/member/qa/current");
@@ -68,7 +73,11 @@ Page({
         !this.pageActive
       )
         return;
-      this.setData({ round: model.round(current.round) });
+      this.setData({
+        round: model.round(current.round),
+        myQuestionSummary: "",
+      });
+      this.loadOwnSummary(current.round, turn);
       await this.loadPage(1, turn);
     } catch (e) {
       if (
@@ -85,6 +94,40 @@ Page({
       )
         this.setData({ qaLoading: false });
     }
+  },
+  loadOwnSummary: async function (round, turn) {
+    if (!round || !round.submitted || !round.myQuestionId) return;
+    try {
+      const q = await request("/member/qa/questions/" + round.myQuestionId, {
+        timeout: 5000,
+      });
+      if (
+        turn === this.generation &&
+        this.qaToken === getToken() &&
+        this.pageActive
+      )
+        this.setData({
+          myQuestionSummary: String(q.problem || q.summary || "").slice(0, 160),
+        });
+    } catch (_) {
+      // The confirmed submission and its navigation remain usable if this optional summary fails.
+    }
+  },
+  openQaPrimary: function () {
+    const r = this.data.round;
+    if (!r) return;
+    if (r.hero.action === "submit" && r.canSubmit) return this.openQuestion();
+    if (r.hero.action === "mine" && r.submitted && r.myQuestionId)
+      return this.openItem({
+        currentTarget: { dataset: { id: r.myQuestionId } },
+      });
+    if (r.hero.action === "meeting")
+      return wx.setClipboardData({
+        data: [r.title, r.liveText, r.meetingNumber, r.meetingUrl]
+          .filter(Boolean)
+          .join("\n"),
+      });
+    return this.openRound({ currentTarget: { dataset: { id: r.id } } });
   },
   loadPage: async function (page, turn) {
     turn = turn || this.generation;
