@@ -264,6 +264,8 @@ public class MemberService {
     requireActiveMember(); String uid=currentUserId(); if (body==null||body.trim().isEmpty()) throw ApiException.badRequest("empty_body",ErrorMessages.of("empty_body"));
     String vis=Maps.keep(visibility,"public"), k=Maps.keep(kind,"post");
     if (!List.of("public","private").contains(vis)||!List.of("post","assignment","goodnews","review","restart").contains(k)) throw ApiException.badRequest("invalid_input",ErrorMessages.of("invalid_input"));
+    Map<String,Object> existing=id==null?null:mapper.findPost(id);
+    if ("assignment".equals(k)||(existing!=null&&"assignment".equals(existing.get("kind")))) vis="public";
     if (courseId!=null) { Map<String,Object> c=mapper.findCourse(courseId); if (c==null||(!Maps.flag(c.get("published"))&&!isStaff())) throw ApiException.notFound("course_not_found",ErrorMessages.of("course_not_found")); }
     long postId;
     if (id==null && "assignment".equals(k) && courseId!=null && mapper.findAssignment(uid,courseId)!=null) throw ApiException.badRequest("assignment_already_submitted","这门课的作业已经提交过了，可以直接编辑原作业。");

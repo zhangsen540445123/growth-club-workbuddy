@@ -112,6 +112,44 @@ class PostDiscoveryIntegrationTest {
     assertThrows(ApiException.class,()->service.upsertPost(id,"tag","changed","changed","public",null,null,"post"));
     assertEquals("body",mapper.findPost(id).get("body"));
   }
+  long assignmentCourse(){
+    jdbc.update("INSERT INTO gcw_courses(year,month,title,published) VALUES(2026,12,'assignment-public-fixture',1)");
+    return jdbc.queryForObject("SELECT id FROM gcw_courses WHERE title='assignment-public-fixture'",Long.class);
+  }
+  @Test void newAssignmentIsPublicEvenWhenAnOldClientRequestsPrivate(){
+    long course=assignmentCourse();
+    long id=((Number)service.upsertPost(null,"作业打卡","Course","My work","private",course,null,"assignment").get("id")).longValue();
+    assertEquals("public",mapper.findPost(id).get("visibility"));
+    SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(new AuthPrincipal(OTHER,"member","member","Other"),null,List.of()));
+    assertEquals(false,service.postById(id).get("private"));
+    assertTrue(mapper.listMemberPosts(OTHER,300,0).stream().anyMatch(p->((Number)p.get("id")).longValue()==id));
+  }
+  @Test void editingAnExistingPrivateAssignmentPublishesItUsingStoredKind(){
+    for(String suppliedKind:List.of("assignment","post")){
+      long id=post(USER,"Legacy work "+suppliedKind,"Before","private",false);
+      jdbc.update("UPDATE gcw_posts SET kind='assignment' WHERE id=?",id);
+      service.upsertPost(id,"作业打卡","Course","Updated work","private",null,null,suppliedKind);
+      assertEquals("public",mapper.findPost(id).get("visibility"));
+      assertEquals("assignment",mapper.findPost(id).get("kind"));
+      assertEquals("Updated work",mapper.findPost(id).get("body"));
+    }
+  }
+  @Test void normalPostsKeepPrivateVisibilityAndUntouchedLegacyWorkStaysPrivate(){
+    long legacy=post(USER,"Untouched work","Before","private",false);
+    jdbc.update("UPDATE gcw_posts SET kind='assignment' WHERE id=?",legacy);
+    long id=((Number)service.upsertPost(null,"随手记","Private post","Before","private",null,null,"post").get("id")).longValue();
+    assertEquals("private",mapper.findPost(id).get("visibility"));
+    service.upsertPost(id,"随手记","Private post","After","private",null,null,"post");
+    assertEquals("private",mapper.findPost(id).get("visibility"));
+    assertEquals("private",mapper.findPost(legacy).get("visibility"));
+  }
+  @Test void assignmentVisibilityChangeDoesNotBypassOwnership(){
+    long id=post(OTHER,"Other work","Before","private",false);
+    jdbc.update("UPDATE gcw_posts SET kind='assignment' WHERE id=?",id);
+    assertThrows(ApiException.class,()->service.upsertPost(id,"作业打卡","Course","Changed","public",null,null,"assignment"));
+    assertEquals("private",mapper.findPost(id).get("visibility"));
+    assertEquals("Before",mapper.findPost(id).get("body"));
+  }
   @Test @SuppressWarnings("unchecked") void authoredNoticesFeedbackAndQuestionsUseIdentityTags(){
     jdbc.update("UPDATE gcw_profiles SET role='operator',custom_tag='Fixture coach' WHERE user_id=?",OTHER);
     jdbc.update("INSERT INTO gcw_announcements(title,body,published,created_by) VALUES('discovery-notice','notice',1,?)",OTHER);
