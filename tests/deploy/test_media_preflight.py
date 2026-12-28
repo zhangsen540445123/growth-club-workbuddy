@@ -104,6 +104,18 @@ class MediaPreflightTest(unittest.TestCase):
         with self.assertRaisesRegex(deploy.PreflightError, "true or false"):
             self.check()
 
+    def test_compose_217_omitted_false_retains_mount_protection(self):
+        mount = self.config["services"]["growth-club-backend"]["volumes"][0]
+        service = {"volumes": [mount]}
+        mount["bind"] = {}
+        self.assertEqual(self.root, deploy.bind_source(service, "/media"))
+        del mount["bind"]
+        with self.assertRaisesRegex(deploy.PreflightError, "create_host_path"):
+            deploy.bind_source(service, "/media")
+        mount["bind"] = {"create_host_path": True}
+        with self.assertRaisesRegex(deploy.PreflightError, "create_host_path"):
+            deploy.bind_source(service, "/media")
+
     def test_compose_errors_hide_credentials(self):
         with patch.object(deploy.subprocess, "run", return_value=types.SimpleNamespace(returncode=1, stdout="secret", stderr="password")):
             with self.assertRaises(deploy.PreflightError) as error:

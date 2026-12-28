@@ -26,7 +26,9 @@ def bind_source(service, target, read_only=False):
     if len(mounts) != 1 or mounts[0].get("type") != "bind":
         raise PreflightError(target + " must have exactly one host bind mount")
     mount = mounts[0]
-    if mount.get("bind", {}).get("create_host_path") is not False:
+    # Compose 2.17 serializes an explicit false as an empty bind object.
+    options = mount.get("bind")
+    if not isinstance(options, dict) or options.get("create_host_path", False) is not False:
         raise PreflightError(target + " must disable create_host_path")
     if bool(mount.get("read_only", False)) != read_only:
         raise PreflightError(target + " has an unexpected read_only setting")
