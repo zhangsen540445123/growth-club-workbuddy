@@ -93,7 +93,9 @@ test('invalid JSON, missing files, duplicate markers and bad arguments do not pa
   assert.deepEqual(snapshot(root), before);
 });
 test('write failure restores previously changed files', t => {
-  const root = fixture(t), before = snapshot(root);
+  const root = fixture(t);
+  success(run(root, 'test'));
+  const before = snapshot(root);
   const preload = path.join(root, 'fail-write.cjs');
   fs.writeFileSync(preload, [
     "const fs = require('node:fs'); const original = fs.writeFileSync; let armed = true;",
