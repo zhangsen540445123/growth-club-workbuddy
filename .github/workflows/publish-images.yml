@@ -8,6 +8,11 @@ on:
       - "backend/**"
       - "admin-web/**"
       - "docker-compose.yml"
+      - "miniprogram/config/env.js"
+      - "miniprogram/project.config.json"
+      - "scripts/switch-miniapp-env.cjs"
+      - "switch-miniapp-*.bat"
+      - ".github/workflows/publish-images.yml"
   workflow_dispatch:
 
 permissions:
@@ -21,8 +26,19 @@ jobs:
       api: ${{ steps.filter.outputs.api }}
       admin: ${{ steps.filter.outputs.admin }}
       version: ${{ steps.version.outputs.version }}
+      environment: ${{ steps.environment.outputs.name }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Verify selected environment
+        run: node scripts/switch-miniapp-env.cjs --check
+      - name: Read selected environment
+        id: environment
+        run: |
+          environment="$(node -p "require('./miniprogram/config/env.js').CURRENT_ENV")"
+          echo "name=$environment" >> "$GITHUB_OUTPUT"
       - uses: dorny/paths-filter@v3
         id: filter
         with:
@@ -30,9 +46,19 @@ jobs:
             api:
               - "growth-club-workbuddy.version"
               - "backend/**"
+              - "miniprogram/config/env.js"
+              - "miniprogram/project.config.json"
+              - "scripts/switch-miniapp-env.cjs"
+              - "switch-miniapp-*.bat"
+              - ".github/workflows/publish-images.yml"
             admin:
               - "growth-club-workbuddy.version"
               - "admin-web/**"
+              - "miniprogram/config/env.js"
+              - "miniprogram/project.config.json"
+              - "scripts/switch-miniapp-env.cjs"
+              - "switch-miniapp-*.bat"
+              - ".github/workflows/publish-images.yml"
       - name: Read image version
         id: version
         shell: bash
@@ -91,6 +117,7 @@ jobs:
         env:
           IMAGE_VERSION: ${{ needs.detect-changes.outputs.version }}
           IMAGE_NAME: ${{ matrix.image_name }}
+          RELEASE_ENV: ${{ needs.detect-changes.outputs.environment }}
         run: |
           owner="$(echo "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')"
           image="ghcr.io/${owner}/${IMAGE_NAME}"
@@ -103,6 +130,8 @@ jobs:
             echo "${image}:${IMAGE_VERSION}"
             echo "${image}:latest"
             echo "${image}:sha-${short_sha}"
+            echo "${image}:${RELEASE_ENV}"
+            echo "${image}:${RELEASE_ENV}-sha-${short_sha}"
             echo "EOF"
             echo "labels<<EOF"
             echo "org.opencontainers.image.created=${created}"
@@ -111,6 +140,7 @@ jobs:
             echo "org.opencontainers.image.title=${IMAGE_NAME}"
             echo "org.opencontainers.image.url=${repository_url}"
             echo "org.opencontainers.image.version=${IMAGE_VERSION}"
+            echo "com.growthclub.environment=${RELEASE_ENV}"
             echo "EOF"
           } >> "$GITHUB_OUTPUT"
       - name: Log in to GHCR

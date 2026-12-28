@@ -20,6 +20,8 @@ sudo python3 deploy/deploy.py up
 
 打开 `http://localhost:41000/admin/` 使用 `.env` 中配置的管理员用户名密码登录。小程序用微信开发者工具打开 `miniprogram/`，按 `miniprogram/README.md` 配置服务器域名与 AppID。
 
+发布测试前执行 `switch-miniapp-test.bat`，发布生产前执行 `switch-miniapp-prod.bat`。检查差异后提交并推送到 main/master，GitHub Actions 会校验环境并构建两个服务镜像。脚本不自动提交、不修改服务器 `.env`，也不自动发布小程序。完整流程见[部署说明](docs/deployment.md)。
+
 ## 文档
 
 - [架构设计](docs/architecture.md)

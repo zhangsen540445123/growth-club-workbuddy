@@ -24,10 +24,30 @@
 
 ## 小程序配置
 
-- `miniprogram/config/env.js`：开发、体验版使用测试域名；微信 release 版本使用 `https://zgqzczh.com/api`。无法取得版本信息时回退测试环境。
+- 小程序接口由 `miniprogram/config/env.js` 的 `CURRENT_ENV` 明确选择；开发、体验和正式包都使用当前选定的环境，不再由微信包类型自动覆盖。
+- 测试发布先执行仓库根目录 `switch-miniapp-test.bat`；生产发布先执行 `switch-miniapp-prod.bat`。脚本需要 Node.js，支持从其他目录启动以及带空格的仓库路径。
+- 两个脚本同步小程序 API、后端公开地址默认值、管理端本地开发代理，以及小程序项目的 `urlCheck`（生产开启、测试关闭）。本机私有项目配置存在时只同步这一项，不改变 AppID 或其他设置，不新建私有配置。
+- 脚本不修改 `.env`、`.env.example`、数据库、密钥或网关；后端环境变量仍覆盖代码默认值，管理端线上 API 仍为同源 `/api`。本地管理端需要连接本机后端时可设置 `API_PROXY_TARGET=http://localhost:8080`。
 - 将 `miniprogram/project.private.config.json.example` 复制为 `project.private.config.json` 并填真实 AppID（该文件已 gitignore）。
-- 微信公众平台配置 request 合法域名，与 `APP_BASE_URL` / `prodBaseUrl` 一致。
+- 微信公众平台配置对应环境的 request/uploadFile/downloadFile 合法域名。
 - 小程序使用真实微信登录（`wx.login` + `getPhoneNumber`），无 mock 开关；`.env` 必须填写 `WX_APPID`、`WX_APP_SECRET`，且前端 AppID 与后端一致。
+
+### 切换、提交与构建
+
+生产发布示例（测试时将 `prod` 换成 `test`）：
+
+```bat
+switch-miniapp-prod.bat
+node scripts/switch-miniapp-env.cjs --check
+git diff
+git add miniprogram/config/env.js miniprogram/project.config.json backend/src/main/resources/application.yml admin-web/vite.config.js
+git commit -m "chore: select production release environment"
+git push origin main
+```
+
+切换脚本只修改文件，不自动执行 Git。只提交本次需要的代码，私有配置和环境文件不提交。脚本会先校验所有待修改文件，写入失败则恢复已改文件；重复选择相同环境不会产生额外变更。仅校验某个目标可执行 `switch-miniapp-prod.bat --check` 或 `switch-miniapp-test.bat --check`。
+
+已经处于目标环境且无其他改动时，不需要空提交；需要重新构建同一版本时手动运行 GitHub 的 Publish Images 工作流。小程序代码不包含在后端或管理端 Docker 镜像内，仍需在微信开发者工具中上传与当前环境相符的包，镜像构建不会自动发布小程序。
 
 ## CentOS 7 部署运行时
 
@@ -38,11 +58,13 @@
 
 ## GitHub Actions
 
-- `ci.yml`：backend JDK21 Maven test、admin-web Node22 build、小程序 JSON/JS 静态校验、Compose 校验。
+- `ci.yml`：backend JDK21 Maven test、admin-web Node22 build、小程序及切换脚本测试、环境一致性、JSON/JS 静态校验、Compose 校验。
 - `publish-images.yml`：main/master 推送或手动触发，按路径过滤构建 `linux/amd64,linux/arm64` 并推送：
   - `ghcr.io/zhangsen540445123/growth-club-workbuddy-api`
   - `ghcr.io/zhangsen540445123/growth-club-workbuddy-admin-web`
-- 镜像 tag：版本号、`latest`、`sha-<7位>`；不自动 SSH 部署。
+- 环境选择、项目域名校验、切换脚本或工作流变更会触发两个镜像构建；环境文件不一致会在构建前失败。
+- 镜像 tag 保留版本号、`latest`、`sha-<7位>`，增加 `test` / `prod` 和 `test-sha-<7位>` / `prod-sha-<7位>`；镜像标签 `com.growthclub.environment` 记录环境。`latest` 代表最后一次构建，不区分环境；部署优先固定对应环境的提交或 digest。
+- 工作流只构建推送镜像，不自动 SSH 部署，也不把测试服务器 `.env` 覆盖到生产。
 
 ## 备份与恢复
 

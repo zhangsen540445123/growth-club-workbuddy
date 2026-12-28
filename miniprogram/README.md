@@ -4,9 +4,11 @@
 
 1. 微信开发者工具导入本目录 `miniprogram/`。
 2. 将 `project.private.config.json.example` 复制为 `project.private.config.json`，填写真实 AppID（不要提交仓库）。
-3. 在 `config/env.js` 配置接口地址：
-   - 开发：默认 `http://localhost:41000/api`，开发者工具中关闭“校验合法域名”。
-   - 测试：`prodBaseUrl` 默认 `https://growth-club.940819.xyz/api`，该域名需加入微信公众平台 request 合法域名。
+3. 在仓库根目录执行环境切换脚本：
+   - 测试：`switch-miniapp-test.bat`，API 为 `https://growth-club.940819.xyz/api`。
+   - 生产：`switch-miniapp-prod.bat`，API 为 `https://zgqzczh.com/api`。
+   - 当前选择适用于开发、体验和正式包；微信包类型不再改变 API 地址。测试关闭开发工具域名校验，生产开启。
+   - 执行 `node scripts/switch-miniapp-env.cjs --check` 校验，提交并推送相关代码后 GitHub Actions 构建服务镜像。小程序本身仍通过微信开发者工具上传发布。
 4. 后端 `.env` 填写 `WX_APPID`、`WX_APP_SECRET`，并与小程序项目 AppID 保持一致。小程序只使用真实微信登录，不再提供 mock 登录开关。
 
 ## 登录

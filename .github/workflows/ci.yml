@@ -47,6 +47,12 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
+      - name: Verify selected environment
+        run: node scripts/switch-miniapp-env.cjs --check
+      - name: Test mini program and environment switching
+        env:
+          GCW_TEST_TMPDIR: ${{ runner.temp }}/growth-environment-switch
+        run: node --test tests/miniprogram/*.test.cjs tests/deploy/*.test.cjs
       - name: Validate mini program JSON and JavaScript syntax
         run: |
           python3 - <<'PY'
