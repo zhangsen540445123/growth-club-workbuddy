@@ -54,18 +54,59 @@ function memberPage(){
   const page={...definition.methods,data:{...definition.data},setData(p){Object.assign(this.data,p);}};
   return {page,modals,navigation,app};
 }
-test('plus for nonmembers shows one dismissible explanation, without login or phone requests',()=>{
-  const h=memberPage();h.page.openPlus();h.page.openPlus();assert.equal(h.modals.length,1);
+test('anonymous and phone-unverified users cannot open plus even through the page handler',()=>{
+  const h=memberPage();h.app.login=()=>assert.fail('Disabled plus must not start login');
+  for(const status of [{requiresLogin:true},{requiresPhone:true,profile:{phoneVerified:false}},{requiresLogin:true,profile:{phoneVerified:true}}]){
+    h.page.acceptLogin(status);h.page.openPlus();h.page.openPlus();
+    assert.equal(h.page.data.uiPanel,'');assert.equal(h.modals.length,0);assert.equal(h.navigation.length,0);
+  }
+});
+
+test('phone-verified nonmembers keep one dismissible explanation without authorization requests',()=>{
+  const h=memberPage();h.page.acceptLogin({requiresPhone:true,profile:{phoneVerified:true,memberReason:'not_registered'}});h.page.openPlus();h.page.openPlus();assert.equal(h.modals.length,1);
   assert.equal(h.modals[0].cancelText,'暂不验证');h.modals[0].success({confirm:false});h.modals[0].complete();assert.equal(h.navigation.length,0);assert.equal(h.page.data.uiPanel,'');
   h.page.openPlus();h.modals[1].success({confirm:true});h.modals[1].complete();assert.deepEqual(h.navigation,['/pages/member-verify/member-verify']);
 });
 test('valid members retain the original plus menu and pending login stays on the current page',async()=>{
-  const h=memberPage();h.page.data.bound=true;h.page.openPlus();assert.equal(h.page.data.uiPanel,'plus');assert.equal(h.modals.length,0);
+  const h=memberPage();h.page.acceptLogin({state:{profile:{userId:'member'}}});h.page.openPlus();assert.equal(h.page.data.uiPanel,'plus');assert.equal(h.modals.length,0);
   h.page.data.bound=false;h.page.data.loggedIn=false;await h.page.login();assert.equal(h.page.data.loggedIn,true);assert.equal(h.page.data.bound,false);assert.equal(h.navigation.length,0);assert.equal(h.modals.length,0);
 });
 test('unmatched phone status is not confused with missing WeChat login',()=>{
   const h=memberPage();h.page.acceptLogin({requiresPhone:true,profile:{phoneVerified:true,memberReason:'not_registered'}});
   assert.equal(h.page.data.loggedIn,true);assert.equal(h.page.data.phoneVerified,true);assert.equal(h.page.data.bound,false);h.page.openPlus();assert.match(h.modals[0].content,/尚未匹配会员名册/);
+});
+
+function tabBar(page){
+  let definition;const navigation=[];
+  vm.runInNewContext(source('custom-tab-bar/index.js'),{Component:d=>definition=d,require:()=>({}),getCurrentPages:()=>[page],wx:{switchTab:o=>navigation.push(o.url)}});
+  const bar={...definition.methods,data:{...definition.data,plusDisabled:definition.properties.plusDisabled.value},setData(p){Object.assign(this.data,p);}};
+  return {bar,definition,navigation,tap:key=>bar.onTap({currentTarget:{dataset:{key}}})};
+}
+
+test('tab bar defaults to disabled, ignores plus taps and keeps other tabs usable',()=>{
+  const h=tabBar({data:{},openPlus:()=>assert.fail('Disabled plus must not invoke the page')});
+  assert.equal(h.bar.data.plusDisabled,true);h.tap('plus');h.tap('courses');assert.deepEqual(h.navigation,['/pages/courses/courses']);
+  for(const data of [{},{loggedIn:true,phoneVerified:false},{loggedIn:false,phoneVerified:true}]){
+    const page={data,openPlus:()=>assert.fail('Unverified plus must not invoke the page')},current=tabBar(page);
+    current.definition.lifetimes.attached.call(current.bar);assert.equal(current.bar.data.plusDisabled,true);current.tap('plus');
+  }
+  assert.match(source('custom-tab-bar/index.wxml'),/disabled="\{\{item.key==='plus'&&plusDisabled\}\}"/);
+  assert.match(source('custom-tab-bar/index.wxss'),/\.tab\.plus-disabled \.plus\{background:#b7bdc3;color:#fff;box-shadow:none\}/);
+});
+
+test('tab bar resynchronizes access on show, logout and pending status changes',()=>{
+  const h=memberPage(),tab=tabBar(h.page);h.page.getTabBar=()=>tab.bar;
+  h.page.acceptLogin({state:{profile:{userId:'member'}}});assert.equal(tab.bar.data.plusDisabled,false);tab.tap('plus');assert.equal(h.page.data.uiPanel,'plus');
+  h.page.acceptLogin({requiresPhone:true,profile:{phoneVerified:false}});assert.equal(tab.bar.data.plusDisabled,true);tab.tap('plus');assert.equal(h.page.data.uiPanel,'');
+  h.page.acceptLogin({requiresPhone:true,profile:{phoneVerified:true,memberReason:'not_registered'}});assert.equal(tab.bar.data.plusDisabled,false);tab.tap('plus');assert.equal(h.modals.length,1);
+  h.page.acceptLogin({requiresLogin:true});assert.equal(tab.bar.data.plusDisabled,true);
+  h.page.data.loggedIn=true;h.page.data.phoneVerified=true;tab.definition.pageLifetimes.show.call(tab.bar);assert.equal(tab.bar.data.plusDisabled,false);
+});
+
+test('course detail tab bar receives the same access state as the four main tabs',()=>{
+  const h=memberPage(),tab=tabBar(h.page);h.page.selectComponent=id=>id==='#detail-tab-bar'?tab.bar:null;
+  h.page.acceptLogin({state:{profile:{userId:'member'}}});assert.equal(tab.bar.data.plusDisabled,false);
+  h.page.resetMemberView();assert.equal(tab.bar.data.plusDisabled,true);tab.tap('plus');assert.equal(h.modals.length,0);
 });
 
 function browser(list){

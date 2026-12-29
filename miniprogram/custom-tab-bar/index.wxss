@@ -6,6 +6,8 @@
 .tab.active .tab-icon{background:var(--gcw-legacy-e7eddf, #e7eddf)}
 .tab-label{line-height:1.15;white-space:nowrap}
 .plus{background:var(--gcw-legacy-e88943, #e88943);color:var(--gcw-legacy-ffffff, #fff);width:50px;height:50px;display:flex;align-items:center;justify-content:center;border-radius:50%;box-shadow:0 4px 12px var(--gcw-legacy-e8894338, #e8894338);margin:auto}
+.ui-button.tab.plus-disabled[disabled]{background:transparent;opacity:1}
+.tab.plus-disabled .plus{background:#b7bdc3;color:#fff;box-shadow:none}
 .tab{position:relative}
 .feed-badge{position:absolute;top:0;left:calc(50% + 9px);min-width:17px;height:17px;padding:0 5px;border-radius:9px;background:var(--gcw-legacy-e35b4a, #e35b4a);color:var(--gcw-legacy-ffffff, #fff);font-size:10px;font-weight:700;line-height:17px;text-align:center;box-shadow:0 0 0 1.5px var(--gcw-legacy-ffffff, #fff);box-sizing:border-box}
 @media(max-width:360px){.plus{width:46px;height:46px}.tab-icon{width:34px;height:25px}}
