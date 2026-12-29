@@ -1,0 +1,2 @@
+@import '../../styles/base.wxss';
+.verify-page{min-height:100vh;box-sizing:border-box;padding:28px 22px;background:var(--gcw-legacy-f8f8f2,#f8f8f2)}.verify-page .ui-h2{font-size:22px}.verify-page .ui-p{line-height:1.9;overflow-wrap:break-word}.verify-page .full{margin-top:16px;white-space:normal;line-height:1.6;min-height:46px}.verify-page .notice{margin:16px 0}

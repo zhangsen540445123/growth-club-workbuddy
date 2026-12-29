@@ -69,7 +69,7 @@ public class LocalStorageService implements StorageService {
           "visibility", "public".equals(visibility) ? "public" : "private");
       blobs.publish(source, hash, bytes, "legacy-upload", () -> {}, blob -> {
         var actor=SecurityUtils.currentOrNull();
-        if(actor!=null&&actor.isMemberAccount()&&files.lockActiveOwner(ownerUserId)==null)
+        if(actor!=null&&actor.isMemberAccount()&&files.lockActiveOwner(actor.id())==null)
           throw ApiException.forbidden("membership_required","会员身份已变化，请重新登录后上传。");
         row.put("blobId", blob.get("id"));
         files.insert(row);

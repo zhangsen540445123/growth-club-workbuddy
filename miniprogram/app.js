@@ -1,5 +1,5 @@
 const { ensureLogin, getPending, storePending, clearPending } = require('./services/auth');
-const { getToken, setToken } = require('./services/request');
+const { getToken, setToken, invalidateSession } = require('./services/request');
 const identityStore = require('./utils/identityStore');
 const { createPoller } = require('./utils/poller');
 const appearance = require('./services/appearance');
@@ -95,7 +95,7 @@ App({
     });
     if (force) {
       app.globalData.loginTask = task;
-      const clearTask = function () { app.globalData.loginTask = null; };
+      const clearTask = function () { if(app.globalData.loginTask===task)app.globalData.loginTask = null; };
       task.then(clearTask, clearTask);
     }
     return task;
@@ -141,12 +141,24 @@ App({
     task.then(clear, clear);
     return task;
   },
-  logout: function () {
+  clearMemberState: function () {
     if (this.statePoller) this.statePoller.stop();
-    setToken('');
-    clearPending();
+    this.invalidateRefresh();
     identityStore.clearAll();
     identityStore.clearCachedState();
+    this.globalData.state = null;
+    this.globalData.ready = false;
+    require('./services/member-image').clear();
+    require('./services/archive-image').invalidateArchiveImage();
+    ['postTarget','questionTarget','profileTarget','squareSearch','squareSearchScope','courseMonth'].forEach(key=>delete this.globalData[key]);
+    if(typeof getCurrentPages==='function')getCurrentPages().forEach(page=>{if(page.resetMemberView)page.resetMemberView();});
+  },
+  logout: function () {
+    invalidateSession();
+    setToken('');
+    clearPending();
+    this.clearMemberState();
+    this.globalData.loginTask = null;
     this.globalData.pendingToken = '';
     this.globalData.openid = '';
     this.globalData.pendingProfile = null;

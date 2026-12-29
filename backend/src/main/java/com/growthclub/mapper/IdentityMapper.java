@@ -72,6 +72,9 @@ public interface IdentityMapper {
   @Select("SELECT openid, unionid, nickname, avatar_url AS avatarUrl, user_id AS userId FROM gcw_wechat_identities WHERE openid=#{openid}")
   Map<String,Object> findWechatIdentity(@Param("openid") String openid);
 
+  @Select("SELECT COUNT(*) FROM gcw_verified_phone_identities WHERE openid=#{openid}")
+  int countVerifiedPhone(@Param("openid") String openid);
+
   @Select("SELECT openid,avatar_url AS avatarUrl,user_id AS userId FROM gcw_wechat_identities WHERE openid=#{openid} FOR UPDATE")
   @Options(flushCache=Options.FlushCachePolicy.TRUE,useCache=false)
   Map<String,Object> lockWechatIdentity(@Param("openid") String openid);

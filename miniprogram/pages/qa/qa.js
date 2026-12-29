@@ -48,6 +48,7 @@ Page({
     this.generation = (this.generation || 0) + 1;
   },
   onPullDownRefresh: function () {
+    if(!this.data.bound)return this.pullDownRefresh();
     require("../../services/appearance").refresh(true);
     return this.refresh().finally(() => wx.stopPullDownRefresh());
   },

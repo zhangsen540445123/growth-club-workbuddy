@@ -119,12 +119,13 @@ class AppearanceIntegrationTest {
     var d=themes.importZip(new MockMultipartFile("file","theme.zip","application/zip",themes.exportZip("orange-light-v1.3")));
     activate(id(d),1);
     long version=Maps.longValue(themes.active().get("version"));
-    var backup=admin.exportBackup();assertEquals("2.7",backup.get("schemaVersion"));
+    var backup=admin.exportBackup();assertEquals("2.8",backup.get("schemaVersion"));
     admin.restoreBackup(backup);
     assertEquals(id(d),themes.active().get("id"));
     assertTrue(Maps.longValue(themes.active().get("version"))>version,"Restore must invalidate cached client snapshots");
     assertNull(map(themes.detail(id(d)).get("theme")).get("previewHash"),"Restore invalidates earlier previews");
     var old=admin.exportBackup();old.put("schemaVersion","2.5");map(old.get("tables")).keySet().removeIf(k->k.startsWith("gcw_qa_"));map(old.get("tables")).remove("gcw_appearance_themes");map(old.get("tables")).remove("gcw_appearance_images");
+    map(old.get("tables")).keySet().removeIf(k->k.startsWith("gcw_public_"));
     admin.restoreBackup(old);assertEquals("forest-original-v1",themes.active().get("id"));
   }
   @Test void competingActivationsCannotSilentlyOverwriteEachOther()throws Exception{var one=draft();var two=draft();themes.publish(id(one),Map.of("revision",1));themes.publish(id(two),Map.of("revision",1));var p=themes.preview(id(one),1);var q=themes.preview(id(two),1);var active=map(themes.list().get("active")).get("version");var pool=Executors.newFixedThreadPool(2);try{var outcomes=pool.invokeAll(List.<Callable<Boolean>>of(()->attempt(one,p,active),()->attempt(two,q,active)));assertEquals(1,outcomes.stream().filter(f->{try{return f.get();}catch(Exception e){throw new RuntimeException(e);}}).count());}finally{pool.shutdownNow();}}

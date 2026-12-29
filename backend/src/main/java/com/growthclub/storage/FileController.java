@@ -22,9 +22,11 @@ public class FileController {
   private ResponseEntity<Resource> serve(String key, boolean publicRoute) {
     Map<String,Object> row=files.findByAccessKey(key); if (row==null) throw ApiException.notFound("not_found",ErrorMessages.of("not_found"));
     boolean isPublic="public".equals(row.get("visibility"));
+    boolean themeImage=isPublic&&files.countThemeImage(Maps.longValue(row.get("id")))>0;
+    if(isPublic&&!themeImage&&SecurityUtils.currentOrNull()==null)throw ApiException.notFound("not_found",ErrorMessages.of("not_found"));
     if ("course".equals(row.get("visibility")) || (!isPublic && (publicRoute || !String.valueOf(row.get("ownerUserId")).equals(SecurityUtils.userId()))))
       throw ApiException.notFound("not_found",ErrorMessages.of("not_found"));
     Resource r=storage.load(row);
-    return ResponseEntity.ok().contentType(MediaType.parseMediaType(Maps.keep(row.get("contentType"),"application/octet-stream"))).header(HttpHeaders.CACHE_CONTROL,isPublic?"public, max-age=31536000, immutable":"private, no-store").body(r);
+    return ResponseEntity.ok().contentType(MediaType.parseMediaType(Maps.keep(row.get("contentType"),"application/octet-stream"))).header(HttpHeaders.CACHE_CONTROL,themeImage?"public, max-age=31536000, immutable":"private, no-store").body(r);
   }
 }

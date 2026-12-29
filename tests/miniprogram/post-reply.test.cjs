@@ -9,7 +9,7 @@ function card(options={}){
   let definition;const events=[],callbacks=[];
   vm.runInNewContext(fs.readFileSync(path.join(root,'components/post-card/index.js'),'utf8'),{
     Component(value){definition=value;},
-    require(name){return name.endsWith('/date')?{isLong:body=>String(body||'').length>140}:name.endsWith('/page')?{mediaUrl:(value,url)=>url||value||''}:{};}
+    require(name){return name.endsWith('/date')?{isLong:body=>String(body||'').length>140}:name.endsWith('/page')?{mediaUrl:(value,url)=>url||value||''}:name.endsWith('/member-image')?{protectedUrl:()=>''}:{};}
   });
   const instance={...definition.methods,data:{...definition.data,post:{id:7},draft:''},setData(patch,done){Object.assign(this.data,patch);if(done){if(options.defer)callbacks.push(()=>done.call(this));else done.call(this);}},triggerEvent(name,value){events.push({name,...value});}};
   function update(patch={}){Object.assign(instance.data,patch);const d=instance.data;definition.observers['post,selfId,displayName,courses,draft'].call(instance,d.post,d.selfId||'member',d.displayName||'本人',d.courses||[],d.draft);}

@@ -1,6 +1,7 @@
 const {fitImage}=require('../../utils/image-size');
 const {isLong}=require('../../utils/date');
 const {mediaUrl}=require('../../utils/page');
+const images=require('../../services/member-image');
 
 function replyDraft(value){
   return value&&typeof value==='object'
@@ -13,7 +14,7 @@ Component({
   properties:{post:{type:Object,value:{}},selfId:{type:String,value:''},displayName:{type:String,value:'我'},courses:{type:Array,value:[]},liked:{type:Boolean,value:false},saved:{type:Boolean,value:false},draft:{type:null,value:''},reset:{type:Number,value:0}},
   data:{expanded:false,long:false,replyDraft:'',toName:'',replyOpen:false,replyFocus:false,image:'',imageWidth:0,imageHeight:0,imageFailed:false,canEdit:false,author:'',avatar:'',avatarText:'',dateText:'',courseTitle:''},
   pageLifetimes:{hide:function(){this.closeReply();}},
-  lifetimes:{detached:function(){this.replyGeneration=(this.replyGeneration||0)+1;}},
+  lifetimes:{detached:function(){this.replyGeneration=(this.replyGeneration||0)+1;this.imageSource='';}},
   observers:{
     'post,selfId,displayName,courses,draft':function(post,selfId,displayName,courses,draft){
       const p=post||{},own=p.name==='我',author=own?displayName:p.name||'会员',date=String(p.createdAt||'').slice(0,10);
@@ -32,8 +33,11 @@ Component({
       }
       this.incomingDraftKey=draftKey;
       if(p.private){patch.replyOpen=false;patch.replyFocus=false;}
-      if(src!==this.data.image)Object.assign(patch,{imageFailed:false,imageWidth:0,imageHeight:0});
+      const imageChanged=src!==this.imageSource;this.imageSource=src;
+      if(imageChanged)Object.assign(patch,{imageFailed:false,imageWidth:0,imageHeight:0});
+      if(images.protectedUrl(src))patch.image=imageChanged?'':this.data.image;
       this.setData(patch);
+      if(imageChanged&&images.protectedUrl(src))images.load(src).then(url=>{if(this.imageSource===src)this.setData({image:url});}).catch(()=>{if(this.imageSource===src)this.setData({image:src,imageFailed:true});});
     },
     reset:function(value){
       // WeChat data observers pass current values only, not the previous value.

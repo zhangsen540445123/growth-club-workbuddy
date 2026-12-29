@@ -33,6 +33,8 @@ Page({behaviors:[require('../../behaviors/appearance')],
     reviewList: []
   },
   back: function () { wx.navigateBack(); },
+  goVerify: function () { wx.navigateTo({url:'/pages/member-verify/member-verify'}); },
+  browse: function () { wx.switchTab({url:'/pages/mine/mine'}); },
   profileUpdated: function () { this.load(); },
   onShow: function () {
     const that = this;
@@ -101,7 +103,7 @@ Page({behaviors:[require('../../behaviors/appearance')],
       that.setData({ loginBusy: false });
       if (res && res.requiresPhone) {
         that.setData({ bound: false, pending: true });
-        wx.showToast({ title: '微信授权成功，请继续授权手机号', icon: 'none', duration: 2500 });
+        wx.showToast({ title: '登录成功', icon: 'success' });
         return;
       }
       if (res && res.requiresLogin) {

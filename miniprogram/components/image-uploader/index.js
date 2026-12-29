@@ -2,6 +2,7 @@ const { upload } = require('../../services/request');
 const { toast } = require('../../utils/errorMap');
 const { mediaUrl } = require('../../utils/page');
 const { fitImage } = require('../../utils/image-size');
+const images = require('../../services/member-image');
 
 function previewUrl(value) {
   const text = String(value || '');
@@ -38,6 +39,11 @@ Component({behaviors:[require('../../behaviors/appearance')],
   data: { busy: false, preview: '', fileName: '', previewWidth: 0, previewHeight: 0 },
   methods: {
     setPreview: function (value) {
+      this.previewSource=value;
+      if(images.protectedUrl(value)){
+        images.load(value).then(url=>{if(this.previewSource===value&&this.data.preview!==url)this.setData({preview:url,previewWidth:0,previewHeight:0});}).catch(()=>{if(this.previewSource===value)this.triggerEvent('previewerror');});
+        return;
+      }
       if (value !== this.data.preview) this.setData({ preview: value, previewWidth: 0, previewHeight: 0 });
     },
     imageLoad: function (e) {

@@ -1,0 +1,1 @@
+Page({behaviors:[require('../../behaviors/appearance')],data:{type:'all'},onLoad:function(q){this.setData({type:q.type==='course'?'course':q.type==='qa'?'qa':'all'});},onPullDownRefresh:function(){const browser=this.selectComponent('#browser');return Promise.resolve(browser&&browser.reload()).finally(()=>wx.stopPullDownRefresh());}});

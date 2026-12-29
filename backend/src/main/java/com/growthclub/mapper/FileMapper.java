@@ -5,6 +5,8 @@ import java.util.Map;
 
 @Mapper
 public interface FileMapper {
+  @Select("SELECT (SELECT COUNT(*) FROM gcw_appearance_images WHERE file_id=#{id})+(SELECT COUNT(*) FROM gcw_badge_theme_images WHERE file_id=#{id})")
+  int countThemeImage(@Param("id") long id);
   @Select("SELECT user_id FROM gcw_profiles WHERE user_id=#{userId} AND status='active' FOR UPDATE")
   String lockActiveOwner(@Param("userId") String userId);
   String COLUMNS = "f.id,f.owner_user_id AS ownerUserId,f.kind,f.original_name AS originalName,f.content_type AS contentType,f.size_bytes AS sizeBytes,f.storage_path AS storagePath,f.access_key AS accessKey,f.visibility,f.created_at AS createdAt,f.blob_id AS blobId,b.storage_path AS physicalPath,b.storage_location_id AS storageLocationId";

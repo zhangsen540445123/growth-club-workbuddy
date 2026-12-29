@@ -11,6 +11,7 @@ function card(){
     require(name){
       if(name.endsWith('/date'))return {isLong:value=>String(value||'').length>140};
       if(name.endsWith('/page'))return {mediaUrl:(value,url)=>url||value||''};
+      if(name.endsWith('/member-image'))return {protectedUrl:()=>''};
       return {};
     }
   });
@@ -50,7 +51,7 @@ test('old responses without avatar fields still produce a readable initial',()=>
 
 test('shared avatar falls back on image errors and retries when its URL changes',()=>{
   let definition;
-  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../../miniprogram/components/member-avatar/index.js'),'utf8'),{Component(value){definition=value;},require(){return {};}});
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../../miniprogram/components/member-avatar/index.js'),'utf8'),{Component(value){definition=value;},require(name){return name.endsWith('/member-image')?{protectedUrl:()=>''}:{};}});
   const instance={data:{failed:false},setData(value){Object.assign(this.data,value);}};
   definition.methods.error.call(instance);assert.equal(instance.data.failed,true);
   definition.observers.src.call(instance,'https://files.example/new.png');assert.equal(instance.data.failed,false);

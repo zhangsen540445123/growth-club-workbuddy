@@ -1,5 +1,104 @@
-<view style="{{themeStyle}}" class="safe-page {{themePreset==='orange-light-v1.3'?'theme-orange':''}}"><page-header title="成长答疑" year="{{year}}" score="{{score}}" unread="{{unread}}" bind:growth="openGrowth" bind:notifications="openNotifications"/><view class="page-content"><button class="ui-button link" bindtap="back">‹ 返回</button><view wx:if="{{detailLoading}}" class="empty">正在加载…</view><view wx:if="{{detailError}}" class="qa-error">{{detailError}}<button class="ui-button link" bindtap="loadDetail">重新加载</button></view>
-<view wx:if="{{round}}" class="card hero compact"><view class="row between"><text class="ui-small">{{round.year}} 年第 {{round.issue}} 期</text><text class="qa-tag">{{round.phaseText}}</text></view><view class="ui-h2">{{round.title}}</view><view class="ui-p">{{round.description}}</view><view class="ui-small">已报名 {{round.used}} / {{round.capacity}} · {{round.closesText}} 截止</view><view wx:if="{{round.submitted}}" class="qa-personal">{{round.myAnswerReady?'你的专属回答已发布':'你的问题已被收到'}}</view><view wx:if="{{round.cancelled}}" class="ui-p">{{round.cancelReason}}</view><view wx:if="{{round.liveStartsAt}}" class="ui-p">直播时间：{{round.liveText}}</view><button wx:if="{{round.meetingNumber||round.meetingUrl}}" class="ui-button secondary full" bindtap="copyMeeting">复制腾讯会议入会信息</button><button wx:if="{{round.canSubmit&&kind==='round'}}" class="ui-button primary full" bindtap="openQuestion">向强哥提问</button></view>
-<block wx:if="{{kind==='question'&&item}}"><view class="card"><view class="row qa-author"><member-avatar src="{{item.avatarUrl}}" initial="{{item.name[0]}}" size="28"/><view class="ui-small">{{item.name}} · {{item.public?'大家都可以见（公开）':'仅自己可见（隐私）'}} · {{item.status}}</view></view><view class="ui-h2">{{item.problem||item.summary}}</view><block wx:if="{{item.situation}}"><view class="qa-section"><text class="ui-bold">S · 背景</text><text>{{item.situation}}</text></view><view class="qa-section"><text class="ui-bold">P · 问题</text><text>{{item.problem}}</text></view><view class="qa-section"><text class="ui-bold">A · 尝试</text><text>{{item.actionText||'未填写'}}</text></view><view class="qa-section"><text class="ui-bold">H · 期待</text><text>{{item.helpText}}</text></view></block><text wx:else class="qa-text">{{item.body}}</text><view wx:if="{{item.canEdit}}" class="row"><button class="ui-button secondary" bindtap="edit">修改问题</button><button class="ui-button link" bindtap="withdraw">撤回并释放名额</button></view></view><view wx:for="{{item.answers}}" wx:key="id" class="card"><view class="ui-h3">强哥的专属答疑回复</view><text class="qa-text">{{item.payload.text}}</text><button wx:if="{{item.payload.videoSeconds>0}}" class="ui-button link" data-seconds="{{item.payload.videoSeconds}}" bindtap="answerVideo">查看回放对应位置（{{item.payload.videoSeconds}} 秒）</button><view wx:if="{{item.payload.sourceExcerpt}}" class="qa-quote">{{item.payload.sourceExcerpt}}</view></view><view wx:if="{{item.canFeedback}}" class="card"><view class="ui-p">这次答疑，对你有什么帮助？</view><view class="row qa-feedback"><button class="ui-button {{item.feedback.inspired?'primary':'secondary'}}" data-key="inspired" bindtap="feedback">♡ 对我有启发</button><button class="ui-button {{item.feedback.tryIt?'primary':'secondary'}}" data-key="tryIt" bindtap="feedback">♧ 我想试一试</button></view></view><view wx:if="{{!item.answerReady}}" class="card">{{item.withdrawn?'问题已撤回':'专属回答尚在准备中，请耐心等待。'}}</view><view wx:if="{{item.replies.length}}" class="card"><view class="ui-h3">同伴经验与历史回应</view><view wx:for="{{item.replies}}" wx:key="id" class="qa-section"><text class="ui-bold">{{item.name}}{{item.team?' · 团队':''}}</text><text>{{item.body}}</text></view></view><button wx:if="{{item.public&&!item.withdrawn}}" class="ui-button link full" bindtap="answer">分享我的经验</button><button wx:if="{{round}}" class="ui-button secondary full" bindtap="openRound">查看本期回放与逐字稿</button></block>
-<block wx:if="{{kind==='round'&&round}}"><view class="card"><view class="ui-h3">视频回放</view><button wx:if="{{replay&&!videoUrl}}" class="ui-button primary full" bindtap="play">观看回放</button><view wx:elif="{{!replay}}" class="ui-p muted">回放正在准备中</view><video wx:if="{{videoUrl}}" id="qa-video" class="qa-video" src="{{videoUrl}}" initial-time="{{videoPosition}}" autoplay="{{videoAutoplay}}" controls enable-progress-gesture bindloadedmetadata="videoReady" bindplay="videoPlay" bindpause="videoPause" bindtimeupdate="videoTime" binderror="videoError"/><button wx:if="{{videoUrl}}" class="ui-button link" bindtap="speed">播放速度 {{videoRate}} 倍</button><view class="ui-h3 qa-subheading">公开逐字稿</view><view wx:if="{{!transcriptReady}}" class="ui-p muted">公开逐字稿正在整理中</view><text wx:for="{{visibleTranscript}}" wx:key="index" class="qa-text">{{item}}</text><button wx:if="{{transcriptMore}}" class="ui-button link" bindtap="moreTranscript">下一段</button><button wx:if="{{transcriptPage>0}}" class="ui-button link" bindtap="previousTranscript">上一段</button></view><view class="ui-h3">本期问题</view><view wx:for="{{items}}" wx:key="id" class="card" data-id="{{item.id}}" bindtap="openItem"><view class="row qa-author"><member-avatar src="{{item.avatarUrl}}" initial="{{item.name[0]}}" size="28"/><view class="ui-small">{{item.name}} · {{item.public?'公开':'隐私'}}</view></view><view class="ui-h3">{{item.summary}}</view><view class="ui-small">{{item.answerReady?'回答已发布':item.status}} ›</view></view></block>
-</view><member-overlays id="member-overlays" panel="{{uiPanel}}" state="{{state}}" reward="{{rewardInfo}}" question-id="{{uiQuestionId}}" round-id="{{uiRoundId}}" bind:visibility="overlayVisibility" bind:close="closeUi" bind:done="uiDone" bind:action="uiAction"/></view><member-toast id="member-toast"/>
+<view style="{{themeStyle}}" class="safe-page {{themePreset==='orange-light-v1.3'?'theme-orange':''}}">
+<page-header title="成长答疑" member-tools="{{bound}}" year="{{year}}" score="{{score}}" unread="{{unread}}" bind:growth="openGrowth" bind:search="openSearch" bind:notifications="openNotifications"/>
+<view wx:if="{{authReady&&!bound}}" class="page-content"><view class="empty">这是会员答疑。公开答疑无需验证即可阅读。</view><button class="ui-button link full" bindtap="openPublicQa">浏览公开答疑</button><button class="ui-button secondary full" bindtap="goVerify">验证会员身份</button></view>
+<view wx:if="{{bound}}" class="page-content">
+<button class="ui-button link" bindtap="back">‹ 返回</button>
+<view wx:if="{{detailLoading}}" class="empty">正在加载…</view>
+<view wx:if="{{detailError}}" class="qa-error">{{detailError}}<button class="ui-button link" bindtap="loadDetail">重新加载</button>
+</view>
+<view wx:if="{{round}}" class="card hero compact">
+<view class="row between">
+<text class="ui-small">{{round.year}} 年第 {{round.issue}} 期</text>
+<text class="qa-tag">{{round.phaseText}}</text>
+</view>
+<view class="ui-h2">{{round.title}}</view>
+<view class="ui-p">{{round.description}}</view>
+<view class="ui-small">已报名 {{round.used}} / {{round.capacity}} · {{round.closesText}} 截止</view>
+<view wx:if="{{round.submitted}}" class="qa-personal">{{round.myAnswerReady?'你的专属回答已发布':'你的问题已被收到'}}</view>
+<view wx:if="{{round.cancelled}}" class="ui-p">{{round.cancelReason}}</view>
+<view wx:if="{{round.liveStartsAt}}" class="ui-p">直播时间：{{round.liveText}}</view>
+<button wx:if="{{round.meetingNumber||round.meetingUrl}}" class="ui-button secondary full" bindtap="copyMeeting">复制腾讯会议入会信息</button>
+<button wx:if="{{round.canSubmit&&kind==='round'}}" class="ui-button primary full" bindtap="openQuestion">向强哥提问</button>
+</view>
+<block wx:if="{{kind==='question'&&item}}">
+<view class="card">
+<view class="row qa-author">
+<member-avatar src="{{item.avatarUrl}}" initial="{{item.name[0]}}" size="28"/>
+<view class="ui-small">{{item.name}} · {{item.public?'大家都可以见（公开）':'仅自己可见（隐私）'}} · {{item.status}}</view>
+</view>
+<view class="ui-h2">{{item.problem||item.summary}}</view>
+<block wx:if="{{item.situation}}">
+<view class="qa-section">
+<text class="ui-bold">S · 背景</text>
+<text>{{item.situation}}</text>
+</view>
+<view class="qa-section">
+<text class="ui-bold">P · 问题</text>
+<text>{{item.problem}}</text>
+</view>
+<view class="qa-section">
+<text class="ui-bold">A · 尝试</text>
+<text>{{item.actionText||'未填写'}}</text>
+</view>
+<view class="qa-section">
+<text class="ui-bold">H · 期待</text>
+<text>{{item.helpText}}</text>
+</view>
+</block>
+<text wx:else class="qa-text">{{item.body}}</text>
+<view wx:if="{{item.canEdit}}" class="row">
+<button class="ui-button secondary" bindtap="edit">修改问题</button>
+<button class="ui-button link" bindtap="withdraw">撤回并释放名额</button>
+</view>
+</view>
+<view wx:for="{{item.answers}}" wx:key="id" class="card">
+<view class="ui-h3">强哥的专属答疑回复</view>
+<text class="qa-text">{{item.payload.text}}</text>
+<button wx:if="{{item.payload.videoSeconds>0}}" class="ui-button link" data-seconds="{{item.payload.videoSeconds}}" bindtap="answerVideo">查看回放对应位置（{{item.payload.videoSeconds}} 秒）</button>
+<view wx:if="{{item.payload.sourceExcerpt}}" class="qa-quote">{{item.payload.sourceExcerpt}}</view>
+</view>
+<view wx:if="{{item.canFeedback}}" class="card">
+<view class="ui-p">这次答疑，对你有什么帮助？</view>
+<view class="row qa-feedback">
+<button class="ui-button {{item.feedback.inspired?'primary':'secondary'}}" data-key="inspired" bindtap="feedback">♡ 对我有启发</button>
+<button class="ui-button {{item.feedback.tryIt?'primary':'secondary'}}" data-key="tryIt" bindtap="feedback">♧ 我想试一试</button>
+</view>
+</view>
+<view wx:if="{{!item.answerReady}}" class="card">{{item.withdrawn?'问题已撤回':'专属回答尚在准备中，请耐心等待。'}}</view>
+<view wx:if="{{item.replies.length}}" class="card">
+<view class="ui-h3">同伴经验与历史回应</view>
+<view wx:for="{{item.replies}}" wx:key="id" class="qa-section">
+<text class="ui-bold">{{item.name}}{{item.team?' · 团队':''}}</text>
+<text>{{item.body}}</text>
+</view>
+</view>
+<button wx:if="{{item.public&&!item.withdrawn}}" class="ui-button link full" bindtap="answer">分享我的经验</button>
+<button wx:if="{{round}}" class="ui-button secondary full" bindtap="openRound">查看本期回放与逐字稿</button>
+</block>
+<block wx:if="{{kind==='round'&&round}}">
+<view class="card">
+<view class="ui-h3">视频回放</view>
+<button wx:if="{{replay&&!videoUrl}}" class="ui-button primary full" bindtap="play">观看回放</button>
+<view wx:elif="{{!replay}}" class="ui-p muted">回放正在准备中</view>
+<video wx:if="{{videoUrl}}" id="qa-video" class="qa-video" src="{{videoUrl}}" initial-time="{{videoPosition}}" autoplay="{{videoAutoplay}}" controls enable-progress-gesture bindloadedmetadata="videoReady" bindplay="videoPlay" bindpause="videoPause" bindtimeupdate="videoTime" binderror="videoError"/>
+<button wx:if="{{videoUrl}}" class="ui-button link" bindtap="speed">播放速度 {{videoRate}} 倍</button>
+<view class="ui-h3 qa-subheading">公开逐字稿</view>
+<view wx:if="{{!transcriptReady}}" class="ui-p muted">公开逐字稿正在整理中</view>
+<text wx:for="{{visibleTranscript}}" wx:key="index" class="qa-text">{{item}}</text>
+<button wx:if="{{transcriptMore}}" class="ui-button link" bindtap="moreTranscript">下一段</button>
+<button wx:if="{{transcriptPage>0}}" class="ui-button link" bindtap="previousTranscript">上一段</button>
+</view>
+<view class="ui-h3">本期问题</view>
+<view wx:for="{{items}}" wx:key="id" class="card" data-id="{{item.id}}" bindtap="openItem">
+<view class="row qa-author">
+<member-avatar src="{{item.avatarUrl}}" initial="{{item.name[0]}}" size="28"/>
+<view class="ui-small">{{item.name}} · {{item.public?'公开':'隐私'}}</view>
+</view>
+<view class="ui-h3">{{item.summary}}</view>
+<view class="ui-small">{{item.answerReady?'回答已发布':item.status}} ›</view>
+</view>
+</block>
+</view>
+<member-overlays wx:if="{{bound}}" id="member-overlays" panel="{{uiPanel}}" state="{{state}}" reward="{{rewardInfo}}" question-id="{{uiQuestionId}}" round-id="{{uiRoundId}}" bind:visibility="overlayVisibility" bind:close="closeUi" bind:done="uiDone" bind:action="uiAction"/>
+</view>
+<member-toast id="member-toast"/>

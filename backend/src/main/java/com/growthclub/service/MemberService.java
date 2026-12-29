@@ -141,7 +141,7 @@ public class MemberService {
       case "view_course_stats"->"查看课程统计"; case "view_member_list"->"查看会员名册"; case "view_private_posts"->"查看私人作业";
       case "comment_assignment"->"点评学员作业"; case "feature_post"->"设置精选作业"; case "pin_post"->"设置与取消置顶";
       case "moderate_post"->"社区内容审核与编辑"; case "manage_tags"->"管理标签"; case "publish_announcement"->"发布公告";
-      case "manage_questions"->"管理答疑"; case "manage_feedback"->"管理成长反馈"; case "manage_rules"->"管理生长值规则";
+      case "manage_questions"->"管理答疑"; case "manage_public_content"->"管理公开内容"; case "manage_feedback"->"管理成长反馈"; case "manage_rules"->"管理生长值规则";
       case "manage_review_template"->"管理周复盘模板"; case "manage_roles"->"管理角色权限"; case "export_backup"->"导出与恢复备份";
       case "view_logs"->"查看操作日志"; case "publish_team_post"->"发布团队动态"; case "manage_years"->"管理年度";
         case "rebind_identity"->"换绑会员身份"; case "export_csv"->"导出 CSV"; case "manage_appearance"->"管理外观与皮肤"; default->key;

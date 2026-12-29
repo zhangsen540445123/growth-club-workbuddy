@@ -1,4 +1,5 @@
 export const pagePermissions={
+  '/public-contents':['manage_public_content'],
   '/members':['view_member_list','manage_members'], '/invites':['manage_invites'],
   '/courses':['manage_courses'], '/templates':['manage_courses'], '/posts':['view_private_posts','comment_assignment','moderate_post'],
   '/questions':['manage_questions'], '/review-questions':['manage_review_template'], '/stats':['view_course_stats'],

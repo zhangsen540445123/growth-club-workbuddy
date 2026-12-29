@@ -1,0 +1,5 @@
+<view style="{{themeStyle}}" class="public-detail {{themePreset==='orange-light-v1.3'?'theme-orange':''}}">
+  <view wx:if="{{loading}}" class="empty">正在加载…</view>
+  <view wx:if="{{error}}" class="empty public-error" role="alert"><text>{{error}}</text><button class="ui-button link" bindtap="load">重新加载</button></view>
+  <view wx:if="{{item}}"><view class="ui-small">{{item.type==='course'?'公开课程':'公开答疑'}}</view><view class="ui-h2 public-title">{{item.title}}</view><view class="ui-p muted prose">{{item.summary}}</view><image wx:if="{{item.coverUrl}}" class="body-image" src="{{item.coverUrl}}" mode="widthFix" binderror="imageError"/><block wx:for="{{item.blocks}}" wx:key="index"><view wx:if="{{item.type==='text'}}" class="ui-p prose">{{item.text}}</view><view wx:else class="image-block"><image src="{{item.url}}" mode="widthFix" class="body-image" binderror="imageError"/><view wx:if="{{item.caption}}" class="ui-small prose">{{item.caption}}</view></view></block><view wx:if="{{imageFailed}}" class="ui-small">图片暂不可用，请下拉刷新重试。</view></view>
+</view>

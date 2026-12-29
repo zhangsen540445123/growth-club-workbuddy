@@ -12,6 +12,7 @@ public class AuthController {
 
   public record WechatLoginRequest(String code, String nickName, String avatarUrl) {}
   public record WechatPhoneRequest(String pendingToken, String phoneCode) {}
+  public record WechatStatusRequest(String pendingToken) {}
   public record AdminLoginRequest(String username, String password) {}
 
   @PostMapping("/auth/wechat/login")
@@ -22,6 +23,11 @@ public class AuthController {
   @PostMapping("/auth/wechat/phone")
   public ApiResponse<Map<String,Object>> bindPhone(@RequestBody WechatPhoneRequest req) {
     return ApiResponse.success(authService.bindPhone(req.pendingToken(), req.phoneCode()));
+  }
+
+  @PostMapping("/auth/wechat/status")
+  public ApiResponse<Map<String,Object>> status(@RequestBody WechatStatusRequest req) {
+    return ApiResponse.success(authService.wechatStatus(req.pendingToken()));
   }
 
   @PostMapping("/admin/auth/login")

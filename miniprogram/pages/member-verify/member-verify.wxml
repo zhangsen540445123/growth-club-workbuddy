@@ -1,0 +1,18 @@
+<view style="{{themeStyle}}" class="verify-page {{themePreset==='orange-light-v1.3'?'theme-orange':''}}">
+  <view class="ui-h2">验证会员身份</view>
+  <view class="ui-p">通过报名手机号匹配会员权益和成长记录。</view>
+  <view class="ui-p muted">微信身份用于登录识别；手机号仅在你主动授权后获取，用于核对会员名册，不匹配时不会自动开通会员。头像昵称由你自愿提供。</view>
+  <view class="ui-p muted">你可以暂不验证，继续完整阅读公开课程和公开答疑。</view>
+  <view wx:if="{{checking}}" class="ui-small">正在核对身份状态…</view>
+  <view wx:if="{{!message&&loggedIn&&reason==='membership_restricted'}}" class="notice">当前会员身份受限，请联系运营核对。</view>
+  <view wx:elif="{{!message&&loggedIn&&phoneVerified}}" class="notice">手机号已验证，尚未匹配有效会员。请核对报名手机号，或联系运营确认名册。</view>
+  <view wx:if="{{message}}" class="notice" role="alert">{{message}}</view>
+  <button wx:if="{{!loggedIn}}" class="ui-button primary full" bindtap="login" disabled="{{busy||checking}}" loading="{{busy}}">微信登录</button>
+  <block wx:else>
+    <button wx:if="{{privacyRequired}}" id="verify-privacy-agree" class="ui-button primary full" open-type="agreePrivacyAuthorization" bindagreeprivacyauthorization="agreePrivacy">同意隐私指引</button>
+    <button wx:else class="ui-button primary full" open-type="getPhoneNumber" bindgetphonenumber="getPhone" disabled="{{busy||checking}}" loading="{{busy}}">授权手机号并验证</button>
+    <button wx:if="{{phoneVerified}}" class="ui-button link full" bindtap="login" disabled="{{busy||checking}}">刷新会员状态</button>
+  </block>
+  <button class="ui-button link full" bindtap="openPrivacy">隐私指引</button>
+  <button class="ui-button secondary full" bindtap="back">暂不验证，继续浏览</button>
+</view>

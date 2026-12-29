@@ -51,6 +51,18 @@ class AvatarAndBackupTest {
     verify(jdbc,never()).update("DELETE FROM gcw_user_prefs");
   }
 
+  @Test void oldBackupCannotOrphanExistingPublicImages(){
+    JdbcTemplate jdbc=mock(JdbcTemplate.class);var service=admin(jdbc);
+    when(jdbc.queryForObject("SELECT COUNT(*) FROM gcw_public_images",Integer.class)).thenReturn(1);
+    assertEquals("public_backup_required",assertThrows(ApiException.class,()->service.restoreBackup(Map.of("schemaVersion","2.0","tables",Map.of()))).getErrorCode());
+    verify(jdbc,never()).execute("SET FOREIGN_KEY_CHECKS=0");
+  }
+  @Test void latestBackupRequiresAllPublicContentTables(){
+    JdbcTemplate jdbc=mock(JdbcTemplate.class);var service=admin(jdbc);
+    assertThrows(ApiException.class,()->service.restoreBackup(Map.of("schemaVersion","2.8","tables",Map.of("gcw_public_contents",List.of()))));
+    verify(jdbc,never()).execute("SET FOREIGN_KEY_CHECKS=0");
+  }
+
   @Test void newBackupRequiresBothTablesAndRestoresBlobsFirst() {
     JdbcTemplate jdbc=mock(JdbcTemplate.class); var service=admin(jdbc);
     assertThrows(ApiException.class,()->service.restoreBackup(Map.of("schemaVersion","2.1","tables",Map.of())));
@@ -66,11 +78,14 @@ class AvatarAndBackupTest {
   @Test void exportedBackupIncludesFileTables() {
     JdbcTemplate jdbc=mock(JdbcTemplate.class);
     var backup=admin(jdbc).exportBackup();
-    assertEquals("2.7",backup.get("schemaVersion"));
+    assertEquals("2.8",backup.get("schemaVersion"));
     assertTrue(((Map<?,?>)backup.get("tables")).containsKey("gcw_files"));
     assertTrue(((Map<?,?>)backup.get("tables")).containsKey("gcw_file_blobs"));
     assertTrue(((Map<?,?>)backup.get("tables")).containsKey("gcw_user_prefs"));
     assertTrue(((Map<?,?>)backup.get("tables")).containsKey("gcw_media_assets"));
+    assertTrue(((Map<?,?>)backup.get("tables")).containsKey("gcw_public_contents"));
+    assertTrue(((Map<?,?>)backup.get("tables")).containsKey("gcw_public_images"));
+    assertTrue(((Map<?,?>)backup.get("tables")).containsKey("gcw_public_content_images"));
   }
   @Test void preferenceBackupIsRequiredInNewVersionAndRestoredWhenPresent(){
     JdbcTemplate jdbc=mock(JdbcTemplate.class);var service=admin(jdbc);

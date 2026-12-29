@@ -7,7 +7,10 @@
     "pages/course-detail/course-detail",
     "pages/profile/profile",
     "pages/video/video",
-    "pages/qa-detail/qa-detail"
+    "pages/qa-detail/qa-detail",
+    "pages/public-list/public-list",
+    "pages/public-detail/public-detail",
+    "pages/member-verify/member-verify"
   ],
   "window": {
     "navigationBarTitleText": "只管去做成长会",
@@ -43,6 +46,7 @@
     ]
   },
   "usingComponents": {
+    "public-browser": "/components/public-browser/index",
     "member-toast": "/components/member-toast/index"
   },
   "style": "v2",

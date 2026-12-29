@@ -5,8 +5,9 @@
 
 ## 认证
 
-- `POST /auth/wechat/login` `{code, nickName?, avatarUrl?}` → 已绑定返回 token；未绑定返回 `requiresPhone` + `pendingToken`。登录前先完成微信资料授权。
+- `POST /auth/wechat/login` `{code, nickName?, avatarUrl?}` → 有效会员返回 token；其他微信身份返回 `requiresPhone` + `pendingToken`。小程序只提交 code，不强制头像昵称或手机号授权；响应增加 `phoneVerified`、`memberVerified`。
 - `POST /auth/wechat/phone` `{pendingToken, phoneCode}` → 微信手机号 + pendingToken 换取会员 token；按手机号匹配名册并写入会员头像。
+- `POST /auth/wechat/status` `{pendingToken}` → 只读返回微信身份验证标记及原因，不返回会员业务数据，不签发会员 token。
 - `POST /admin/auth/login` `{username,password}` → 管理员 token。
 - `GET /auth/me` → 当前身份摘要。
 
@@ -38,4 +39,8 @@
 ## 文件
 
 - `POST /api/files/upload`：multipart `file`，走登录鉴权；返回 `path/key/url`。
-- `GET /api/files/public/{key}`：受控文件读取；随机 key，不允许目录穿越。
+- `GET /api/files/public/{key}`：会员文件需要有效身份，随机 key 不代表匿名授权；主题/徽章素材可匿名读取，不允许目录穿越。
+
+## 公开图文内容
+
+匿名 `/public/contents` 列表、详情、关联图片，以及 `/admin/public-contents` 草稿、发布、下架、预览和独立图片接口，详见[公开浏览与会员验证](public-browsing.md)。公开数据不读取现有会员业务表，管理接口需要 `manage_public_content`。

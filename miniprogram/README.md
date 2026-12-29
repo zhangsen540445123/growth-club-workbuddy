@@ -13,7 +13,9 @@
 
 ## 登录
 
-首次点击「微信登录」：先弹出授权说明并调用 `wx.getUserProfile` 获取微信昵称/头像 → `wx.login` → 后端 `/auth/wechat/login` 保存微信资料并返回 pending token → 点击「授权手机号并认领会员」触发 `getPhoneNumber` → 后端按手机号匹配运营名册自动认领会员。
+未登录即可完整浏览后台单独发布的公开图文课程和答疑。点击「我的 → 微信登录」仅完成 `wx.login` → `/auth/wechat/login`，不获取头像昵称或手机号，成功后保留当前页面。
+
+用户主动进入「我的 → 验证会员身份」后，才可点击「授权手机号并验证」触发 `getPhoneNumber`；后端仍按原有名册匹配和有效性规则认领会员。取消授权、未匹配名册或会员受限均保留公开浏览。加号只显示可关闭的功能说明，不直接请求手机号。完整规则见[公开浏览与会员验证](../docs/public-browsing.md)。
 
 登录成功后，个人资料页支持点击头像使用 `chooseAvatar` 更新微信头像、通过 `type="nickname"` 输入微信昵称，并可通过 `getPhoneNumber` 重新授权手机号。
 
@@ -26,3 +28,5 @@
 - `pages/qa`：本周答疑 / 伙伴问答 / 我的提问
 - `pages/mine`：我的成长反馈、动态、成长收藏馆、消息通知
 - `pages/profile`：头像昵称、五年后的信、愿景图、年度九宫格、周复盘历史
+- `pages/public-list` / `pages/public-detail`：独立公开内容列表、搜索与完整图文详情
+- `pages/member-verify`：主动微信登录、隐私指引与手机号会员验证

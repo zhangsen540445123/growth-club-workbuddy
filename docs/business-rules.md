@@ -2,9 +2,10 @@
 
 ## 会员与身份
 
-- 微信登录前先完成授权说明与 `wx.getUserProfile`，`jscode2session` 获取 openid，并暂存微信昵称/头像；未绑定会员时发 pending token。
+- 公开图文课程与答疑无需登录；微信登录只识别 openid，不强制头像昵称或手机号授权。无有效会员身份时发受限 pending token，不授予会员权限。
 - `getPhoneNumber` 换取手机号后按运营名册手机号自动匹配 pending 邀请并创建会员；会员号 `GCW-<年>-<4位序号>`，同时写入微信头像。登录后会员可在成长档案中通过 `chooseAvatar` 更新头像、通过 `type="nickname"` 填写微信昵称，并可重新授权手机号。
 - 停用、过期或不在有效期内的会员不可读取会员业务数据。
+- 手机号仅在用户主动进入独立验证页后授权；未匹配名册时保留公开浏览。公开内容后台维护、加号处理和权限细节见[公开浏览与会员验证](public-browsing.md)。
 
 ## 课程与学习
 
@@ -41,7 +42,7 @@
 
 ## 后台权限与审计
 
-- 23 项权限矩阵：`admin` 固定全开；`operator`/`assistant`/`member` 按 `gcw_role_permissions`。
+- 权限矩阵：`admin` 固定全开；`operator`/`assistant`/`member` 按 `gcw_role_permissions`。`manage_public_content` 默认运营开启、助教和会员关闭。
 - 每个有效后台操作写入 `gcw_audit_logs`。
 - 公告受众 `all/group/role/member`；发布时只通知匹配的在册有效会员。
 - 成长反馈仅人工编辑，来源不得标为 AI 生成；发布后只对对应会员可见并写通知。

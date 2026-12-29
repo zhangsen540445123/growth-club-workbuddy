@@ -626,6 +626,7 @@ class QaIntegrationTest {
       var backup = admin.exportBackup();
       var tables = new LinkedHashMap<>(map(backup.get("tables")));
       tables.keySet().removeIf(k -> k.startsWith("gcw_qa_"));
+      tables.keySet().removeIf(k -> k.startsWith("gcw_public_"));
       admin.restoreBackup(Maps.map("schemaVersion", "2.6", "tables", tables));
       assertEquals(
         1,
@@ -662,7 +663,7 @@ class QaIntegrationTest {
     qa.review(m, true);
     qa.publish(List.of(m));
     var backup = admin.exportBackup();
-    assertEquals("2.7", backup.get("schemaVersion"));
+    assertEquals("2.8", backup.get("schemaVersion"));
     admin.restoreBackup(backup);
     assertEquals(
       "published",
@@ -674,6 +675,7 @@ class QaIntegrationTest {
     );
     var tables = new LinkedHashMap<>(map(backup.get("tables")));
     tables.keySet().removeIf(k -> k.startsWith("gcw_qa_"));
+    tables.keySet().removeIf(k -> k.startsWith("gcw_public_"));
     assertThrows(ApiException.class, () ->
       admin.restoreBackup(Maps.map("schemaVersion", "2.6", "tables", tables))
     );

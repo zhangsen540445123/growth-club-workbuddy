@@ -1,0 +1,1 @@
+<view style="{{themeStyle}}" class="public-page {{themePreset==='orange-light-v1.3'?'theme-orange':''}}"><public-browser id="browser" mode="{{type}}"/></view>

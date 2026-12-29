@@ -28,6 +28,7 @@ sudo python3 deploy/deploy.py up
 - [数据库设计](docs/database-design.md)
 - [API 契约](docs/api-contract.md)
 - [业务规则](docs/business-rules.md)
+- [公开浏览与会员验证](docs/public-browsing.md)
 - [UI 基线](docs/ui-baseline.md)
 - [部署说明](docs/deployment.md)
 - [视频存储与环境配置](docs/media-storage.md)

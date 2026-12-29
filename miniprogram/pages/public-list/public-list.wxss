@@ -1,0 +1,2 @@
+@import '../../styles/base.wxss';
+.public-page{min-height:100vh;padding:20px;box-sizing:border-box;background:var(--gcw-legacy-f8f8f2,#f8f8f2)}

@@ -57,16 +57,43 @@ public class AuthService {
     String userId = identity == null ? null : value(identity.get("userId"));
     if (userId != null) {
       if (avatar != null) identityMapper.updateProfileAvatarIfEmpty(userId, avatar);
-      return buildBoundLogin(userId, openid);
+      if(identities.resolve(new AuthPrincipal(userId,"member","member",""))!=null)return buildBoundLogin(userId, openid);
     }
+    return pendingLogin(openid,identity);
+  }
+
+  private Map<String,Object> pendingLogin(String openid,Map<String,Object> identity) {
+    if(identity==null)identity=Map.of();
     String pending = jwtService.issue(new AuthPrincipal(openid, "wechat_pending", "pending", "微信用户"));
+    boolean verified=identityMapper.countVerifiedPhone(openid)>0||value(identity.get("userId"))!=null;
     Map<String,Object> out = new LinkedHashMap<>();
     out.put("requiresPhone", true);
+    out.put("phoneVerified", verified);
+    out.put("memberVerified", false);
+    out.put("memberReason",value(identity.get("userId"))!=null?"membership_restricted":verified?"not_registered":"phone_required");
     out.put("pendingToken", pending);
     out.put("openid", openid);
-    if (nickname != null) out.put("nickName", nickname);
-    if (avatar != null) out.put("avatarUrl", avatar);
+    if (value(identity.get("nickname")) != null) out.put("nickName", identity.get("nickname"));
+    if (value(identity.get("avatarUrl")) != null) out.put("avatarUrl", identity.get("avatarUrl"));
     return out;
+  }
+
+  @Transactional(readOnly=true)
+  public Map<String,Object> wechatStatus(String pendingToken) {
+    AuthPrincipal pending=parsePending(pendingToken);
+    var identity=identityMapper.findWechatIdentity(pending.id());
+    if(identity==null)throw ApiException.unauthorized("login_required","微信登录已过期，请重新登录。");
+    boolean phone=identityMapper.countVerifiedPhone(pending.id())>0;
+    String userId=value(identity.get("userId"));
+    boolean member=userId!=null&&identityMapper.countActiveProfile(userId)>0;
+    return Maps.map("phoneVerified",phone||userId!=null,"memberVerified",member,
+      "memberReason",member?"":userId!=null?"membership_restricted":phone?"not_registered":"phone_required");
+  }
+
+  private AuthPrincipal parsePending(String token) {
+    try {var p=jwtService.parse(token);if("wechat_pending".equals(p.userType()))return p;}
+    catch(Exception ignored){}
+    throw ApiException.unauthorized("login_required","微信登录已过期，请重新登录。");
   }
 
   @Transactional
@@ -159,6 +186,8 @@ public class AuthService {
     out.put("token", token);
     out.put("tokenType", "Bearer");
     out.put("requiresPhone", false);
+    out.put("phoneVerified", true);
+    out.put("memberVerified", true);
     out.put("openid", openid);
     out.put("profile", profile);
     return out;
