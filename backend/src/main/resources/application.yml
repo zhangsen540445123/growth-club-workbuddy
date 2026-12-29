@@ -75,10 +75,10 @@ app:
   storage:
     type: ${FILE_STORAGE_TYPE:local}
     upload-path: ${FILE_UPLOAD_PATH:/upload}
-    public-base-url: ${FILE_PUBLIC_BASE_URL:https://zgqzczh.com/api}
+    public-base-url: ${FILE_PUBLIC_BASE_URL:https://growth-club.940819.xyz/api}
     max-image-bytes: 2097152
     max-video-bytes: 104857600
-  base-url: ${APP_BASE_URL:https://zgqzczh.com}
+  base-url: ${APP_BASE_URL:https://growth-club.940819.xyz}
   media:
     enabled: ${MEDIA_ENABLED:false}
     default-location: ${MEDIA_DEFAULT_LOCATION:local-media}
