@@ -22,7 +22,8 @@ MySQL 8.4，Flyway 管理；每个表均使用 InnoDB、utf8mb4、`utf8mb4_unico
 - `V1__init_schema.sql`：建表、唯一键与约束。
 - `V2__seed_data.sql`：2026/2027 年度、3 个小组、2027 年 1 月主题、7 门课程与模板、4 个复盘问题、10 条生长值规则、9 枚徽章、9 个标签、应用配置、1 条默认公告、23×4 权限矩阵。`V3__wechat_profile.sql` 为 `gcw_wechat_identities` 增加微信昵称和头像字段，用于登录授权后、手机号认领前的资料暂存。
 - 种子数据不包含官方动态、模拟会员或真实会员数据。
-- `V14__public_contents.sql` 新增独立公开内容、图片与草稿/发布关联表及 `manage_public_content` 权限。不复制会员数据，不填充示例内容，备份版本为 2.8，详见[公开浏览与会员验证](public-browsing.md)。
+- `V14__public_contents.sql` 新增独立公开内容、图片与草稿/发布关联表及 `manage_public_content` 权限。不复制会员数据，备份版本为 2.8，详见[公开浏览与会员验证](public-browsing.md)。
+- `V15__default_public_contents.sql` 仅对完全空的公开内容库初始化 3 篇课程、3 条答疑，均有完整原创正文并直接发布；存在任何运营记录时跳过，不覆盖编辑、不恢复已下架内容，不修改会员表。
 
 ## 幂等与约束
 

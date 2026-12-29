@@ -9,6 +9,8 @@ import org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.core.io.ClassPathResource;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -78,5 +80,45 @@ class PublicContentIntegrationTest {
     login("operator");var draft=service.save(null,document("course","permissions"));long image=image("public-content","private");
     login("assistant");assertEquals(403,assertThrows(ApiException.class,()->service.detail(id(draft),true)).getStatus());assertThrows(ApiException.class,()->service.image(image,null));
     SecurityContextHolder.clearContext();assertEquals(404,assertThrows(ApiException.class,()->service.detail(id(draft),false)).getStatus());
+  }
+
+  void initializeDefaults(){new ResourceDatabasePopulator(new ClassPathResource("db/migration/V15__default_public_contents.sql")).execute(Objects.requireNonNull(jdbc.getDataSource()));}
+
+  @Test void emptyPublicLibraryGetsSixCompletePublishedDefaultsOnlyOnce(){
+    jdbc.update("DELETE FROM gcw_public_content_images");jdbc.update("DELETE FROM gcw_public_contents");
+    initializeDefaults();
+    assertEquals(3L,service.list(false,"course",null,1,20).get("total"));
+    assertEquals(3L,service.list(false,"qa",null,1,20).get("total"));
+    var ids=jdbc.queryForList("SELECT id FROM gcw_public_contents ORDER BY id",Long.class);
+    for(long id:ids){
+      var content=service.detail(id,false);
+      assertNotNull(content.get("publishedAt"));
+      assertEquals(Set.of(),PublicContentService.imageIds(content));
+      var blocks=(List<?>)content.get("blocks");
+      assertTrue(blocks.size()>=4);
+      int length=0;
+      for(Object block:blocks){var text=(Map<?,?>)block;assertEquals("text",text.get("type"));length+=Maps.text(text.get("text")).length();}
+      assertTrue(length>=300,"Defaults must contain a complete readable article");
+      assertEquals(2,service.detail(id,true).get("revision"));
+      assertEquals(content.get("title"),((Map<?,?>)service.detail(id,true).get("publishedSnapshot")).get("title"));
+    }
+    initializeDefaults();
+    assertEquals(ids,jdbc.queryForList("SELECT id FROM gcw_public_contents ORDER BY id",Long.class));
+    var first=service.detail(ids.getFirst(),true);
+    service.publish(ids.getFirst(),first.get("revision"),false);
+    initializeDefaults();
+    assertEquals(5L,service.list(false,null,null,1,20).get("total"));
+    assertEquals(404,assertThrows(ApiException.class,()->service.detail(ids.getFirst(),false)).getStatus());
+  }
+
+  @Test void defaultInitializationLeavesAnExistingOperatorsLibraryUntouched(){
+    var own=publish(service.save(null,document("course","operator-content")));
+    var changed=document("course","operator-draft");changed.put("revision",own.get("revision"));
+    var draft=service.save(id(own),changed);
+    var before=jdbc.queryForList("SELECT id,draft,published,revision FROM gcw_public_contents ORDER BY id");
+    initializeDefaults();
+    assertEquals(before,jdbc.queryForList("SELECT id,draft,published,revision FROM gcw_public_contents ORDER BY id"));
+    assertEquals(draft.get("title"),service.detail(id(own),true).get("title"));
+    assertEquals(own.get("title"),service.detail(id(own),false).get("title"));
   }
 }
