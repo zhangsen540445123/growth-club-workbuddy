@@ -62,10 +62,13 @@ test('anonymous and phone-unverified users cannot open plus even through the pag
   }
 });
 
-test('phone-verified nonmembers keep one dismissible explanation without authorization requests',()=>{
-  const h=memberPage();h.page.acceptLogin({requiresPhone:true,profile:{phoneVerified:true,memberReason:'not_registered'}});h.page.openPlus();h.page.openPlus();assert.equal(h.modals.length,1);
-  assert.equal(h.modals[0].cancelText,'暂不验证');h.modals[0].success({confirm:false});h.modals[0].complete();assert.equal(h.navigation.length,0);assert.equal(h.page.data.uiPanel,'');
-  h.page.openPlus();h.modals[1].success({confirm:true});h.modals[1].complete();assert.deepEqual(h.navigation,['/pages/member-verify/member-verify']);
+test('phone-verified pending identities including restricted members cannot open plus',()=>{
+  const h=memberPage();h.app.login=()=>assert.fail('Disabled plus must not start login');
+  for(const memberReason of ['not_registered','membership_restricted','phone_required','']){
+    h.page.acceptLogin({requiresPhone:true,profile:{phoneVerified:true,memberReason}});h.page.openPlus();h.page.openPlus();
+    assert.equal(h.page.data.loggedIn,true);assert.equal(h.page.data.phoneVerified,true);assert.equal(h.page.data.bound,false);
+    assert.equal(h.page.data.uiPanel,'');assert.equal(h.modals.length,0);assert.equal(h.navigation.length,0);
+  }
 });
 test('valid members retain the original plus menu and pending login stays on the current page',async()=>{
   const h=memberPage();h.page.acceptLogin({state:{profile:{userId:'member'}}});h.page.openPlus();assert.equal(h.page.data.uiPanel,'plus');assert.equal(h.modals.length,0);
@@ -73,7 +76,7 @@ test('valid members retain the original plus menu and pending login stays on the
 });
 test('unmatched phone status is not confused with missing WeChat login',()=>{
   const h=memberPage();h.page.acceptLogin({requiresPhone:true,profile:{phoneVerified:true,memberReason:'not_registered'}});
-  assert.equal(h.page.data.loggedIn,true);assert.equal(h.page.data.phoneVerified,true);assert.equal(h.page.data.bound,false);h.page.openPlus();assert.match(h.modals[0].content,/尚未匹配会员名册/);
+  assert.equal(h.page.data.loggedIn,true);assert.equal(h.page.data.phoneVerified,true);assert.equal(h.page.data.bound,false);assert.equal(h.page.data.memberReason,'not_registered');h.page.openPlus();assert.equal(h.modals.length,0);
 });
 
 function tabBar(page){
@@ -86,7 +89,7 @@ function tabBar(page){
 test('tab bar defaults to disabled, ignores plus taps and keeps other tabs usable',()=>{
   const h=tabBar({data:{},openPlus:()=>assert.fail('Disabled plus must not invoke the page')});
   assert.equal(h.bar.data.plusDisabled,true);h.tap('plus');h.tap('courses');assert.deepEqual(h.navigation,['/pages/courses/courses']);
-  for(const data of [{},{loggedIn:true,phoneVerified:false},{loggedIn:false,phoneVerified:true}]){
+  for(const data of [{},{loggedIn:true,phoneVerified:false},{loggedIn:false,phoneVerified:true},{loggedIn:true,phoneVerified:true,bound:false},{loggedIn:true,phoneVerified:false,bound:true},{loggedIn:false,phoneVerified:true,bound:true}]){
     const page={data,openPlus:()=>assert.fail('Unverified plus must not invoke the page')},current=tabBar(page);
     current.definition.lifetimes.attached.call(current.bar);assert.equal(current.bar.data.plusDisabled,true);current.tap('plus');
   }
@@ -98,9 +101,11 @@ test('tab bar resynchronizes access on show, logout and pending status changes',
   const h=memberPage(),tab=tabBar(h.page);h.page.getTabBar=()=>tab.bar;
   h.page.acceptLogin({state:{profile:{userId:'member'}}});assert.equal(tab.bar.data.plusDisabled,false);tab.tap('plus');assert.equal(h.page.data.uiPanel,'plus');
   h.page.acceptLogin({requiresPhone:true,profile:{phoneVerified:false}});assert.equal(tab.bar.data.plusDisabled,true);tab.tap('plus');assert.equal(h.page.data.uiPanel,'');
-  h.page.acceptLogin({requiresPhone:true,profile:{phoneVerified:true,memberReason:'not_registered'}});assert.equal(tab.bar.data.plusDisabled,false);tab.tap('plus');assert.equal(h.modals.length,1);
+  for(const memberReason of ['not_registered','membership_restricted']){
+    h.page.acceptLogin({requiresPhone:true,profile:{phoneVerified:true,memberReason}});assert.equal(tab.bar.data.plusDisabled,true);tab.tap('plus');assert.equal(h.modals.length,0);
+  }
   h.page.acceptLogin({requiresLogin:true});assert.equal(tab.bar.data.plusDisabled,true);
-  h.page.data.loggedIn=true;h.page.data.phoneVerified=true;tab.definition.pageLifetimes.show.call(tab.bar);assert.equal(tab.bar.data.plusDisabled,false);
+  h.page.data.loggedIn=true;h.page.data.phoneVerified=true;h.page.data.bound=true;tab.definition.pageLifetimes.show.call(tab.bar);assert.equal(tab.bar.data.plusDisabled,false);
 });
 
 test('course detail tab bar receives the same access state as the four main tabs',()=>{
@@ -141,9 +146,12 @@ test('phone authorization is present only on the separate verification page',()=
   for(const name of ['index','courses','qa']){const text=source('pages/'+name+'/'+name+'.wxml');assert.match(text,/<public-browser/);assert.doesNotMatch(text,/微信登录|授权手机号并认领会员/);}
 });
 
-test('mine has no privacy-guide entry while member verification retains it',()=>{
+test('mine and member verification have no standalone privacy-guide entry',()=>{
   assert.doesNotMatch(source('pages/mine/mine.wxml'),/隐私指引|bindtap="openPrivacy"/);
-  assert.match(source('pages/member-verify/member-verify.wxml'),/bindtap="openPrivacy"/);
+  const verification=source('pages/member-verify/member-verify.wxml');
+  assert.doesNotMatch(verification,/bindtap="openPrivacy"|>\s*隐私指引\s*<\/button>/);
+  assert.match(verification,/wx:if="\{\{privacyRequired\}\}"[^>]*open-type="agreePrivacyAuthorization"[^>]*bindagreeprivacyauthorization="agreePrivacy"/);
+  assert.match(verification,/wx:else[^>]*open-type="getPhoneNumber"/);
 });
 
 test('member images download with authentication and reject responses from an old identity',async()=>{
@@ -158,11 +166,17 @@ test('member images download with authentication and reject responses from an ol
 function verificationPage(){
   let definition,pending={pendingToken:'p',profile:{}},loginCalls=0,phoneCalls=0;
   const navigation=[],toasts=[],privacy=[],app={globalData:{},login:async()=>{loginCalls++;return {requiresPhone:true};},invalidateRefresh:()=>{}};
-  const auth={getPending:()=>pending,bindPhone:async()=>{phoneCalls++;return {state:{profile:{userId:'member'}}};},refreshPending:async()=>{},openPrivacy:()=>{}};
+  const auth={getPending:()=>pending,bindPhone:async()=>{phoneCalls++;return {state:{profile:{userId:'member'}}};},refreshPending:async()=>{}};
   vm.runInNewContext(source('pages/member-verify/member-verify.js'),{Page:d=>definition=d,getApp:()=>app,wx:{getPrivacySetting:o=>privacy.push(o),showToast:o=>toasts.push(o.title),navigateBack:()=>navigation.push('back'),switchTab:()=>navigation.push('mine')},require:name=>name.endsWith('/auth')?auth:name.endsWith('/identityStore')?{cacheState:()=>{}}:{}});
   const page={...definition,data:{...definition.data},setData(p){Object.assign(this.data,p);}};
   return {page,app,auth,navigation,toasts,privacy,setPending:p=>pending=p,counts:()=>({loginCalls,phoneCalls})};
 }
+
+test('verification retains native privacy consent without starting phone authorization',async()=>{
+  const h=verificationPage();h.page.onShow();await tick();
+  h.privacy[0].success({needAuthorization:true});assert.equal(h.page.data.privacyRequired,true);
+  h.page.agreePrivacy();assert.equal(h.page.data.privacyRequired,false);assert.equal(h.counts().phoneCalls,0);assert.deepEqual(h.navigation,[]);
+});
 
 test('verification refusal stays on page, never submits phone or opens another modal',async()=>{
   const h=verificationPage();h.page.onShow();await tick();

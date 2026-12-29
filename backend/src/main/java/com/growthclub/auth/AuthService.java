@@ -65,7 +65,8 @@ public class AuthService {
   private Map<String,Object> pendingLogin(String openid,Map<String,Object> identity) {
     if(identity==null)identity=Map.of();
     String pending = jwtService.issue(new AuthPrincipal(openid, "wechat_pending", "pending", "微信用户"));
-    boolean verified=identityMapper.countVerifiedPhone(openid)>0||value(identity.get("userId"))!=null;
+    // A historical member link is not evidence of WeChat phone authorization.
+    boolean verified=identityMapper.countVerifiedPhone(openid)>0;
     Map<String,Object> out = new LinkedHashMap<>();
     out.put("requiresPhone", true);
     out.put("phoneVerified", verified);
@@ -86,7 +87,7 @@ public class AuthService {
     boolean phone=identityMapper.countVerifiedPhone(pending.id())>0;
     String userId=value(identity.get("userId"));
     boolean member=userId!=null&&identityMapper.countActiveProfile(userId)>0;
-    return Maps.map("phoneVerified",phone||userId!=null,"memberVerified",member,
+    return Maps.map("phoneVerified",phone,"memberVerified",member,
       "memberReason",member?"":userId!=null?"membership_restricted":phone?"not_registered":"phone_required");
   }
 

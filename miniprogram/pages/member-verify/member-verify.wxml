@@ -13,6 +13,5 @@
     <button wx:else class="ui-button primary full" open-type="getPhoneNumber" bindgetphonenumber="getPhone" disabled="{{busy||checking}}" loading="{{busy}}">授权手机号并验证</button>
     <button wx:if="{{phoneVerified}}" class="ui-button link full" bindtap="login" disabled="{{busy||checking}}">刷新会员状态</button>
   </block>
-  <button class="ui-button link full" bindtap="openPrivacy">隐私指引</button>
   <button class="ui-button secondary full" bindtap="back">暂不验证，继续浏览</button>
 </view>

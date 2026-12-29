@@ -9,7 +9,6 @@ Page({
   current:function(turn){return this.active&&turn===this.turn;},
   checkPrivacy:function(turn){if(typeof wx.getPrivacySetting==='function')wx.getPrivacySetting({success:r=>{if(this.current(turn))this.setData({privacyRequired:!!r.needAuthorization});}});},
   agreePrivacy:function(){this.setData({privacyRequired:false});},
-  openPrivacy:function(){auth.openPrivacy();},
   load:async function(turn){
     this.setData({checking:true});
     const p=auth.getPending();this.setData({loggedIn:!!p.pendingToken,phoneVerified:!!(p.profile||{}).phoneVerified,reason:(p.profile||{}).memberReason||''});

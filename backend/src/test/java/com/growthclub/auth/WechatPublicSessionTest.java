@@ -27,6 +27,7 @@ class WechatPublicSessionTest {
   @Test void linkedStatusIsReadOnlyAndDoesNotRollMembershipYears(){
     when(jwt.parse("pending")).thenReturn(new AuthPrincipal("open","wechat_pending","pending","User"));
     when(identities.findWechatIdentity("open")).thenReturn(Map.of("userId","member"));when(identities.countActiveProfile("member")).thenReturn(1);
+    when(identities.countVerifiedPhone("open")).thenReturn(1);
     var status=service.wechatStatus("pending");assertEquals(true,status.get("memberVerified"));assertEquals(true,status.get("phoneVerified"));
     verifyNoInteractions(resolver);verify(jwt,never()).issue(any());
   }
@@ -34,7 +35,45 @@ class WechatPublicSessionTest {
     when(wechat.exchangeCode("code")).thenReturn(new WeChatClient.Session("open",null));
     when(identities.findWechatIdentity("open")).thenReturn(Map.of("openid","open","userId","disabled"));
     when(jwt.issue(any())).thenReturn("pending-token");
-    var result=service.wechatLogin("code",null,null);assertEquals(false,result.get("memberVerified"));assertEquals("membership_restricted",result.get("memberReason"));assertTrue(result.containsKey("pendingToken"));assertFalse(result.containsKey("profile"));
+    var result=service.wechatLogin("code",null,null);assertEquals(false,result.get("phoneVerified"));assertEquals(false,result.get("memberVerified"));assertEquals("membership_restricted",result.get("memberReason"));assertTrue(result.containsKey("pendingToken"));assertFalse(result.containsKey("profile"));
     verify(identities,never()).insertProfile(any(),any(),any(),any(),any(),any(),any(),any(),any(),any(),any());
+  }
+
+  @Test void historicalMemberLinkDoesNotCountAsPhoneAuthorizationInPendingStatus(){
+    when(jwt.parse("pending")).thenReturn(new AuthPrincipal("open","wechat_pending","pending","User"));
+    when(identities.findWechatIdentity("open")).thenReturn(Map.of("userId","disabled"));
+    var status=service.wechatStatus("pending");
+    assertEquals(false,status.get("phoneVerified"));assertEquals(false,status.get("memberVerified"));assertEquals("membership_restricted",status.get("memberReason"));
+    assertFalse(status.containsKey("token"));assertFalse(status.containsKey("profile"));verify(jwt,never()).issue(any());
+  }
+
+  @Test void realPhoneAuthorizationIsRememberedWithoutRestoringRestrictedMembership(){
+    when(wechat.exchangeCode("code")).thenReturn(new WeChatClient.Session("open",null));
+    when(jwt.parse("pending")).thenReturn(new AuthPrincipal("open","wechat_pending","pending","User"));
+    when(jwt.issue(any())).thenReturn("pending");
+    when(identities.findWechatIdentity("open")).thenReturn(Map.of("userId","disabled"));
+    when(identities.countVerifiedPhone("open")).thenReturn(1);
+    for(var result:List.of(service.wechatLogin("code",null,null),service.wechatStatus("pending"))){
+      assertEquals(true,result.get("phoneVerified"));assertEquals(false,result.get("memberVerified"));assertEquals("membership_restricted",result.get("memberReason"));assertFalse(result.containsKey("token"));assertFalse(result.containsKey("profile"));
+    }
+  }
+
+  @Test void pendingStatusWithoutPhoneProofStaysUnverifiedEvenIfLinkedProfileIsActive(){
+    when(jwt.parse("pending")).thenReturn(new AuthPrincipal("open","wechat_pending","pending","User"));
+    when(identities.findWechatIdentity("open")).thenReturn(Map.of("userId","member"));
+    when(identities.countActiveProfile("member")).thenReturn(1);
+    var status=service.wechatStatus("pending");assertEquals(false,status.get("phoneVerified"));assertEquals(true,status.get("memberVerified"));
+    verify(jwt,never()).issue(any());verify(identities,never()).findProfileByUserId(anyString());
+  }
+
+  @Test void existingActiveMembersRetainLoginWithoutRepeatedPhoneAuthorization(){
+    when(wechat.exchangeCode("code")).thenReturn(new WeChatClient.Session("open",null));
+    when(identities.findWechatIdentity("open")).thenReturn(Map.of("userId","member"));
+    when(resolver.resolve(any())).thenReturn(new AuthPrincipal("member","member","member","M"));
+    when(identities.findProfileByUserId("member")).thenReturn(Map.of("status","active","role","member","displayName","M"));
+    when(identities.countActiveProfile("member")).thenReturn(1);when(jwt.issue(any())).thenReturn("member-token");
+    var login=service.wechatLogin("code",null,null);
+    assertEquals("member-token",login.get("token"));assertEquals(true,login.get("phoneVerified"));assertEquals(true,login.get("memberVerified"));assertFalse(login.containsKey("pendingToken"));
+    verify(wechat,never()).getPhoneNumber(anyString());
   }
 }
