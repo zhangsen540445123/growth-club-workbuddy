@@ -33,7 +33,9 @@ public final class PhoneContacts {
       for(var p:profiles)if(phone.equals(normalize(p.get("contact")))&&!Objects.equals(excludeUser,p.get("userId")))return p;
       for(var p:invites) {
         if(excludeInvite!=null&&excludeInvite.equals(Maps.longValue(p.get("id"))))continue;
-        if(excludeUser!=null&&"bound".equals(p.get("status"))&&excludeUser.equals(p.get("boundUserId")))continue;
+        // Deactivation revokes the roster entry but preserves its original owner.
+        if(excludeUser!=null&&excludeUser.equals(p.get("boundUserId"))&&
+            ("bound".equals(p.get("status"))||"revoked".equals(p.get("status"))))continue;
         if(phone.equals(normalize(p.get("contact"))))return p;
       }
       return null;

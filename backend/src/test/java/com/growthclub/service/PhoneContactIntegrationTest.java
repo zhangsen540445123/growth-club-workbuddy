@@ -52,11 +52,15 @@ class PhoneContactIntegrationTest {
       assertThrows(ApiException.class,()->admin.createInvite(invite("8613900009502")));
     }
   }
-  @Test void editingOwnBoundIdentityIsAllowedButAnotherInviteStillConflicts() {
+  @Test void editingOwnBoundOrRevokedIdentityIsAllowedButAnotherInviteStillConflicts() {
     long id=Maps.longValue(admin.createInvite(invite("13900009502")).get("id"));
     jdbc.update("UPDATE gcw_member_invites SET contact='13900009501',status='bound',bound_user_id=? WHERE id=?",USER,id);
     admin.saveMember(Map.of("user_id",USER,"contact","+86 13900009501"));
     jdbc.update("UPDATE gcw_member_invites SET status='revoked' WHERE id=?",id);
+    admin.saveMember(Map.of("user_id",USER,"contact","13900009501","status","active"));
+    assertEquals("member",identity.findProfileByUserId(USER).get("role"));
+    long other=Maps.longValue(admin.createInvite(invite("13900009503")).get("id"));
+    jdbc.update("UPDATE gcw_member_invites SET contact='13900009501' WHERE id=?",other);
     assertThrows(ApiException.class,()->admin.saveMember(Map.of("user_id",USER,"contact","13900009501")));
   }
   @Test void importDetectsNormalizedDuplicatesWithinSameBatch() {

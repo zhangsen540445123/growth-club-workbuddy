@@ -97,4 +97,35 @@ class MemberDeactivationIntegrationTest {
     assertEquals(Date.valueOf("2099-12-31"),jdbc.queryForObject("SELECT valid_until FROM gcw_profiles WHERE user_id=?",Date.class,USER));
     assertEquals("bound",jdbc.queryForObject("SELECT status FROM gcw_member_invites WHERE id=-94060",String.class));
   }
+
+  @Test void deactivatedMemberCanBeReenabledWithoutReplacingIdentityOrHistory() throws Exception {
+    jdbc.update("UPDATE gcw_profiles SET contact='13900009460',member_year=2026,joined_year=2024,rights='Original rights' WHERE user_id=?",USER);
+    jdbc.update("UPDATE gcw_member_invites SET contact='13900009460' WHERE id=-94060");
+    jdbc.update("INSERT INTO gcw_wechat_identities(openid,user_id) VALUES('deactivate-wechat-fixture',?)",USER);
+    String adminToken=token("-94060","admin","admin"),memberToken=token(USER,"member","member");
+    for(int attempt=0;attempt<2;attempt++) {
+      mvc.perform(post("/admin/members/"+USER+"/deactivate").header("Authorization",adminToken))
+        .andExpect(status().isOk());
+      session.clearCache();
+      mvc.perform(get("/member/identity").header("Authorization",memberToken)).andExpect(status().isUnauthorized());
+      mvc.perform(post("/admin/members").header("Authorization",adminToken).contentType("application/json")
+        .content("{\"user_id\":\""+USER+"\",\"contact\":\"+86 139-0000-9460\",\"status\":\"active\"}"))
+        .andExpect(status().isOk()).andExpect(jsonPath("$.data.user_id").value(USER));
+      session.clearCache();
+      mvc.perform(get("/member/identity").header("Authorization",memberToken)).andExpect(status().isOk());
+    }
+    var profile=jdbc.queryForMap("SELECT member_no,role,status,member_year,joined_year,rights,contact FROM gcw_profiles WHERE user_id=?",USER);
+    assertEquals("DEACTIVATE-MEMBER",profile.get("member_no"));
+    assertEquals("member",profile.get("role"));
+    assertEquals("active",profile.get("status"));
+    assertEquals(2026,profile.get("member_year"));
+    assertEquals(2024,profile.get("joined_year"));
+    assertEquals("Original rights",profile.get("rights"));
+    assertEquals("13900009460",profile.get("contact"));
+    assertEquals("Keep this post",jdbc.queryForObject("SELECT body FROM gcw_posts WHERE id=-94060",String.class));
+    assertEquals("Keep history",jdbc.queryForObject("SELECT JSON_UNQUOTE(JSON_EXTRACT(archive,'$.letter')) FROM gcw_profiles WHERE user_id=?",String.class,USER));
+    assertEquals(USER,jdbc.queryForObject("SELECT user_id FROM gcw_wechat_identities WHERE openid='deactivate-wechat-fixture'",String.class));
+    assertEquals("revoked",jdbc.queryForObject("SELECT status FROM gcw_member_invites WHERE id=-94060",String.class));
+    assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM gcw_profiles WHERE user_id=?",Integer.class,USER));
+  }
 }

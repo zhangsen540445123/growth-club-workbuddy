@@ -20,7 +20,7 @@
         <td><b>{{item.displayName}}</b><br><small>{{item.memberNo||'—'}}</small></td>
         <td>{{roles[item.role]||item.role}}</td><td>{{item.memberYear||'—'}}<br><small>{{memberTag(item)}}</small></td>
         <td>{{item.contact||'—'}}</td><td>{{statuses[item.status]||item.status}}</td><td>{{item.rights}}</td>
-        <td class="row"><button v-if="can(state,'manage_members')" @click="edit(item)">编辑</button><button v-if="can(state,'manage_roles')" @click="edit(item,true)">角色</button><button v-if="can(state,'manage_members')" class="danger" :disabled="busy" @click="deactivate(item)">停用身份</button></td>
+        <td class="row"><button v-if="can(state,'manage_members')" @click="edit(item)">编辑</button><button v-if="can(state,'manage_roles')" @click="edit(item,true)">角色</button><template v-if="can(state,'manage_members')"><button v-if="item.status==='expired'" class="primary" :disabled="busy" @click="activate(item)">启用身份</button><button v-else class="danger" :disabled="busy" @click="deactivate(item)">停用身份</button></template></td>
       </tr>
     </table></div>
     <p class="muted">显示 {{rows.length}} / {{(state.members||[]).length}} 位会员</p>
@@ -84,7 +84,8 @@ function logText(item){let detail=item.detail||{};if(typeof detail==='string'){t
 function edit(item,roleOnly=false){error.value='';roleMode.value=roleOnly;modal.value={...item,user_id:item.userId,memberYear:item.memberYear||props.state.meta?.currentYear||new Date().getFullYear(),joinedYear:item.joinedYear||item.memberYear||new Date().getFullYear()};}
 function close(){if(!busy.value){modal.value=null;bulkIds.value=null;error.value='';}}
 async function save(){if(busy.value)return;busy.value=true;error.value='';try{await api.post(roleMode.value?'/admin/members/role':'/admin/members',roleMode.value?{userId:modal.value.user_id,role:modal.value.role}:modal.value);modal.value=null;emit('refresh');}catch(e){error.value=e.message;}finally{busy.value=false;}}
-async function deactivate(item){if(!confirm('确定停用「'+item.displayName+'」的会员身份吗？历史内容会保留；如果只是换号，请使用换号迁移。'))return;busy.value=true;try{await api.post('/admin/members/'+encodeURIComponent(item.userId)+'/deactivate');emit('refresh');}catch(e){alert(e.message);}finally{busy.value=false;}}
+async function activate(item){if(busy.value||!confirm('确定启用「'+item.displayName+'」的身份吗？将恢复使用权限，原有角色、会员编号和历史内容保持不变。'))return;busy.value=true;try{await api.post('/admin/members',{user_id:item.userId,contact:item.contact,status:'active'});emit('refresh');}catch(e){alert(e.message);}finally{busy.value=false;}}
+async function deactivate(item){if(busy.value||!confirm('确定停用「'+item.displayName+'」的会员身份吗？历史内容会保留；如果只是换号，请使用换号迁移。'))return;busy.value=true;try{await api.post('/admin/members/'+encodeURIComponent(item.userId)+'/deactivate');emit('refresh');}catch(e){alert(e.message);}finally{busy.value=false;}}
 async function exportCsv(){try{const result=await api.post('/admin/export-csv',{kind:'members',year:props.viewYear||null});downloadText(result.filename,result.csv);emit('refresh');}catch(e){alert(e.message);}}
 function openBulk(){if(!rows.value.length)return alert('当前筛选结果为空');error.value='';bulkIds.value=rows.value.map(item=>item.userId);bulkYear.value=props.viewYear||props.state.meta?.currentYear||new Date().getFullYear();}
 async function saveBulk(){if(busy.value||!confirm('把 '+bulkIds.value.length+' 位会员统一设为 '+bulkYear.value+' 年度？加入年份和等级不变。'))return;busy.value=true;error.value='';try{const result=await api.post('/admin/members/bulk-year',{year:bulkYear.value,userIds:bulkIds.value});bulkIds.value=null;emit('refresh');alert('已更新 '+result.rows+' 位会员的年度标签');}catch(e){error.value=e.message;}finally{busy.value=false;}}
