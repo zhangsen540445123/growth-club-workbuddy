@@ -9,7 +9,6 @@
 <view class="row"><member-avatar src="{{publicProfile.avatarUrl||''}}" initial="{{publicProfile.nickName||'我'}}" size="56"/><view class="grow"><view class="ui-h2">{{loggedIn?(publicProfile.nickName||'微信用户'):'未登录'}}</view><view class="ui-small">{{loggedIn?'微信已登录':'公开课程和答疑可直接阅读'}}</view></view></view>
 <button wx:if="{{!loggedIn}}" class="ui-button primary full" bindtap="login" loading="{{loginBusy}}" disabled="{{loginBusy}}">{{loginBusy?'登录中…':'微信登录'}}</button>
 <block wx:if="{{loggedIn}}"><view class="ui-p muted">{{memberReason==='membership_restricted'?'会员身份受限，请联系运营核对':phoneVerified?'手机号已验证，尚未匹配有效会员':'尚未验证会员身份'}}</view><button class="ui-button primary full" bindtap="goVerify">验证会员身份</button></block>
-<button class="ui-button link full" bindtap="openPrivacy">隐私指引</button>
 <button wx:if="{{loggedIn}}" class="ui-button link full" bindtap="logout">退出登录</button>
 </view>
 <block wx:elif="{{bound}}">

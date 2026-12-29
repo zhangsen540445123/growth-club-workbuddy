@@ -100,6 +100,11 @@ test('phone authorization is present only on the separate verification page',()=
   for(const name of ['index','courses','qa']){const text=source('pages/'+name+'/'+name+'.wxml');assert.match(text,/<public-browser/);assert.doesNotMatch(text,/微信登录|授权手机号并认领会员/);}
 });
 
+test('mine has no privacy-guide entry while member verification retains it',()=>{
+  assert.doesNotMatch(source('pages/mine/mine.wxml'),/隐私指引|bindtap="openPrivacy"/);
+  assert.match(source('pages/member-verify/member-verify.wxml'),/bindtap="openPrivacy"/);
+});
+
 test('member images download with authentication and reject responses from an old identity',async()=>{
   const pending=[];let token='a';const module={exports:{}};
   vm.runInNewContext(source('services/member-image.js'),{module,require:name=>name==='./request'?{getToken:()=>token}:name.endsWith('/config/env')?{currentBaseUrl:()=> 'https://example.test/api'}:{mediaUrl:v=>v||''},wx:{downloadFile:o=>pending.push(o)}});
