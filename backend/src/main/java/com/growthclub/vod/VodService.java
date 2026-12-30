@@ -44,7 +44,16 @@ public class VodService {
   public Map<String,Object> initialize(){member.requirePermission("manage_courses");environment.validateSettings();cloud.verifyConfiguration();environment.initialize();audit("vod_initialize","1");return configuration();}
   public Map<String,Object> recordings(long start,long end,int page){admin();return meeting.list(start,end,page);}
   public List<Map<String,Object>> recordingFiles(String id){
-    admin();return meeting.files(id).stream().map(f->Maps.map("id",f.id(),"name",f.name(),"size",f.size(),"canImport",!f.url().isBlank(),"hasTranscript",!f.transcriptUrl().isBlank())).toList();
+    admin();return meeting.files(id).stream().map(f->{
+      long size=f.size();
+      if(size<=0&&!f.url().isBlank()){
+        try{size=download.describe(f.url()).size();}
+        catch(ApiException ignored){
+          // Optional size metadata must not hide an otherwise importable recording.
+        }
+      }
+      return Maps.map("id",f.id(),"name",f.name(),"size",Math.max(0,size),"canImport",!f.url().isBlank(),"hasTranscript",!f.transcriptUrl().isBlank());
+    }).toList();
   }
   public Map<String,Object> create(String recordId,String fileId){
     admin();environment.configured();uploads.enabled();cloud.verifyConfiguration();
