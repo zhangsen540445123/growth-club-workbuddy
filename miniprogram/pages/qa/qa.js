@@ -1,6 +1,7 @@
 const memberUi = require("../../behaviors/member-ui");
 const { request, getToken } = require("../../services/request");
 const model = require("../../utils/qa");
+const share = require("../../utils/native-share");
 Page({
   // prettier-ignore
   behaviors:[require('../../behaviors/appearance'), memberUi],
@@ -22,10 +23,14 @@ Page({
     yearIndex: 0,
   },
   onShow: function () {
+    share.enable(false);
     this.pageActive = true;
     const tb = this.getTabBar && this.getTabBar();
     if (tb) tb.setData({ selected: "qa" });
     this.loadMember();
+  },
+  onShareAppMessage: function () {
+    return share.list("qa");
   },
   applyState: function () {
     const target = getApp().globalData.questionTarget;

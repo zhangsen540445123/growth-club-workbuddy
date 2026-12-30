@@ -1,4 +1,5 @@
 const memberUi=require('../../behaviors/member-ui');
+const share=require('../../utils/native-share');
 const model=require('../../utils/ui-model');
 const {request,getToken}=require('../../services/request');
 const {toast}=require('../../utils/errorMap');
@@ -7,7 +8,8 @@ const RENDER_BATCH_SIZE=10,API_PAGE_SIZE=30;
 Page({behaviors:[require('../../behaviors/appearance'),memberUi],
   data:{pageKey:'home',visiblePosts:[],categories:['全部'],filter:'全部',query:'',searchScope:'all',hasMore:false,loadingMore:false,loadMoreError:false,page:1,searching:false},
   onLoad:function(q){if(q&&/^\d+$/.test(q.post||''))getApp().globalData.postTarget=q.post;},
-  onShow:function(){const tb=this.getTabBar&&this.getTabBar();if(tb)tb.setData({selected:'home'});this.loadMember();},
+  onShow:function(){share.enable(false);const tb=this.getTabBar&&this.getTabBar();if(tb)tb.setData({selected:'home'});this.loadMember();},
+  onShareAppMessage:function(){return share.home();},
   onPullDownRefresh:function(){return this.pullDownRefresh();},
   onReachBottom:function(){if(this.data.hasMore&&!this.data.loadMoreError)return this.loadMore();},
   applyState:function(st){

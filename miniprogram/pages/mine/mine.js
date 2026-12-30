@@ -1,11 +1,13 @@
 const memberUi=require('../../behaviors/member-ui');
+const share=require('../../utils/native-share');
 const {mediaUrl}=require('../../utils/page');
 const {membership}=require('../../utils/membership');
 const {getToken}=require('../../services/request');
 const {loadArchiveImage,invalidateArchiveImage}=require('../../services/archive-image');
 Page({behaviors:[require('../../behaviors/appearance'),memberUi],
   data:{pageKey:'mine',profile:{},avatarUrl:'',roleLabel:'会员',myTab:'动态',myTabs:['动态','成就','档案'],myFilter:'我的动态',myFilters:['我的动态','我的作业','我的收藏'],stats:[],achievements:[],visiblePosts:[],archives:[{key:'letter',icon:'mail',name:'五年后的信'},{key:'goals',icon:'grid',name:'年度目标九宫格'},{key:'history',icon:'book',name:'我的周复盘'}]},
-  onShow:function(){const tb=this.getTabBar&&this.getTabBar();if(tb)tb.setData({selected:'mine'});this.loadMember();},
+  onShow:function(){share.enable(false);const tb=this.getTabBar&&this.getTabBar();if(tb)tb.setData({selected:'mine'});this.loadMember();},
+  onShareAppMessage:function(){return share.home();},
   applyState:function(st){
     const p=st.profile||{},mine=(st.posts||[]).filter(function(p){return p.name==='我';}),roles=(st.enums||{}).roleLabels||{},g=st.game||{},cfg=st.config||{},badges=(g.badges||[]).length,boxes=(g.boxes||[]).length;
     const achievements=[{key:'growth',icon:'star',name:'获得勋章',note:'共 '+badges+' 枚成长徽章'},{key:'growth',icon:'spark',name:'生长值',note:'累计 '+this.data.score+' · 记录参与，不排名'},{key:'feedback',icon:'chat',name:'他人反馈 / 成长反馈',note:'收到 '+(cfg.feedbackHistory||[]).length+' 条团队反馈'},{key:'rights',icon:'heart',name:'我的会员权益',note:'身份与权益说明'}];
