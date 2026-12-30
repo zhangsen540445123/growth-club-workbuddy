@@ -1,0 +1,32 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const vm=require('node:vm');
+const fs=require('node:fs');
+const source=fs.readFileSync(require.resolve('../../miniprogram/pages/course-detail/course-detail.js'),'utf8');
+function pageFixture(){
+  let definition;const requests=[],plays=[],timers=new Map(),toasts=[];let nextTimer=0;
+  let response={url:'https://media.example/course.m3u8',format:'m3u8',canDownload:false,expiresAt:new Date(Date.now()+600000).toISOString()};
+  const sandbox={Page:p=>definition=p,require:name=>name.endsWith('media-playback')?{playback:async(...args)=>{plays.push(args);return typeof response==='function'?response():response;}}:name.endsWith('request')?{request:async(path)=>{requests.push(path);return {position:12};}}:name.endsWith('errorMap')?{toast:v=>toasts.push(v)}:{},wx:{createVideoContext:()=>({pause(){},play(){},seek(){},playbackRate(){}})},setTimeout:fn=>{const id=++nextTimer;timers.set(id,fn);return id;},clearTimeout:id=>timers.delete(id),Promise,Date,Number,String,Object,isFinite};
+  vm.runInNewContext(source,sandbox);
+  const page={...definition,data:{...definition.data,course:{id:7,sourceType:'VOD',vodAssetId:'asset'},id:7},setData(values,done){Object.assign(this.data,values);if(done)done();}};
+  const flush=()=>new Promise(resolve=>setImmediate(resolve));
+  return {page,plays,requests,timers,toasts,flush,setResponse:value=>response=value};
+}
+test('VOD opens without a static URL and preserves default download denial',async()=>{
+  const f=pageFixture();f.page.playVideo();await f.flush();assert.equal(f.page.data.videoShow,true);assert.equal(f.page.data.videoCanDownload,false);assert.equal(f.plays[0][0],7);assert.equal(f.timers.size,1);
+  f.page.downloadVideo();assert.equal(f.plays.length,1);assert.equal(f.toasts.length,1);
+});
+test('HLS failure requests MP4 once and restores progress and rate',async()=>{
+  const f=pageFixture();f.page.playVideo();await f.flush();f.page.lastPosition=21;f.page.data.videoRate=1.5;f.page.data.videoPlaying=true;
+  f.setResponse({url:'https://media.example/course.mp4',format:'mp4',canDownload:false});f.page.videoError();await f.flush();
+  assert.equal(f.plays[1][2],'mp4');assert.equal(f.page.videoResume.position,21);assert.equal(f.page.videoResume.rate,1.5);
+  f.page.videoError();await f.flush();assert.equal(f.plays.length,2);assert.equal(f.page.data.videoFailed,true);
+});
+test('closing during a pending renewal never restores stale video or timers',async()=>{
+  const f=pageFixture();f.page.playVideo();await f.flush();let finish;f.setResponse(()=>new Promise(r=>finish=r));f.page.refreshVideoAddress(false);await f.flush();f.page.closeVideo();finish({url:'https://media.example/stale.mp4',expiresAt:new Date(Date.now()+600000).toISOString()});await f.flush();
+  assert.equal(f.page.data.videoShow,false);assert.equal(f.page.data.videoUrl,'');assert.equal(f.timers.size,0);
+});
+test('page hide invalidates a pending renewal and clears timers',async()=>{
+  const f=pageFixture();f.page.playVideo();await f.flush();let finish;f.setResponse(()=>new Promise(r=>finish=r));f.page.refreshVideoAddress(false);await f.flush();f.page.onHide();finish({url:'https://media.example/stale.mp4',expiresAt:new Date(Date.now()+600000).toISOString()});await f.flush();
+  assert.notEqual(f.page.data.videoUrl,'https://media.example/stale.mp4');assert.equal(f.timers.size,0);
+});

@@ -33,6 +33,7 @@ public class SecurityConfig {
       .authorizeHttpRequests(auth -> auth
         .requestMatchers("/actuator/health", "/actuator/info").permitAll()
         .requestMatchers("/auth/wechat/**", "/admin/auth/login").permitAll()
+        .requestMatchers(HttpMethod.POST, "/vod/callback").permitAll()
         .requestMatchers(HttpMethod.GET, "/public/contents", "/public/contents/**").permitAll()
         .requestMatchers(HttpMethod.GET, "/media/stream/*").permitAll()
         .requestMatchers(HttpMethod.HEAD, "/media/stream/*").permitAll()

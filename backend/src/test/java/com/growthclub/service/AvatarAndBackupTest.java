@@ -78,7 +78,7 @@ class AvatarAndBackupTest {
   @Test void exportedBackupIncludesFileTables() {
     JdbcTemplate jdbc=mock(JdbcTemplate.class);
     var backup=admin(jdbc).exportBackup();
-    assertEquals("2.8",backup.get("schemaVersion"));
+    assertEquals("2.9",backup.get("schemaVersion"));
     assertTrue(((Map<?,?>)backup.get("tables")).containsKey("gcw_files"));
     assertTrue(((Map<?,?>)backup.get("tables")).containsKey("gcw_file_blobs"));
     assertTrue(((Map<?,?>)backup.get("tables")).containsKey("gcw_user_prefs"));
@@ -86,6 +86,8 @@ class AvatarAndBackupTest {
     assertTrue(((Map<?,?>)backup.get("tables")).containsKey("gcw_public_contents"));
     assertTrue(((Map<?,?>)backup.get("tables")).containsKey("gcw_public_images"));
     assertTrue(((Map<?,?>)backup.get("tables")).containsKey("gcw_public_content_images"));
+    assertTrue(((Map<?,?>)backup.get("tables")).containsKey("gcw_vod_environment"));
+    assertTrue(((Map<?,?>)backup.get("tables")).containsKey("gcw_video_imports"));
   }
   @Test void preferenceBackupIsRequiredInNewVersionAndRestoredWhenPresent(){
     JdbcTemplate jdbc=mock(JdbcTemplate.class);var service=admin(jdbc);
@@ -93,5 +95,21 @@ class AvatarAndBackupTest {
     service.restoreBackup(Map.of("schemaVersion","2.2","tables",Map.of("gcw_files",List.of(),"gcw_file_blobs",List.of(),"gcw_user_prefs",List.of(Map.of("user_id","alice")))));
     verify(jdbc).update("DELETE FROM gcw_user_prefs");
     verify(jdbc).update(startsWith("INSERT INTO "),any(Object[].class));
+  }
+  @Test void vodBackupRequiresMatchingEnvironmentAndCompleteAssociations(){
+    var service=admin(mock(JdbcTemplate.class));
+    var props=new com.growthclub.vod.VodProperties(true,"test","cn-shanghai","app-1000000","","","123","aacb547346d615b26f9f9aecaba4e4e0","oss",600,"","",21474836480L,7,false);
+    org.springframework.test.util.ReflectionTestUtils.setField(service,"vodProperties",props);
+    var tables=new HashMap<String,Object>();
+    for(String t:List.of("gcw_vod_environment","gcw_vod_assets","gcw_video_imports","gcw_vod_parts","gcw_vod_events"))tables.put(t,List.of());
+    tables.put("gcw_vod_environment",List.of(Map.of("environment","test","app_id","app-1000000")));
+    tables.put("gcw_vod_assets",List.of(Map.of("id","asset","environment","test","app_id","app-1000000")));
+    assertThrows(ApiException.class,()->org.springframework.test.util.ReflectionTestUtils.invokeMethod(service,"validateVodBackup",tables,true));
+    tables.put("gcw_video_imports",List.of(Map.of("id","job","asset_id","asset","environment","prod","reference_id","growth-prod-asset")));
+    assertThrows(ApiException.class,()->org.springframework.test.util.ReflectionTestUtils.invokeMethod(service,"validateVodBackup",tables,true));
+    tables.put("gcw_video_imports",List.of(Map.of("id","job","asset_id","asset","environment","test","reference_id","growth-test-asset")));
+    assertDoesNotThrow(()->org.springframework.test.util.ReflectionTestUtils.invokeMethod(service,"validateVodBackup",tables,true));
+    tables.put("gcw_vod_events",List.of(Map.of("video_id","foreign-video","environment","prod")));
+    assertThrows(ApiException.class,()->org.springframework.test.util.ReflectionTestUtils.invokeMethod(service,"validateVodBackup",tables,true));
   }
 }

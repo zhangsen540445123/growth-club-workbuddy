@@ -4,12 +4,18 @@
     <div v-if="!previewOnly" class="source-options" role="radiogroup" aria-label="视频来源">
       <label><input v-model="source" type="radio" value="EXTERNAL" /> 视频链接</label>
       <label><input v-model="source" type="radio" value="UPLOAD" /> 上传视频</label>
+      <label v-if="endpoint === '/admin/media'"><input v-model="source" type="radio" value="VOD" /> VOD 视频</label>
     </div>
     <template v-if="previewOnly"><button type="button" class="preview-button" @click="source==='UPLOAD'?previewAsset(assetId):previewExternal()"><Eye :size="16"/>预览保存的视频</button></template>
     <template v-else-if="source === 'EXTERNAL'">
       <label for="course-video-url">HTTPS 视频链接</label>
       <input id="course-video-url" v-model="url" type="url" placeholder="https://..." />
       <button v-if="url" type="button" class="preview-button" @click="previewExternal"><Eye :size="16" />预览</button>
+    </template>
+    <template v-else-if="source === 'VOD'">
+      <label for="course-vod-asset">已就绪的 VOD 视频</label>
+      <div class="asset-select"><select id="course-vod-asset" v-model="vodAssetId"><option value="">请选择视频</option><option v-if="vodAssetId && !vodAssets.some(a => a.id === vodAssetId)" :value="vodAssetId">当前课程 VOD 视频</option><option v-for="asset in vodAssets" :key="asset.id" :value="asset.id">{{ asset.name }}</option></select><button v-if="vodAssetId" type="button" title="预览 VOD 视频" aria-label="预览 VOD 视频" @click="previewAsset(vodAssetId)"><Eye :size="18" /></button><button type="button" title="刷新 VOD 视频" aria-label="刷新 VOD 视频" @click="loadVod"><RefreshCw :size="18" /></button></div>
+      <label class="download-setting"><input v-model="vodDownloadAllowed" type="checkbox" />允许会员下载此课程视频</label>
     </template>
     <template v-else>
       <label for="course-video-file">MP4 文件</label>
@@ -62,15 +68,17 @@ const emit = defineEmits(['update:modelValue']);
 const source = ref(props.modelValue.sourceType || 'EXTERNAL');
 const url = ref(props.modelValue.url || '');
 const assetId = ref(props.modelValue.mediaAssetId || '');
+const vodAssetId = ref(props.modelValue.vodAssetId || ''), vodAssets = ref([]), vodDownloadAllowed = ref(!!props.modelValue.vodDownloadAllowed);
 const assets = ref([]), tasks = ref([]), session = ref(null), selectedFile = ref(null);
 const hashing = ref(false), hashProgress = ref(0), running = ref(false), paused = ref(false), error = ref(''), previewUrl = ref('');
 const labels = { UPLOADING: '待上传', QUEUED: '等待处理', PROCESSING: '正在合并校验', READY: '已就绪', FAILED: '处理失败', CANCELLED: '已取消', EXPIRED: '已过期', INVALIDATED: '任务已作废' };
 const previewVideo = ref(null);
 const storageKey = 'gcw_media_' + String(auth.admin?.id || '') + '_' + (endpoint.includes('/qa/') ? 'qa_' : '');
 let runner, hashTask, timer, previewTimer, previewResume, disposed = false, generation = 0, uploadEpoch = 0, previewEpoch = 0, previewAssetId = '', previewRecovered = false;
-watch([source, url, assetId], () => {
-  emit('update:modelValue', { sourceType: source.value, url: source.value === 'EXTERNAL' ? url.value.trim() : '', mediaAssetId: source.value === 'UPLOAD' ? assetId.value || null : null });
+watch([source, url, assetId, vodAssetId, vodDownloadAllowed], () => {
+  emit('update:modelValue', { sourceType: source.value, url: source.value === 'EXTERNAL' ? url.value.trim() : '', mediaAssetId: source.value === 'UPLOAD' ? assetId.value || null : null, vodAssetId: source.value === 'VOD' ? vodAssetId.value || null : null, vodDownloadAllowed: source.value === 'VOD' && vodDownloadAllowed.value });
 });
+async function loadVod(){if(endpoint !== '/admin/media')return;try{let page=1,result,list=[];do{result=await api.get('/admin/vod/assets',{params:{ready:true,page}});list.push(...result.items);page++;}while(list.length<result.total && page<=50);if(!disposed)vodAssets.value=list;}catch(e){if(!disposed)error.value=e.message;}}
 const unfinished = computed(() => tasks.value.filter(task => ['UPLOADING', 'QUEUED', 'PROCESSING'].includes(task.state)));
 const uploadedBytes = computed(() => session.value?.uploadedBytes ?? session.value?.parts?.reduce((n, part) => n + part.size, 0) ?? 0);
 const uploadPercent = computed(() => session.value ? Math.min(100, Math.floor(uploadedBytes.value / session.value.size * 100)) : 0);
@@ -153,12 +161,13 @@ function previewExternal() {
   catch { error.value = '请输入可直接播放的 HTTPS 视频地址。'; }
 }
 async function previewAsset(id, recovering = false) {
+  if (document.hidden) return;
   const turn = ++previewEpoch; clearTimeout(previewTimer);
   if (recovering && previewVideo.value) previewResume = { position: previewVideo.value.currentTime, playing: !previewVideo.value.paused, rate: previewVideo.value.playbackRate };
   else previewResume = null;
   try {
-    const descriptor = await api.post(endpoint + '/assets/' + id + '/playback');
-    if (disposed || turn !== previewEpoch) return;
+    const descriptor = await api.post((source.value === 'VOD' ? '/admin/vod' : endpoint) + '/assets/' + id + '/playback');
+    if (disposed || document.hidden || turn !== previewEpoch) return;
     previewAssetId = id; if (!recovering) previewRecovered = false; previewUrl.value = descriptor.url;
     const expires = Date.parse(descriptor.expiresAt);
     if (Number.isFinite(expires)) previewTimer = setTimeout(() => previewAsset(id, true), Math.max(1000, expires - Date.now() - 60000));
@@ -171,14 +180,21 @@ function restorePreview() {
 }
 function closePreview() { previewEpoch++; clearTimeout(previewTimer); previewAssetId = ''; previewUrl.value = ''; previewResume = null; }
 function previewError() {
+  if (document.hidden || disposed) return;
   if (previewAssetId && !previewRecovered) { previewRecovered = true; previewAsset(previewAssetId, true); }
   else error.value = '视频暂时无法播放，请检查视频内容或链接。';
 }
+function visibility() {
+  if (document.hidden) { previewEpoch++; clearTimeout(previewTimer); previewVideo.value?.pause(); return; }
+  if (previewAssetId) previewAsset(previewAssetId, true);
+}
 onMounted(()=>{if(!props.previewOnly)load();});
-watch(source, closePreview);
-onBeforeUnmount(() => { disposed = true; generation++; pause(); hashTask?.cancel(); clearTimeout(timer); closePreview(); });
+watch(source, () => {closePreview();if(source.value === 'VOD')loadVod();});
+onMounted(()=>{if(source.value === 'VOD')loadVod();document.addEventListener('visibilitychange', visibility);});
+onBeforeUnmount(() => { disposed = true; generation++; pause(); hashTask?.cancel(); clearTimeout(timer); closePreview(); document.removeEventListener('visibilitychange', visibility); });
 </script>
 
 <style scoped>
+.download-setting{display:flex;align-items:center;gap:8px;margin-top:12px}.download-setting input{width:16px;height:16px;flex:none;margin:0}
 .video-source{border:0;margin:16px 0;padding:0;min-width:0}.video-source legend{font-weight:700;margin-bottom:8px}.source-options{display:flex;gap:20px;flex-wrap:wrap}.source-options label{display:flex;align-items:center;gap:6px;margin:0}.source-options input{width:16px;height:16px;margin:0}.preview-button,.upload-actions button,.asset-select button{display:inline-flex;align-items:center;justify-content:center;gap:6px}.preview-button{margin-top:8px}.upload-name{overflow-wrap:anywhere;margin:12px 0 6px}.video-source progress{width:100%;height:12px;accent-color:var(--green)}.upload-status{margin-top:4px}.upload-actions{margin-top:10px;flex-wrap:wrap}.upload-error{color:var(--gcw-legacy-a12d2d, #a12d2d);overflow-wrap:anywhere}.asset-select{display:flex;gap:8px;min-width:0}.asset-select select{flex:1;min-width:0}.asset-select button{padding:8px;flex:none}.media-preview{margin-top:12px}.media-preview video{display:block;width:100%;aspect-ratio:16/9;max-height:320px;background:#111;margin-top:8px}.media-preview .row button{padding:6px;display:flex;align-items:center}.video-source p{font-size:14px}.video-source small{font-size:12px}
 </style>

@@ -22,7 +22,7 @@
 <view class="lessonvideo">
 <button class="ui-button" bindtap="playVideo">
 <ui-icon name="book" tone="white"/>
-<view>{{course.url||course.mediaAssetId?'观看课程':'课程视频待配置'}}</view>
+<view>{{course.url||course.mediaAssetId||course.vodAssetId?'观看课程':'课程视频待配置'}}</view>
 </button>
 </view>
 <view class="ui-p lesson-description">{{course.description}}</view>
@@ -79,7 +79,7 @@
 </view>
 <view wx:if="{{videoMenu}}" class="media-menu" catchtap="noop">
 <block wx:if="{{videoMenu==='main'}}">
-<button id="media-download" class="ui-button media-menu-item" catchtap="downloadVideo">
+<button wx:if="{{videoCanDownload!==false}}" id="media-download" class="ui-button media-menu-item" catchtap="downloadVideo">
 <image class="media-menu-icon" src="/assets/ui/media-download.png"/>
 <text>下载</text>
 </button>

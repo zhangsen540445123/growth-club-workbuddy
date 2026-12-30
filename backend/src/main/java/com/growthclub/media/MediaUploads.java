@@ -32,7 +32,7 @@ public class MediaUploads implements MediaUploadCoordinator {
     if(jdbc.queryForObject("SELECT paused FROM gcw_media_control WHERE id=1",Integer.class)!=0)
       throw new ApiException(503,"media_maintenance","数据恢复期间暂停视频操作，请稍后重试。");
   }
-  void lockControl() {
+  public void lockControl() {
     if(((Number)jdbc.queryForMap("SELECT paused FROM gcw_media_control WHERE id=1 FOR UPDATE").get("paused")).intValue()!=0)
       throw new ApiException(503,"media_maintenance","数据恢复期间暂停视频操作，请稍后重试。");
   }
@@ -161,12 +161,13 @@ public class MediaUploads implements MediaUploadCoordinator {
       jdbc.update("UPDATE gcw_media_uploads SET state='CANCELLED',reserved_bytes=0,updated_at=NOW(3) WHERE id=?",session);
     });return get(owner,session);
   }
-  void checkSpace(String location,long additional){
+  public void checkSpace(String location,long additional){
     var disk=locations.local(location);disk.checkVolume(true);
     try{
       var store=Files.getFileStore(disk.root());long reserve=Math.max(props.getMinFreeBytes(),(long)Math.ceil(store.getTotalSpace()*props.getMinFreeRatio()));
       Long pending=jdbc.queryForObject("SELECT COALESCE(SUM(GREATEST(0,reserved_bytes-stored_bytes-assembly_bytes)),0) FROM gcw_media_uploads WHERE storage_location_id=? AND state IN ('UPLOADING','QUEUED','PROCESSING')",Long.class,location);
-      if(store.getUsableSpace()-Objects.requireNonNull(pending)-additional<reserve)throw new ApiException(507,"media_disk_full","视频存储空间不足，已暂停上传，请联系管理员。");
+      Long imports=jdbc.queryForObject("SELECT COALESCE(SUM(GREATEST(0,reserved_bytes-downloaded_bytes)),0) FROM gcw_video_imports WHERE storage_location_id=? AND cleaned_at IS NULL",Long.class,location);
+      if(store.getUsableSpace()-Objects.requireNonNull(pending)-Objects.requireNonNull(imports)-additional<reserve)throw new ApiException(507,"media_disk_full","视频存储空间不足，已暂停上传，请联系管理员。");
     }catch(IOException e){throw new ApiException(503,"media_mount_unavailable","视频存储目录不可用。");}
   }
   static ApiException invalid(String message){return ApiException.badRequest("invalid_media",message);}

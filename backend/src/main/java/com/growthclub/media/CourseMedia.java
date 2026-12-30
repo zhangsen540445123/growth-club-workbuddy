@@ -23,6 +23,7 @@ public class CourseMedia {
   private final List<MediaDeliveryResolver> deliveries;
   private final SecureRandom random=new SecureRandom();
   @org.springframework.beans.factory.annotation.Autowired private QaMedia qaMedia;
+  @org.springframework.beans.factory.annotation.Autowired private com.growthclub.vod.VodService vod;
   public CourseMedia(JdbcTemplate jdbc,MemberService member,MemberMapper mapper,CurrentIdentityResolver identities,StorageLocations locations,MediaProperties props,MediaUploads uploads){
     this(jdbc,member,mapper,identities,locations,props,uploads,List.of(new ExternalCourseSource(),new UploadedCourseSource()),List.of(new InternalMediaDelivery()));
   }
@@ -46,6 +47,10 @@ public class CourseMedia {
     var resolved=resolve(source,url,asset,published);
     if(resolved.assetId()!=null){var row=asset(resolved.assetId());if(!canEdit(row,SecurityUtils.current()))throw ApiException.forbidden("forbidden","不能使用其他账号尚未关联课程的资源。");}
   }
+  public void validate(String source,String url,String asset,String vodAsset,boolean published){
+    if("VOD".equals(source)){vod.validateCourse(vodAsset);return;}
+    validate(source,url,asset,published);
+  }
   private CourseSourceResolver.Source resolve(String type,String url,String asset,boolean published){
     return sources.stream().filter(source->source.sourceType().equals(type)).findFirst().orElseThrow(()->MediaUploads.invalid("视频来源无效。")).resolve(url,asset,published);
   }
@@ -68,8 +73,9 @@ public class CourseMedia {
   }
   public Map<String,Object> playback(long courseId,boolean download){
     member.requireActiveMember();uploads.available();
-    var courses=jdbc.queryForList("SELECT source_type,media_asset_id,video_url FROM gcw_courses WHERE id=? AND published=1",courseId);
+    var courses=jdbc.queryForList("SELECT source_type,media_asset_id,video_url,vod_asset_id,vod_download_allowed FROM gcw_courses WHERE id=? AND published=1",courseId);
     if(courses.isEmpty())throw ApiException.notFound("course_unpublished","课程尚未发布。");var course=courses.getFirst();
+    if("VOD".equals(course.get("source_type")))return vod.playback(Maps.text(course.get("vod_asset_id")),false,Maps.flag(course.get("vod_download_allowed")),download);
     var resolved=resolve(Maps.text(course.get("source_type")),Maps.text(course.get("video_url")),Maps.text(course.get("media_asset_id")),true);
     if(resolved.externalUrl()!=null)return descriptor(resolved.externalUrl(),null,Maps.text(course.get("source_type")));
     return grant(asset(resolved.assetId()),courseId,download);

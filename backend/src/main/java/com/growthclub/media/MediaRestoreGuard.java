@@ -25,7 +25,7 @@ public class MediaRestoreGuard {
     try{
       tx.executeWithoutResult(status->jdbc.update("UPDATE gcw_media_control SET paused=1,restore_token=?,updated_at=NOW(3) WHERE id=1",token));
       long deadline=System.nanoTime()+java.util.concurrent.TimeUnit.SECONDS.toNanos(20);
-      while(jdbc.queryForObject("SELECT (SELECT COUNT(*) FROM gcw_media_writes WHERE lease_until>NOW(3))+(SELECT COUNT(*) FROM gcw_media_uploads WHERE state='PROCESSING' AND lease_until>NOW(3))",Integer.class)>0){
+      while(jdbc.queryForObject("SELECT (SELECT COUNT(*) FROM gcw_media_writes WHERE lease_until>NOW(3))+(SELECT COUNT(*) FROM gcw_media_uploads WHERE state='PROCESSING' AND lease_until>NOW(3))+(SELECT COUNT(*) FROM gcw_video_imports WHERE lease_until>NOW(3))",Integer.class)>0){
         if(System.nanoTime()>deadline)throw new ApiException(409,"media_busy","上传或合并仍在结束中，请暂停上传后重新恢复备份。");
         Thread.sleep(200);
       }
@@ -46,5 +46,8 @@ public class MediaRestoreGuard {
   public void invalidateRestoredSessions(){
     jdbc.update("DELETE FROM gcw_media_grants");jdbc.update("DELETE FROM gcw_media_writes");
     jdbc.update("UPDATE gcw_media_uploads SET state='INVALIDATED',reserved_bytes=0,lease_token=NULL,lease_until=NULL,cleanup_state='PENDING',cleanup_token=NULL,cleanup_until=NULL,error_code='backup_restored',error_message='备份恢复后原活动任务已作废，请重新上传。' WHERE state IN ('UPLOADING','QUEUED','PROCESSING')");
+    jdbc.update("UPDATE gcw_video_imports SET resume_state=state,state='PAUSED',lease_token=NULL,lease_until=NULL,version=version+1,error_code='backup_restored',error_message='备份恢复后任务已暂停，请核对环境与中转文件后继续。' WHERE state IN ('QUEUED','DOWNLOADING','UPLOADING','TRANSCODING')");
+    jdbc.update("UPDATE gcw_video_imports SET lease_token=NULL,lease_until=NULL");
+    jdbc.update("UPDATE gcw_vod_environment SET operations_paused=1");
   }
 }

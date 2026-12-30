@@ -57,6 +57,28 @@ logging:
     org.flywaydb: info
 
 app:
+  vod:
+    enabled: ${VOD_ENABLED:false}
+    environment: ${VOD_ENVIRONMENT:}
+    region: ${VOD_REGION:cn-shanghai}
+    app-id: ${VOD_APP_ID:app-1000000}
+    access-key-id: ${VOD_ACCESS_KEY_ID:}
+    access-key-secret: ${VOD_ACCESS_KEY_SECRET:}
+    category-id: ${VOD_CATEGORY_ID:}
+    template-group-id: ${VOD_TEMPLATE_GROUP_ID:}
+    output-type: ${VOD_OUTPUT_TYPE:oss}
+    auth-seconds: ${VOD_AUTH_SECONDS:600}
+    callback-url: ${VOD_CALLBACK_URL:}
+    callback-key: ${VOD_CALLBACK_KEY:}
+    staging-max-bytes: ${VOD_STAGING_MAX_BYTES:21474836480}
+    retention-days: ${VOD_RETENTION_DAYS:7}
+    worker-enabled: ${VOD_WORKER_ENABLED:false}
+  tencent-meeting:
+    app-id: ${MEETING_APP_ID:}
+    sdk-id: ${MEETING_SDK_ID:}
+    secret-id: ${MEETING_SECRET_ID:}
+    secret-key: ${MEETING_SECRET_KEY:}
+    operator-id: ${MEETING_OPERATOR_ID:}
   time-manager:
     enabled: ${TIME_MANAGER_ENABLED:false}
     base-url: ${TIME_MANAGER_BASE_URL:}

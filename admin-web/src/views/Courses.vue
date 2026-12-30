@@ -1,5 +1,7 @@
 <template>
-  <div class="card">
+  <nav class="course-sections" aria-label="课程与视频"><button v-for="item in sections" :key="item.id" :class="{ primary: section === item.id }" @click="section = item.id">{{ item.title }}</button></nav>
+  <VodLibrary v-if="section !== 'courses'" :mode="section" @imported="section = 'tasks'" @select="useVod" />
+  <template v-else><div class="card">
     <div class="row between"><h2>全年学习旅程</h2><button class="primary" @click="editCourse(null)">＋ 新建课程与作业</button></div>
     <div class="row" style="margin:20px 0"><button v-for="n in 12" :key="n" :class="{primary:month===n}" @click="month=n">{{n}}月</button></div>
     <div class="row"><input v-model="monthTitle" class="grow" placeholder="本月主题"/><button @click="saveMonth">保存月主题</button></div>
@@ -11,6 +13,7 @@
       </table>
     </div>
   </div>
+  </template>
   <div v-if="modal" class="drawer-mask" @click.self="close"><div class="drawer">
     <div class="row between"><h2>配置课程与作业</h2><button :disabled="saving" @click="close">关闭</button></div>
     <label>课程名称</label><input v-model="modal.title"/>
@@ -27,15 +30,19 @@
 import {ref,computed,watch} from 'vue';
 import api from '../api';
 import CourseVideo from '../components/CourseVideo.vue';
+import VodLibrary from '../components/VodLibrary.vue';
+const sections=[{id:'courses',title:'课程与作业'},{id:'recordings',title:'腾讯会议录像'},{id:'tasks',title:'导入任务'},{id:'assets',title:'VOD 视频资源'}];
+const section=ref('courses');
 const props=defineProps({state:{type:Object,default:()=>({})},viewYear:Number});
 const emit=defineEmits(['refresh']);
 const month=ref(props.state?.meta?.currentMonth||new Date().getMonth()+1),monthTitle=ref(''),modal=ref(null),saving=ref(false),video=ref({});
 const courses=computed(()=>(props.state.courses||[]).filter(c=>Number(c.year)===Number(props.viewYear)&&Number(c.month)===month.value));
 watch(()=>[props.state,props.viewYear,month.value],()=>{monthTitle.value=(props.state.monthThemes||[]).find(m=>Number(m.year)===Number(props.viewYear)&&Number(m.month)===month.value)?.title||'';},{immediate:true});
 function editCourse(c){
-  video.value={sourceType:c?.sourceType||'EXTERNAL',url:c?.url||c?.videoUrl||'',mediaAssetId:c?.mediaAssetId||null};
+  video.value={sourceType:c?.sourceType||'EXTERNAL',url:c?.url||c?.videoUrl||'',mediaAssetId:c?.mediaAssetId||null,vodAssetId:c?.vodAssetId||null,vodDownloadAllowed:!!c?.vodDownloadAllowed};
   modal.value=c?{...c,sort_order:c.sort_order??c.sortOrder??0}:{title:'',year:props.viewYear,month:month.value,description:'',assignment:'',sort_order:0};
 }
+function useVod(asset){editCourse(null);video.value={sourceType:'VOD',vodAssetId:asset.id,vodDownloadAllowed:false};}
 function close(){if(!saving.value)modal.value=null;}
 async function save(published){
   if(saving.value)return;saving.value=true;
@@ -45,3 +52,4 @@ async function save(published){
 async function toggle(c){try{await api.post('/admin/courses/'+c.id+'/publish',{published:!c.published});emit('refresh');}catch(e){alert(e.message);}}
 async function saveMonth(){try{await api.post('/admin/month-themes',{year:props.viewYear,month:month.value,title:monthTitle.value,published:true});emit('refresh');}catch(e){alert(e.message);}}
 </script>
+<style scoped>.course-sections{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}.course-sections button{min-height:40px}@media(max-width:600px){.course-sections{display:grid;grid-template-columns:1fr 1fr}.course-sections button{padding:10px 6px;font-size:13px}}</style>
