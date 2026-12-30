@@ -94,7 +94,9 @@ RAM 最少需要：`vod:GetCategories`、`vod:GetTranscodeTemplateGroup`、`vod:
 | `/admin/vod/assets/{id}` | DELETE | 仅本环境未引用资源，先校验云端归属 |
 | `/vod/callback` | POST | 可选 VOD HTTP 回调，独立验证签名、时间及重复事件 |
 
-回调和状态查询共同工作，不能删除轮询兜底。`VOD_CALLBACK_URL` 与 `VOD_CALLBACK_KEY` 必须同时配置或同时留空；配置地址必须是完整 HTTPS URL。云端开启 HTTP 回调鉴权，AuthKey 与本地 Key 一致。视频导入时在 `UserData.MessageCallback` 绑定本环境地址，测试和生产各自接收属于本环境的视频事件，不互相转发。共享应用的全局回调配置以及历史视频绑定需另行核对，本功能不会自动修改云配置或补绑历史视频。
+回调和状态查询共同工作，不能删除轮询兜底。`VOD_CALLBACK_URL` 与 `VOD_CALLBACK_KEY` 必须同时配置或同时留空；配置地址必须是完整 HTTPS URL。云端开启 HTTP 回调鉴权，AuthKey 与本地 Key 一致。视频导入时在 `UserData.MessageCallback` 绑定本环境地址，上传和转码事件按视频地址进入对应环境，不互相转发。共享应用的全局回调配置以及历史视频绑定需另行核对，本功能不会自动修改云配置或补绑历史视频。
+
+**删除事件不能只依赖逐视频回调地址。** 阿里云说明源媒体删除后不再保留其自定义回调地址，后续事件使用全局地址；生产实测中，`DeleteMediaComplete` 在全局地址仍为测试时未进入生产，切换全局地址为生产后正常收到。共享应用的全局默认回调应指向生产，鉴权密钥与接收服务一致；测试环境仍保留自己的逐视频地址，删除事件未进入测试时由资源核验兜底。云端明确不存在仍需两次核验且间隔至少 30 秒，不能删除轮询或将网络错误当成云端删除。参考[阿里云多回调地址说明](https://help.aliyun.com/zh/vod/use-cases/specify-multiple-callback-urls)。
 
 ### 回调与云端删除
 
