@@ -39,7 +39,7 @@ const month=ref(props.state?.meta?.currentMonth||new Date().getMonth()+1),monthT
 const courses=computed(()=>(props.state.courses||[]).filter(c=>Number(c.year)===Number(props.viewYear)&&Number(c.month)===month.value));
 watch(()=>[props.state,props.viewYear,month.value],()=>{monthTitle.value=(props.state.monthThemes||[]).find(m=>Number(m.year)===Number(props.viewYear)&&Number(m.month)===month.value)?.title||'';},{immediate:true});
 function editCourse(c){
-  video.value={sourceType:c?.sourceType||'EXTERNAL',url:c?.url||c?.videoUrl||'',mediaAssetId:c?.mediaAssetId||null,vodAssetId:c?.vodAssetId||null,vodDownloadAllowed:!!c?.vodDownloadAllowed};
+  video.value={sourceType:c?.sourceType||'EXTERNAL',url:c?.url||c?.videoUrl||'',mediaAssetId:c?.mediaAssetId||null,vodAssetId:c?.vodAssetId||null,vodDownloadAllowed:!!c?.vodDownloadAllowed,videoUnavailableReason:c?.videoUnavailableReason||''};
   modal.value=c?{...c,sort_order:c.sort_order??c.sortOrder??0}:{title:'',year:props.viewYear,month:month.value,description:'',assignment:'',sort_order:0};
 }
 function useVod(asset){editCourse(null);video.value={sourceType:'VOD',vodAssetId:asset.id,vodDownloadAllowed:false};}

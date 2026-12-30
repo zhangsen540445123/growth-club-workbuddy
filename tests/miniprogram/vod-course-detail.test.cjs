@@ -30,3 +30,23 @@ test('page hide invalidates a pending renewal and clears timers',async()=>{
   const f=pageFixture();f.page.playVideo();await f.flush();let finish;f.setResponse(()=>new Promise(r=>finish=r));f.page.refreshVideoAddress(false);await f.flush();f.page.onHide();finish({url:'https://media.example/stale.mp4',expiresAt:new Date(Date.now()+600000).toISOString()});await f.flush();
   assert.notEqual(f.page.data.videoUrl,'https://media.example/stale.mp4');assert.equal(f.timers.size,0);
 });
+
+test('unavailable course blocks playback and download without network calls',async()=>{
+  const f=pageFixture();f.page.data.course.videoAvailable=false;f.page.playVideo();f.page.downloadVideo();await f.flush();
+  assert.equal(f.plays.length,0);assert.equal(f.page.data.videoShow,false);assert.equal(f.timers.size,0);
+});
+
+test('stable unavailable error on opening keeps course and stops retries',async()=>{
+  const f=pageFixture();f.setResponse(()=>{throw Object.assign(new Error('视频暂不可用'),{code:'vod_video_unavailable',status:410});});
+  f.page.playVideo();await f.flush();assert.equal(f.page.data.course.id,7);assert.equal(f.page.data.course.videoAvailable,false);
+  assert.equal(f.page.data.videoShow,false);assert.equal(f.page.videoOpening,false);assert.equal(f.timers.size,0);assert.equal(f.requests.length,0);
+  f.page.playVideo();f.page.videoError();await f.flush();assert.equal(f.plays.length,1);
+});
+
+test('unavailable renewal closes player and removes every animation or renewal timer',async()=>{
+  const f=pageFixture();f.page.playVideo();await f.flush();
+  f.setResponse(()=>{throw Object.assign(new Error('视频暂不可用'),{code:'vod_video_unavailable',status:503});});
+  await f.page.refreshVideoAddress(false);await f.flush();
+  assert.equal(f.page.data.videoShow,false);assert.equal(f.page.data.videoUrl,'');assert.equal(f.page.data.course.videoAvailable,false);assert.equal(f.timers.size,0);
+  await f.page.refreshVideoAddress(true);assert.equal(f.plays.length,2);
+});

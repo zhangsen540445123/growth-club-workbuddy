@@ -54,14 +54,20 @@ public class AliyunVodCloud implements VodCloud {
       return json.readTree(client.getCommonResponse(request).getData());
     }catch(ClientException e){
       String code=e.getErrCode()==null?"Unknown":e.getErrCode();
-      if(action.equals("GetVideoInfo")&&Set.of("InvalidVideo.NotFound","InvalidVideoId.NotFound","InvalidReferenceMediaInfo.NotFound").contains(code))return json.createObjectNode();
+      if(action.equals("GetVideoInfo")&&Set.of("InvalidVideo.NotFound","InvalidVideoId.NotFound","InvalidReferenceMediaInfo.NotFound").contains(code))return com.fasterxml.jackson.databind.node.MissingNode.getInstance();
       boolean denied=code.contains("Forbidden")||code.contains("AccessKey")||code.contains("Signature")||code.contains("Unauthorized");
       throw new com.growthclub.common.ApiException(denied?503:502,denied?"vod_auth_failed":"vod_api_failed",
           denied?"VOD 凭据或调用权限不可用，请管理员检查配置。":"VOD 服务暂时不可用，请稍后重试。");
     }catch(IOException e){throw VodErrors.unavailable("vod_response_invalid","VOD 返回内容无法识别。");}
     finally{client.shutdown();}
   }
-  @Override public JsonNode info(String id,String reference){return call("GetVideoInfo",id==null||id.isBlank()?Map.of("ReferenceId",reference):Map.of("VideoId",id)).path("Video");}
+  @Override public JsonNode info(String id,String reference){
+    var result=call("GetVideoInfo",id==null||id.isBlank()?Map.of("ReferenceId",reference):Map.of("VideoId",id));
+    if(result.isMissingNode())return result;
+    var video=result.path("Video");
+    if(!video.isObject()||video.path("VideoId").asText().isBlank())throw VodErrors.unavailable("vod_response_invalid","VOD 返回内容无法识别。");
+    return video;
+  }
   @Override public Ticket create(String reference,String title,long size){
     var data=new LinkedHashMap<String,String>();
     data.put("AppId",props.appId());data.put("ReferenceId",reference);data.put("FileName",reference+".mp4");

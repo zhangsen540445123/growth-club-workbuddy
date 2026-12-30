@@ -103,12 +103,19 @@ class AvatarAndBackupTest {
     var tables=new HashMap<String,Object>();
     for(String t:List.of("gcw_vod_environment","gcw_vod_assets","gcw_video_imports","gcw_vod_parts","gcw_vod_events"))tables.put(t,List.of());
     tables.put("gcw_vod_environment",List.of(Map.of("environment","test","app_id","app-1000000")));
-    tables.put("gcw_vod_assets",List.of(Map.of("id","asset","environment","test","app_id","app-1000000")));
+    tables.put("gcw_vod_assets",List.of(Map.of("id","asset","environment","test","app_id","app-1000000","state","READY")));
     assertThrows(ApiException.class,()->org.springframework.test.util.ReflectionTestUtils.invokeMethod(service,"validateVodBackup",tables,true));
     tables.put("gcw_video_imports",List.of(Map.of("id","job","asset_id","asset","environment","prod","reference_id","growth-prod-asset")));
     assertThrows(ApiException.class,()->org.springframework.test.util.ReflectionTestUtils.invokeMethod(service,"validateVodBackup",tables,true));
     tables.put("gcw_video_imports",List.of(Map.of("id","job","asset_id","asset","environment","test","reference_id","growth-test-asset")));
     assertDoesNotThrow(()->org.springframework.test.util.ReflectionTestUtils.invokeMethod(service,"validateVodBackup",tables,true));
+    for(String state:List.of("UNAVAILABLE","CLOUD_DELETED")){
+      tables.put("gcw_vod_assets",List.of(Map.of("id","asset","environment","test","app_id","app-1000000","state",state)));
+      assertDoesNotThrow(()->org.springframework.test.util.ReflectionTestUtils.invokeMethod(service,"validateVodBackup",tables,true));
+    }
+    tables.put("gcw_vod_assets",List.of(Map.of("id","asset","environment","test","app_id","app-1000000","state","invalid")));
+    assertThrows(ApiException.class,()->org.springframework.test.util.ReflectionTestUtils.invokeMethod(service,"validateVodBackup",tables,true));
+    tables.put("gcw_vod_assets",List.of(Map.of("id","asset","environment","test","app_id","app-1000000","state","READY")));
     tables.put("gcw_vod_events",List.of(Map.of("video_id","foreign-video","environment","prod")));
     assertThrows(ApiException.class,()->org.springframework.test.util.ReflectionTestUtils.invokeMethod(service,"validateVodBackup",tables,true));
   }

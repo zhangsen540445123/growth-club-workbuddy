@@ -14,7 +14,8 @@
     </template>
     <template v-else-if="source === 'VOD'">
       <label for="course-vod-asset">已就绪的 VOD 视频</label>
-      <div class="asset-select"><select id="course-vod-asset" v-model="vodAssetId"><option value="">请选择视频</option><option v-if="vodAssetId && !vodAssets.some(a => a.id === vodAssetId)" :value="vodAssetId">当前课程 VOD 视频</option><option v-for="asset in vodAssets" :key="asset.id" :value="asset.id">{{ asset.name }}</option></select><button v-if="vodAssetId" type="button" title="预览 VOD 视频" aria-label="预览 VOD 视频" @click="previewAsset(vodAssetId)"><Eye :size="18" /></button><button type="button" title="刷新 VOD 视频" aria-label="刷新 VOD 视频" @click="loadVod"><RefreshCw :size="18" /></button></div>
+      <div class="asset-select"><select id="course-vod-asset" v-model="vodAssetId"><option value="">请选择视频</option><option v-if="vodAssetId && !vodAssets.some(a => a.id === vodAssetId)" :value="vodAssetId" :disabled="selectedUnavailable">{{ selectedUnavailable ? '当前课程视频（暂不可用）' : '当前课程 VOD 视频' }}</option><option v-for="asset in vodAssets" :key="asset.id" :value="asset.id">{{ asset.name }}</option></select><button v-if="vodAssetId && !selectedUnavailable" type="button" title="预览 VOD 视频" aria-label="预览 VOD 视频" @click="previewAsset(vodAssetId)"><Eye :size="18" /></button><button type="button" title="刷新 VOD 视频" aria-label="刷新 VOD 视频" @click="loadVod"><RefreshCw :size="18" /></button></div>
+      <p v-if="selectedUnavailable" role="status" class="upload-error">{{ initialUnavailableReason || '当前视频暂不可用，请选择已就绪的视频替换。' }}</p>
       <label class="download-setting"><input v-model="vodDownloadAllowed" type="checkbox" />允许会员下载此课程视频</label>
     </template>
     <template v-else>
@@ -69,6 +70,9 @@ const source = ref(props.modelValue.sourceType || 'EXTERNAL');
 const url = ref(props.modelValue.url || '');
 const assetId = ref(props.modelValue.mediaAssetId || '');
 const vodAssetId = ref(props.modelValue.vodAssetId || ''), vodAssets = ref([]), vodDownloadAllowed = ref(!!props.modelValue.vodDownloadAllowed);
+const initialUnavailableReason = props.modelValue.videoUnavailableReason || '';
+const vodLoaded = ref(false);
+const selectedUnavailable = computed(() => !!vodAssetId.value && vodLoaded.value && !vodAssets.value.some(a => a.id === vodAssetId.value));
 const assets = ref([]), tasks = ref([]), session = ref(null), selectedFile = ref(null);
 const hashing = ref(false), hashProgress = ref(0), running = ref(false), paused = ref(false), error = ref(''), previewUrl = ref('');
 const labels = { UPLOADING: '待上传', QUEUED: '等待处理', PROCESSING: '正在合并校验', READY: '已就绪', FAILED: '处理失败', CANCELLED: '已取消', EXPIRED: '已过期', INVALIDATED: '任务已作废' };
@@ -78,7 +82,7 @@ let runner, hashTask, timer, previewTimer, previewResume, disposed = false, gene
 watch([source, url, assetId, vodAssetId, vodDownloadAllowed], () => {
   emit('update:modelValue', { sourceType: source.value, url: source.value === 'EXTERNAL' ? url.value.trim() : '', mediaAssetId: source.value === 'UPLOAD' ? assetId.value || null : null, vodAssetId: source.value === 'VOD' ? vodAssetId.value || null : null, vodDownloadAllowed: source.value === 'VOD' && vodDownloadAllowed.value });
 });
-async function loadVod(){if(endpoint !== '/admin/media')return;try{let page=1,result,list=[];do{result=await api.get('/admin/vod/assets',{params:{ready:true,page}});list.push(...result.items);page++;}while(list.length<result.total && page<=50);if(!disposed)vodAssets.value=list;}catch(e){if(!disposed)error.value=e.message;}}
+async function loadVod(){if(endpoint !== '/admin/media')return;try{let page=1,result,list=[];do{result=await api.get('/admin/vod/assets',{params:{ready:true,page}});list.push(...result.items);page++;}while(list.length<result.total && page<=50);if(!disposed){vodAssets.value=list;vodLoaded.value=true;}}catch(e){if(!disposed)error.value=e.message;}}
 const unfinished = computed(() => tasks.value.filter(task => ['UPLOADING', 'QUEUED', 'PROCESSING'].includes(task.state)));
 const uploadedBytes = computed(() => session.value?.uploadedBytes ?? session.value?.parts?.reduce((n, part) => n + part.size, 0) ?? 0);
 const uploadPercent = computed(() => session.value ? Math.min(100, Math.floor(uploadedBytes.value / session.value.size * 100)) : 0);
@@ -171,7 +175,7 @@ async function previewAsset(id, recovering = false) {
     previewAssetId = id; if (!recovering) previewRecovered = false; previewUrl.value = descriptor.url;
     const expires = Date.parse(descriptor.expiresAt);
     if (Number.isFinite(expires)) previewTimer = setTimeout(() => previewAsset(id, true), Math.max(1000, expires - Date.now() - 60000));
-  } catch (e) { if (!disposed && turn === previewEpoch) error.value = e.message; }
+  } catch (e) { if (!disposed && turn === previewEpoch) { if(e.code === 'vod_video_unavailable' || e.errorCode === 'vod_video_unavailable'){closePreview();loadVod();} error.value = e.message; } }
 }
 function restorePreview() {
   if (!previewResume || !previewVideo.value) return;

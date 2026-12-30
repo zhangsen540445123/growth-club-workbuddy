@@ -177,11 +177,12 @@ public class VodWorker {
   }
   private void transcoding(Map<String,Object> job){
     jdbc.update("UPDATE gcw_video_imports SET processing_started_at=COALESCE(processing_started_at,NOW(3)) WHERE id=? AND lease_token=?",job.get("id"),job.get("lease_token"));change(job,"TRANSCODING",15);
+    jdbc.update("UPDATE gcw_video_imports SET next_attempt_at=NOW(3) WHERE id=? AND lease_token=? AND transcode_completed_at IS NOT NULL",job.get("id"),job.get("lease_token"));
   }
   private void poll(Map<String,Object> job,Runnable heartbeat)throws Exception{
     var info=cloud.info(Maps.text(job.get("video_id")),null);service.verifyCloud(job,info);
     String status=info.path("Status").asText();
-    if(Set.of("UploadFail","TranscodeFail","Blocked").contains(status))throw VodErrors.conflict("VOD 上传或转码失败，请检查云端资源及模板后重试。");
+    if(Set.of("UploadFail","Blocked").contains(status))throw VodErrors.conflict("VOD 上传失败或资源已被屏蔽，请检查云端资源后重试。");
     if("Normal".equals(status)){
       var variants=cloud.playback(Maps.text(job.get("video_id")));
       var mp4=variants.stream().filter(v->v.format().equals("mp4")).findFirst();var hls=variants.stream().filter(v->v.format().equals("m3u8")).findFirst();
@@ -190,9 +191,17 @@ public class VodWorker {
         tx.executeWithoutResult(txStatus->{
           uploads.lockControl();environment.check();
           if(jdbc.update("UPDATE gcw_video_imports SET state='READY',ready_at=NOW(3),version=version+1,retry_count=0,error_code=NULL,error_message=NULL,updated_at=NOW(3) WHERE id=? AND lease_token=? AND state='TRANSCODING'",job.get("id"),job.get("lease_token"))!=1)throw new Stopped();
-          jdbc.update("UPDATE gcw_vod_assets SET state='READY',updated_at=NOW(3) WHERE id=? AND environment=?",job.get("asset_id"),props.environment());
+          if(jdbc.update("UPDATE gcw_vod_assets SET state='READY',unavailable_reason=NULL,cloud_checked_at=NOW(3),next_check_at=TIMESTAMPADD(SECOND,300,NOW(3)),check_version=check_version+1,updated_at=NOW(3) WHERE id=? AND environment=? AND state='IMPORTING'",job.get("asset_id"),props.environment())!=1)throw new Stopped();
         });return;
       }
+    }
+    if(Set.of("Normal","TranscodeFail").contains(status))jdbc.update("UPDATE gcw_video_imports SET transcode_completed_at=COALESCE(transcode_completed_at,NOW(3)) WHERE id=? AND lease_token=?",job.get("id"),job.get("lease_token"));
+    var terminal=jdbc.queryForMap("SELECT transcode_completed_at,transcode_verified_attempts FROM gcw_video_imports WHERE id=?",job.get("id"));
+    if(terminal.get("transcode_completed_at")!=null){
+      int attempts=Maps.integer(terminal.get("transcode_verified_attempts"),0);
+      if(attempts>=3)throw new com.growthclub.common.ApiException(409,"vod_transcode_incomplete","转码已结束，但缺少可播放的 MP4 / HLS 输出，请检查模板后重试。");
+      jdbc.update("UPDATE gcw_video_imports SET transcode_verified_attempts=transcode_verified_attempts+1 WHERE id=? AND lease_token=?",job.get("id"),job.get("lease_token"));
+      change(job,"TRANSCODING",new int[]{5,30,120}[attempts]);return;
     }
     Long elapsed=jdbc.queryForObject("SELECT TIMESTAMPDIFF(SECOND,processing_started_at,NOW(3)) FROM gcw_video_imports WHERE id=?",Long.class,job.get("id"));
     if(elapsed!=null&&elapsed>86400)throw VodErrors.conflict("转码等待超过 24 小时，请检查云端任务后手动重试。");

@@ -39,6 +39,12 @@ public class VodEnvironment {
     validateSettings();
   }
   public void validateSettings(){
+    boolean callbackUrl=!props.callbackUrl().isBlank(),callbackKey=!props.callbackKey().isBlank();
+    if(callbackUrl!=callbackKey)throw VodErrors.unavailable("vod_config_invalid","VOD 回调地址和密钥必须同时配置或同时留空。");
+    if(callbackUrl){
+      try{var uri=java.net.URI.create(props.callbackUrl());if(!"https".equalsIgnoreCase(uri.getScheme())||uri.getHost()==null||uri.getUserInfo()!=null||uri.getFragment()!=null)throw new IllegalArgumentException();}
+      catch(IllegalArgumentException error){throw VodErrors.unavailable("vod_config_invalid","VOD 回调地址必须是完整的 HTTPS 地址。");}
+    }
     if(!props.enabled()||!Set.of("test","prod").contains(props.environment())||props.appId().isBlank()
         ||!props.categoryId().matches("[1-9][0-9]*")||!props.templateGroupId().matches("[a-fA-F0-9]{32}")||props.authSeconds()<60||props.authSeconds()>3600
         ||!Set.of("oss","cdn").contains(props.outputType())||props.stagingMaxBytes()<=0||props.retentionDays()<1)

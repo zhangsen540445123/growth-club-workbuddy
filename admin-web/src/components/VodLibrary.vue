@@ -13,17 +13,18 @@
             <button v-if="mode === 'recordings'" :disabled="working" @click="showFiles(item)"><FolderOpen :size="16" />选择录制文件</button>
             <template v-if="mode === 'tasks'">
               <button v-if="activeStates.includes(item.state)" :disabled="working" @click="act(item, 'pause')"><Pause :size="16" />暂停</button>
-              <button v-if="['PAUSED','FAILED'].includes(item.state) && !item.cleanedAt" :disabled="working" @click="act(item, 'resume')"><Play :size="16" />继续</button>
-              <button v-if="!['READY','CANCELLED'].includes(item.state)" :disabled="working" @click="act(item, 'cancel')"><X :size="16" />取消</button>
+              <button v-if="['PAUSED','FAILED'].includes(item.state) && !item.cleanedAt && item.assetState !== 'CLOUD_DELETED'" :disabled="working" @click="act(item, 'resume')"><Play :size="16" />继续</button>
+              <button v-if="!['READY','CANCELLED'].includes(item.state) && item.assetState !== 'CLOUD_DELETED'" :disabled="working" @click="act(item, 'cancel')"><X :size="16" />取消</button>
               <button v-if="['READY','FAILED'].includes(item.state) && item.transcriptState === 'FAILED'" :disabled="working" @click="act(item, 'retry-transcript')"><RefreshCw :size="16" />重试 TXT</button>
             </template>
             <template v-if="mode === 'assets'">
               <button v-if="item.state === 'READY'" :disabled="working" @click="preview(item)"><Eye :size="16" />预览</button>
               <button v-if="item.state === 'READY'" @click="$emit('select', item)"><Link :size="16" />用于新课程</button>
               <button v-if="item.transcriptState === 'READY'" :disabled="working" @click="showTranscript(item)"><FileText :size="16" />内部 TXT</button>
-              <button v-if="['READY','FAILED','CANCELLED','DELETING'].includes(item.state)" :disabled="working || item.courseCount > 0" @click="remove(item)"><Trash2 :size="16" />删除</button>
+              <button v-if="['READY','FAILED','CANCELLED','DELETING','UNAVAILABLE','CLOUD_DELETED'].includes(item.state)" :disabled="working || item.courseCount > 0" @click="remove(item)"><Trash2 :size="16" />删除</button>
             </template>
           </div>
+          <p v-if="mode === 'assets' && item.unavailableReason" class="vod-error" role="status">{{ item.unavailableReason }}</p>
         </article>
         <p v-if="!items.length && !loading" class="empty">{{ mode === 'recordings' ? '此时间范围内暂无可用录像' : mode === 'tasks' ? '暂无导入任务' : '暂无本环境的 VOD 视频资源' }}</p>
       </div>
@@ -44,6 +45,7 @@ const emit = defineEmits(['select', 'imported']);
 const titles = { recordings: '腾讯会议录像', tasks: '导入任务', assets: 'VOD 视频资源' };
 const labels = { '1': '录制中', '2': '转码中', '3': '录制完成', QUEUED: '等待下载', DOWNLOADING: '下载到服务器', UPLOADING: '上传 VOD', TRANSCODING: '等待转码', READY: '已就绪', PAUSED: '已暂停', FAILED: '待处理', CANCELLED: '已取消', IMPORTING: '导入中', DELETING: '删除待完成' };
 const transcriptLabels = { READY: 'TXT 已保存', FAILED: 'TXT 获取失败', ABSENT: '无 TXT', PENDING: 'TXT 待处理' };
+labels.CLOUD_DELETED = '云端已删除'; labels.UNAVAILABLE = '视频暂不可用';
 const activeStates = ['QUEUED', 'DOWNLOADING', 'UPLOADING', 'TRANSCODING'];
 const config = ref({}), items = ref([]), page = ref(1), total = ref(0), error = ref(''), loading = ref(false), working = ref(false);
 const dateFormat = new Intl.DateTimeFormat('en', { timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit' });
@@ -80,7 +82,7 @@ async function preview(item, renew = false) {
   const turn = ++previewEpoch; clearTimeout(previewTimer); error.value = '';
   if (renew && video.value) resumeState = { position: video.value.currentTime, rate: video.value.playbackRate, playing: !video.value.paused };
   else { resumeState = null; recovered = false; }
-  try { const result = await api.post('/admin/vod/assets/' + item.id + '/playback'); if (disposed || document.hidden || turn !== previewEpoch) return; previewItem.value = item; previewUrl.value = result.url; const expires = Date.parse(result.expiresAt); if (Number.isFinite(expires)) previewTimer = setTimeout(() => preview(item, true), Math.max(1000, expires - Date.now() - 60000)); } catch (e) { if (!disposed && turn === previewEpoch) error.value = e.message; }
+  try { const result = await api.post('/admin/vod/assets/' + item.id + '/playback'); if (disposed || document.hidden || turn !== previewEpoch) return; previewItem.value = item; previewUrl.value = result.url; const expires = Date.parse(result.expiresAt); if (Number.isFinite(expires)) previewTimer = setTimeout(() => preview(item, true), Math.max(1000, expires - Date.now() - 60000)); } catch (e) { if (!disposed && turn === previewEpoch) { if(e.code === 'vod_video_unavailable' || e.errorCode === 'vod_video_unavailable'){closePreview();load();} error.value = e.message; } }
 }
 function restorePreview() { if (!resumeState || !video.value) return; const r = resumeState; resumeState = null; video.value.currentTime = r.position; video.value.playbackRate = r.rate; if (r.playing) video.value.play().catch(() => {}); }
 function previewError() { if (document.hidden || disposed) return; if (!recovered && previewItem.value) { recovered = true; preview(previewItem.value, true); } else error.value = '视频暂时无法播放，请稍后重试。'; }

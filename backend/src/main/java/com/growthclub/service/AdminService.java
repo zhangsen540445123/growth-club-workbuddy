@@ -80,10 +80,10 @@ public class AdminService {
 
   private List<Map<String,Object>> courses(boolean assistant) {
     List<Map<String,Object>> out=new ArrayList<>();
-    for (Map<String,Object> c: assistant?mapper.listPublishedCourses():allCourses()) { Map<String,Object> x=Maps.camelMap(c); x.put("url","UPLOAD".equals(x.get("sourceType"))?"":x.get("videoUrl")); x.put("sort_order",x.get("sortOrder")); out.add(x); }
+    for (Map<String,Object> c: assistant?mapper.listPublishedCourses():allCourses()) { Map<String,Object> x=Maps.camelMap(c); x.put("url","UPLOAD".equals(x.get("sourceType"))?"":x.get("videoUrl")); x.put("videoAvailable",Maps.flag(x.get("videoAvailable"))); x.put("sort_order",x.get("sortOrder")); out.add(x); }
     return out;
   }
-  private List<Map<String,Object>> allCourses() { return jdbc.queryForList("SELECT id,year,month,title,description,assignment,video_url,source_type,media_asset_id,vod_asset_id,vod_download_allowed,sort_order,published,published_at,created_by,created_at,updated_at FROM gcw_courses ORDER BY year,month,sort_order,id"); }
+  private List<Map<String,Object>> allCourses() { return jdbc.queryForList("SELECT c.id,c.year,c.month,c.title,c.description,c.assignment,c.video_url,c.source_type,c.media_asset_id,c.vod_asset_id,c.vod_download_allowed,c.sort_order,c.published,c.published_at,c.created_by,c.created_at,c.updated_at,CASE WHEN c.source_type<>'VOD' THEN 1 WHEN a.state='READY' THEN 1 ELSE 0 END AS video_available,a.unavailable_reason AS video_unavailable_reason FROM gcw_courses c LEFT JOIN gcw_vod_assets a ON a.id=c.vod_asset_id ORDER BY c.year,c.month,c.sort_order,c.id"); }
   private List<Map<String,Object>> allQuestions() {
     List<Map<String,Object>> out=new ArrayList<>();
     for (Map<String,Object> q: mapper.listAllQuestions()) out.add(Maps.map("id",q.get("id"),"name",Maps.keep(q.get("authorName"),"会员"),"body",q.get("body"),"public","public".equals(q.get("visibility")),"status",q.get("status"),"answers",answers(Maps.longValue(q.get("id"))),"createdAt",Maps.dateValue(q.get("createdAt"))));
@@ -590,7 +590,7 @@ public class AdminService {
       throw ApiException.badRequest("vod_environment_mismatch","备份中的 VOD 环境与当前配置不一致，恢复已停止。");
     for(var value:assets)if(!(value instanceof Map<?,?> a)||!vodProperties.environment().equals(a.get("environment"))||!vodProperties.appId().equals(a.get("app_id")))throw ApiException.badRequest("vod_environment_mismatch","备份中含有其他环境的视频资源。");
     var assetIds=new HashSet<String>();var importIds=new HashSet<String>();var importedAssets=new HashSet<String>();var videoIds=new HashSet<String>();
-    for(var value:assets){var a=(Map<?,?>)value;if(!assetIds.add(Maps.text(a.get("id"))))throw ApiException.badRequest("vod_backup_invalid","VOD 备份含有重复资源。");if(a.get("video_id")!=null)videoIds.add(Maps.text(a.get("video_id")));}
+    for(var value:assets){var a=(Map<?,?>)value;if(!assetIds.add(Maps.text(a.get("id")))||!Set.of("IMPORTING","READY","FAILED","CANCELLED","DELETING","DELETED","CLOUD_DELETED","UNAVAILABLE").contains(Maps.text(a.get("state"))))throw ApiException.badRequest("vod_backup_invalid","VOD 备份含有重复资源或无效状态。");if(a.get("video_id")!=null)videoIds.add(Maps.text(a.get("video_id")));}
     for(var value:(List<?>)tables.get("gcw_video_imports")){
       if(!(value instanceof Map<?,?> item)||!vodProperties.environment().equals(item.get("environment"))||!assetIds.contains(Maps.text(item.get("asset_id")))
           ||!importIds.add(Maps.text(item.get("id")))||!importedAssets.add(Maps.text(item.get("asset_id")))

@@ -20,7 +20,11 @@
 </view>
 <view class="card">
 <view class="lessonvideo">
-<button class="ui-button" bindtap="playVideo">
+<view wx:if="{{course.sourceType==='VOD'&&course.videoAvailable===false}}" class="video-unavailable" role="status">
+<ui-icon name="book" tone="white"/>
+<text>视频暂不可用</text>
+</view>
+<button wx:else class="ui-button" bindtap="playVideo">
 <ui-icon name="book" tone="white"/>
 <view>{{course.url||course.mediaAssetId||course.vodAssetId?'观看课程':'课程视频待配置'}}</view>
 </button>

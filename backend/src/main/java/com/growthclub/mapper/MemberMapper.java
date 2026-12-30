@@ -32,7 +32,7 @@ public interface MemberMapper {
   @Select("SELECT * FROM gcw_month_themes WHERE year=#{year} AND month=#{month}")
   Map<String,Object> findMonthTheme(@Param("year") int year, @Param("month") int month);
 
-  @Select("SELECT id, year, month, title, description, assignment, video_url, source_type, media_asset_id, vod_asset_id, vod_download_allowed, sort_order, published, published_at, created_at, updated_at FROM gcw_courses WHERE published=1 ORDER BY sort_order,id")
+  @Select("SELECT c.id,c.year,c.month,c.title,c.description,c.assignment,c.video_url,c.source_type,c.media_asset_id,c.vod_asset_id,c.vod_download_allowed,c.sort_order,c.published,c.published_at,c.created_at,c.updated_at,CASE WHEN c.source_type<>'VOD' THEN 1 WHEN a.state='READY' THEN 1 ELSE 0 END AS video_available,a.unavailable_reason AS video_unavailable_reason FROM gcw_courses c LEFT JOIN gcw_vod_assets a ON a.id=c.vod_asset_id WHERE c.published=1 ORDER BY c.sort_order,c.id")
   List<Map<String,Object>> listPublishedCourses();
   @Select("SELECT id, year, month, title, description, assignment, video_url, source_type, media_asset_id, vod_asset_id, vod_download_allowed, sort_order, published FROM gcw_courses WHERE id=#{id}")
   Map<String,Object> findCourse(@Param("id") long id);

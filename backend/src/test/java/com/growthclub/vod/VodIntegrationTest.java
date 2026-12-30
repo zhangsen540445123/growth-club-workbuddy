@@ -28,6 +28,7 @@ class VodIntegrationTest {
   static JdbcTemplate jdbc;static DataSourceTransactionManager manager;static final ObjectMapper JSON=new ObjectMapper();
   VodProperties props;VodEnvironment environment;VodService service;VodWorker worker;VodCloud cloud;MeetingGateway meeting;MediaDownload download;MemberService member;StorageLocations locations;Path root;
   String cloudState;String cloudId="0123456789abcdef0123456789abcdef";
+  VodAvailability availability;
   static VodProperties properties(String env){return new VodProperties(true,env,"cn-shanghai","app-1000000","key","secret","123","aacb547346d615b26f9f9aecaba4e4e0","oss",600,"https://example.test/api/vod/callback","ExampleKey123",21474836480L,7,false);}
   @BeforeAll static void database(){
     String url=System.getenv("GCW_VOD_TEST_DB_URL");
@@ -62,12 +63,13 @@ class VodIntegrationTest {
     when(cloud.upload(any(),anyString(),anyInt(),any(),anyLong(),anyLong())).thenAnswer(inv->new VodCloud.Part(inv.getArgument(2),"etag",inv.getArgument(5)));
     doAnswer(inv->{cloudState="Normal";return null;}).when(cloud).complete(any(),anyString(),anyList());
     when(cloud.playback(anyString())).thenReturn(List.of(new VodCloud.Variant("https://vod.example/test.mp4?Signature=abc&Expires=9999999999","mp4","LD",960,540,500),new VodCloud.Variant("https://vod.example/test.m3u8?Signature=abc&Expires=9999999999","m3u8","LD",960,540,500)));
-    service=new VodService(jdbc,props,environment,meeting,cloud,download,media,uploads,locations,member,mock(com.growthclub.service.AuditService.class),manager);
+    availability=new VodAvailability(jdbc,props,environment,cloud,download,mutex,manager);
+    service=new VodService(jdbc,props,environment,meeting,cloud,download,media,uploads,locations,member,mock(com.growthclub.service.AuditService.class),manager,availability);
     worker=new VodWorker(jdbc,props,environment,service,meeting,cloud,download,locations,uploads,probe,mutex,manager);
     login();
   }
   static void login(){var actor=new AuthPrincipal("1","admin","admin","Admin");SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(actor,null,List.of()));}
-  @AfterEach void close(){worker.close();SecurityContextHolder.clearContext();}
+  @AfterEach void close(){worker.close();availability.close();SecurityContextHolder.clearContext();}
   String create(){return Maps.text(service.create("meeting1","file1").get("id"));}
   void step(){jdbc.update("UPDATE gcw_video_imports SET next_attempt_at=NOW(3)");worker.runOnce();}
   String ready(){String id=create();for(int i=0;i<4;i++)step();assertEquals("READY",service.task(id).get("state"));return id;}
@@ -116,8 +118,8 @@ class VodIntegrationTest {
     jdbc.update("UPDATE gcw_video_imports SET state='UPLOADING' WHERE id=?",id);step();assertEquals("TRANSCODING",service.task(id).get("state"));verify(cloud,times(1)).create(anyString(),anyString(),anyLong());
   }
   @Test void callbackIsAuthenticatedIdempotentAndCannotPublish(){
-    String id=ready();String body="{\"VideoId\":\""+cloudId+"\",\"EventType\":\"TranscodeComplete\"}";
-    var callback=new VodCallback(props,environment,jdbc,JSON);var request=new MockHttpServletRequest();request.setContent(body.getBytes());
+    String id=ready();String body="{\"VideoId\":\""+cloudId+"\",\"EventType\":\"TranscodeComplete\",\"Status\":\"success\",\"EventTime\":\"2026-12-30T12:00:00Z\"}";
+    var callback=new VodCallback(props,environment,jdbc,JSON,manager,availability);var request=new MockHttpServletRequest();request.setContent(body.getBytes());
     assertThrows(ApiException.class,()->callback.receive(request));
     String time=Long.toString(java.time.Instant.now().getEpochSecond());request.addHeader("X-VOD-TIMESTAMP",time);request.addHeader("X-VOD-SIGNATURE",VodCallback.digest("MD5",props.callbackUrl()+"|"+time+"|"+props.callbackKey()));
     assertDoesNotThrow(()->callback.receive(request));var duplicate=new MockHttpServletRequest();duplicate.setContent(body.getBytes());duplicate.addHeader("X-VOD-TIMESTAMP",time);duplicate.addHeader("X-VOD-SIGNATURE",VodCallback.digest("MD5",props.callbackUrl()+"|"+time+"|"+props.callbackKey()));assertDoesNotThrow(()->callback.receive(duplicate));
@@ -160,5 +162,179 @@ class VodIntegrationTest {
     when(cloud.parts(any(),anyString())).thenReturn(List.of(new VodCloud.Part(1,"etag",16)));
     doAnswer(inv->{cloudState="Normal";return null;}).when(cloud).complete(any(),anyString(),anyList());step();
     assertEquals("TRANSCODING",service.task(id).get("state"));verify(cloud,times(1)).upload(any(),anyString(),anyInt(),any(),anyLong(),anyLong());verify(cloud,times(1)).create(anyString(),anyString(),anyLong());
+  }
+  MockHttpServletRequest request(String body){
+    var request=new MockHttpServletRequest();request.setContent(body.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    String time=Long.toString(java.time.Instant.now().getEpochSecond());request.addHeader("X-VOD-TIMESTAMP",time);request.addHeader("X-VOD-SIGNATURE",VodCallback.digest("MD5",props.callbackUrl()+"|"+time+"|"+props.callbackKey()));return request;
+  }
+  VodCallback callback(){return new VodCallback(props,environment,jdbc,JSON,manager,availability);}
+  String notification(String type,String status){return "{\"EventType\":\""+type+"\",\"EventTime\":\"2026-12-30T12:00:00Z\",\"VideoId\":\""+cloudId+"\",\"Status\":\""+status+"\"}";}
+  String deletion(String type,String status){return "{\"EventType\":\"DeleteMediaComplete\",\"EventTime\":\"2026-12-30T12:00:00Z\",\"MediaId\":\""+cloudId+"\",\"MediaType\":\"video\",\"DeleteType\":\""+type+"\",\"Status\":\""+status+"\"}";}
+  void receive(String body){assertDoesNotThrow(()->callback().receive(request(body)));}
+  String assetState(String id){return jdbc.queryForObject("SELECT state FROM gcw_vod_assets WHERE id=?",String.class,id);}
+  void verifyAssets(){jdbc.update("UPDATE gcw_vod_assets SET next_check_at=NOW(3)");availability.runOnce();}
+  @Test void callbackTransactionRollsBackEventAndCanRetry(){
+    ready();clearInvocations(cloud);var failing=mock(VodAvailability.class);doThrow(new IllegalStateException("simulated db failure")).when(failing).scheduleLocked(anyMap());
+    var handler=new VodCallback(props,environment,jdbc,JSON,manager,failing);String body=notification("FileUploadComplete","success");
+    assertThrows(IllegalStateException.class,()->handler.receive(request(body)));
+    assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM gcw_vod_events",Integer.class));
+    receive(body);assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM gcw_vod_events",Integer.class));
+    verifyNoInteractions(cloud);
+  }
+  @Test void malformedCallbacksAndForeignResourcesCannotMutateLocalAssets(){
+    String id=ready(),a=asset(id);
+    for(String body:List.of("[]","{","null",notification("FileUploadComplete","invalid"),notification("FileUploadComplete","success")+" {}"))assertThrows(ApiException.class,()->callback().receive(request(body)));
+    assertEquals(413,assertThrows(ApiException.class,()->callback().receive(request("x".repeat(65537)))).getStatus());
+    receive("{\"EventType\":\"SnapshotComplete\"}");receive(deletion("all","success").replace("\"video\"","\"image\""));
+    receive(notification("FileUploadComplete","success").replace(cloudId,"foreign"));
+    jdbc.update("UPDATE gcw_vod_assets SET environment='prod'");receive(deletion("all","success"));
+    assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM gcw_vod_events",Integer.class));assertEquals("READY",assetState(a));
+  }
+  @Test void canonicalDuplicateDoesNotPersistRawPayloadOrWakeTwice()throws Exception{
+    String id=ready(),body=notification("FileUploadComplete","success");var node=JSON.readTree(body);((com.fasterxml.jackson.databind.node.ObjectNode)node).put("FileUrl","https://example.test?Signature=secret").put("Extend","private-text");receive(node.toString());
+    int version=jdbc.queryForObject("SELECT check_version FROM gcw_vod_assets",Integer.class);
+    var reordered=new TreeMap<String,Object>(Comparator.reverseOrder());node.fields().forEachRemaining(e->reordered.put(e.getKey(),e.getValue()));receive(JSON.writeValueAsString(reordered));
+    assertEquals(version,jdbc.queryForObject("SELECT check_version FROM gcw_vod_assets",Integer.class));
+    String summary=jdbc.queryForObject("SELECT summary FROM gcw_vod_events",String.class);assertFalse(summary.contains("secret"));assertFalse(summary.contains("private-text"));assertEquals("READY",service.task(id).get("state"));
+  }
+  @Test void terminalEventBeforeUploadingTransitionIsConsumedLater(){
+    String id=create();step();step();step();
+    jdbc.update("UPDATE gcw_video_imports SET state='UPLOADING' WHERE id=?",id);
+    when(cloud.playback(anyString())).thenReturn(List.of());receive(notification("TranscodeComplete","fail"));
+    step();assertEquals("TRANSCODING",service.task(id).get("state"));
+    for(int attempt=0;attempt<3;attempt++){
+      step();assertEquals(attempt+1,jdbc.queryForObject("SELECT transcode_verified_attempts FROM gcw_video_imports",Integer.class));
+      long delay=jdbc.queryForObject("SELECT TIMESTAMPDIFF(SECOND,NOW(3),next_attempt_at) FROM gcw_video_imports",Long.class);
+      assertTrue(delay<=new int[]{5,30,120}[attempt]&&delay>=new int[]{5,30,120}[attempt]-2);
+    }
+    step();assertEquals("FAILED",service.task(id).get("state"));assertEquals("vod_transcode_incomplete",service.task(id).get("errorCode"));
+  }
+  @Test void partialStreamFailureDoesNotFailImportOrRegressReady(){
+    String id=create();step();step();step();receive(notification("StreamTranscodeComplete","fail"));
+    when(cloud.playback(anyString())).thenReturn(List.of(new VodCloud.Variant("https://example.test/v.mp4","mp4","LD",960,540,500)));step();assertEquals("TRANSCODING",service.task(id).get("state"));
+    receive(notification("TranscodeComplete","fail"));step();assertEquals("TRANSCODING",service.task(id).get("state"));
+    when(cloud.playback(anyString())).thenReturn(List.of(new VodCloud.Variant("https://example.test/v.mp4","mp4","LD",960,540,500),new VodCloud.Variant("https://example.test/v.m3u8","m3u8","LD",960,540,500)));step();assertEquals("READY",service.task(id).get("state"));
+    receive(notification("FileUploadComplete","fail"));step();assertEquals("READY",service.task(id).get("state"));assertEquals("READY",assetState(asset(id)));
+  }
+  @Test void callbacksDoNotResumePausedOrCancelledTasks(){
+    String id=create();step();step();step();service.action(id,"pause",Maps.integer(service.task(id).get("version"),0));
+    receive(notification("TranscodeComplete","success"));step();assertEquals("PAUSED",service.task(id).get("state"));
+    service.action(id,"cancel",Maps.integer(service.task(id).get("version"),0));receive(notification("StreamTranscodeComplete","success"));step();assertEquals("CANCELLED",service.task(id).get("state"));
+  }
+  @Test void fullDeletionKeepsCourseTranscriptAndSuccessfulHistory()throws Exception{
+    String id=ready(),a=asset(id);
+    jdbc.update("UPDATE gcw_courses SET source_type='VOD',vod_asset_id=? WHERE id=(SELECT id FROM (SELECT MIN(id) AS id FROM gcw_courses) c)",a);
+    long course=jdbc.queryForObject("SELECT id FROM gcw_courses WHERE vod_asset_id=?",Long.class,a);
+    jdbc.update("INSERT INTO gcw_posts(user_id,body,kind,course_id) VALUES('vod-callback-acceptance','保留课程作业','assignment',?)",course);
+    jdbc.update("INSERT INTO gcw_learning_progress(user_id,course_id) VALUES('vod-callback-acceptance',?) ON DUPLICATE KEY UPDATE course_id=VALUES(course_id)",course);
+    jdbc.update("INSERT INTO gcw_course_views(user_id,course_id,last_position) VALUES('vod-callback-acceptance',?,42) ON DUPLICATE KEY UPDATE last_position=42",course);
+    var configuration=new org.apache.ibatis.session.Configuration();configuration.addMapper(com.growthclub.mapper.MemberMapper.class);
+    var factory=new org.mybatis.spring.SqlSessionFactoryBean();factory.setDataSource(manager.getDataSource());factory.setConfiguration(configuration);
+    var mapper=new org.mybatis.spring.SqlSessionTemplate(factory.getObject()).getMapper(com.growthclub.mapper.MemberMapper.class);
+    assertTrue(Maps.flag(mapper.listPublishedCourses().stream().filter(c->Maps.longValue(c.get("id"))==course).findFirst().orElseThrow().get("video_available")));
+    int courses=jdbc.queryForObject("SELECT COUNT(*) FROM gcw_courses",Integer.class);
+    receive(deletion("all","success"));assertEquals("CLOUD_DELETED",assetState(a));assertEquals("READY",service.task(id).get("state"));
+    assertEquals(courses,jdbc.queryForObject("SELECT COUNT(*) FROM gcw_courses",Integer.class));assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM gcw_courses WHERE vod_asset_id=?",Integer.class,a));
+    assertFalse(Maps.flag(mapper.listPublishedCourses().stream().filter(c->Maps.longValue(c.get("id"))==course).findFirst().orElseThrow().get("video_available")));
+    assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM gcw_posts WHERE user_id='vod-callback-acceptance' AND course_id=?",Integer.class,course));
+    assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM gcw_learning_progress WHERE user_id='vod-callback-acceptance' AND course_id=?",Integer.class,course));
+    assertEquals(42,jdbc.queryForObject("SELECT last_position FROM gcw_course_views WHERE user_id='vod-callback-acceptance' AND course_id=?",Integer.class,course));
+    assertEquals("内部逐字稿",service.transcript(a));assertTrue(Files.exists(root.resolve("staging/vod/test/"+id+".mp4")));
+    assertEquals(410,assertThrows(ApiException.class,()->service.playback(a,false,true,false)).getStatus());
+    assertEquals("vod_video_unavailable",assertThrows(ApiException.class,()->service.playback(a,true,true,true)).getErrorCode());assertThrows(ApiException.class,()->service.validateCourse(a));
+    receive(notification("TranscodeComplete","success"));verifyAssets();step();assertEquals("CLOUD_DELETED",assetState(a));
+    clearInvocations(cloud);receive(deletion("all","success"));verifyNoInteractions(cloud);
+    jdbc.update("DELETE FROM gcw_posts WHERE user_id='vod-callback-acceptance'");jdbc.update("DELETE FROM gcw_learning_progress WHERE user_id='vod-callback-acceptance'");jdbc.update("DELETE FROM gcw_course_views WHERE user_id='vod-callback-acceptance'");
+  }
+  @Test void sourceOrPartialDeletionKeepsAnyPlayableOutputAndCanRecover(){
+    String id=ready(),a=asset(id);receive(deletion("mezzanine","success"));verifyAssets();assertEquals("READY",assetState(a));
+    when(cloud.playback(anyString())).thenReturn(List.of(new VodCloud.Variant("https://example.test/v.m3u8","m3u8","LD",960,540,500)));
+    receive(deletion("stream","success"));verifyAssets();assertEquals("READY",assetState(a));assertTrue(service.playback(a,true,false,false).get("url").toString().contains("m3u8"));
+    when(cloud.playback(anyString())).thenReturn(List.of());verifyAssets();assertEquals("UNAVAILABLE",assetState(a));assertEquals(503,assertThrows(ApiException.class,()->service.playback(a,false,false,false)).getStatus());
+    when(cloud.playback(anyString())).thenReturn(List.of(new VodCloud.Variant("https://example.test/v.mp4","mp4","LD",960,540,500)));verifyAssets();assertEquals("READY",assetState(a));assertDoesNotThrow(()->service.validateCourse(a));
+  }
+  @Test void failedDeleteAndTransientErrorsDoNotDisableReadyVideo(){
+    String id=ready(),a=asset(id);receive(deletion("all","fail"));assertEquals("READY",assetState(a));verifyAssets();assertEquals("READY",assetState(a));
+    when(cloud.info(any(),any())).thenThrow(VodErrors.unavailable("vod_auth_failed","permission denied"));verifyAssets();verifyAssets();assertEquals("READY",assetState(a));assertNull(jdbc.queryForObject("SELECT missing_since FROM gcw_vod_assets",java.sql.Timestamp.class));
+    doThrow(new RuntimeException("timeout")).when(cloud).info(any(),any());verifyAssets();assertEquals("READY",assetState(a));
+  }
+  @Test void missedDeleteNeedsTwoDefinitiveChecksThirtySecondsApart(){
+    String id=ready(),a=asset(id);cloudState=null;verifyAssets();assertEquals("READY",assetState(a));verifyAssets();assertEquals("READY",assetState(a));
+    assertEquals(503,assertThrows(ApiException.class,()->service.playback(a,false,false,false)).getStatus());
+    jdbc.update("UPDATE gcw_vod_assets SET missing_since=TIMESTAMPADD(SECOND,-31,NOW(3))");verifyAssets();assertEquals("CLOUD_DELETED",assetState(a));
+    assertEquals(410,assertThrows(ApiException.class,()->service.playback(a,false,false,false)).getStatus());
+  }
+  @Test void deletionInvalidatesInflightImportAndDoesNotTriggerCleanup(){
+    String id=create();step();step();step();String a=asset(id);
+    doAnswer(inv->{receive(deletion("all","success"));return List.of(new VodCloud.Variant("https://example.test/v.mp4","mp4","LD",960,540,500),new VodCloud.Variant("https://example.test/v.m3u8","m3u8","LD",960,540,500));}).when(cloud).playback(anyString());
+    step();assertEquals("CLOUD_DELETED",assetState(a));assertEquals("FAILED",service.task(id).get("state"));assertThrows(ApiException.class,()->service.action(id,"resume",Maps.integer(service.task(id).get("version"),0)));
+    step();assertTrue(Files.exists(root.resolve("staging/vod/test/"+id+".mp4")));assertNull(service.task(id).get("cleanedAt"));
+  }
+  @Test void deletedRecordingCanReimportAndOldNotificationsCannotChangeNewAsset(){
+    String old=ready(),oldAsset=asset(old),oldVideo=cloudId;receive(deletion("all","success"));
+    cloudState=null;cloudId="abcdef0123456789abcdef0123456789ab";String next=create();assertNotEquals(old,next);String newAsset=asset(next);
+    receive(deletion("all","success").replace(cloudId,oldVideo));receive(notification("TranscodeComplete","success").replace(cloudId,oldVideo));
+    assertEquals("CLOUD_DELETED",assetState(oldAsset));assertEquals("IMPORTING",assetState(newAsset));assertEquals("QUEUED",service.task(next).get("state"));
+    clearInvocations(cloud);assertDoesNotThrow(()->service.remove(oldAsset));verifyNoInteractions(cloud);
+    assertEquals("DELETED",assetState(oldAsset));assertEquals("IMPORTING",assetState(newAsset));
+  }
+  @Test void verificationResultCannotOverwriteConcurrentDeletion(){
+    String id=ready(),a=asset(id);var original=cloud.info(cloudId,null);
+    when(cloud.info(any(),any())).thenAnswer(inv->{receive(deletion("all","success"));return original;});verifyAssets();assertEquals("CLOUD_DELETED",assetState(a));
+  }
+  @Test void restoredPauseLeavesCallbacksRetryableAndVerifierInactive(){
+    String id=ready();jdbc.update("UPDATE gcw_vod_environment SET operations_paused=1");
+    int version=jdbc.queryForObject("SELECT check_version FROM gcw_vod_assets",Integer.class);
+    availability.requestCheck(service.asset(asset(id),false));assertEquals(version,jdbc.queryForObject("SELECT check_version FROM gcw_vod_assets",Integer.class));
+    assertThrows(ApiException.class,()->callback().receive(request(deletion("all","success"))));assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM gcw_vod_events",Integer.class));
+    clearInvocations(cloud);verifyAssets();verifyNoInteractions(cloud);assertEquals("READY",assetState(asset(id)));
+    environment.initialize();receive(deletion("all","success"));assertEquals("CLOUD_DELETED",assetState(asset(id)));
+  }
+  @Test void restoreWaitsForInflightVerificationAndBlocksNewVerification()throws Exception{
+    String id=ready(),a=asset(id);var info=cloud.info(cloudId,null);
+    var started=new CountDownLatch(1);var finish=new CountDownLatch(1);
+    when(cloud.info(any(),any())).thenAnswer(inv->{started.countDown();assertTrue(finish.await(10,TimeUnit.SECONDS));return info;});
+    var mutex=new DatabaseMutex(manager.getDataSource());var guard=new MediaRestoreGuard(jdbc,mutex,manager);
+    try(var pool=Executors.newFixedThreadPool(2)){
+      var checking=pool.submit(this::verifyAssets);assertTrue(started.await(5,TimeUnit.SECONDS));
+      var restoring=pool.submit(()->new org.springframework.transaction.support.TransactionTemplate(manager).executeWithoutResult(status->{
+        guard.begin();
+        assertEquals("media_busy",assertThrows(ApiException.class,()->mutex.acquire("vod-availability",0)).getErrorCode());
+        guard.invalidateRestoredSessions();
+      }));
+      try{
+        long deadline=System.nanoTime()+TimeUnit.SECONDS.toNanos(5);
+        while(jdbc.queryForObject("SELECT paused FROM gcw_media_control WHERE id=1",Integer.class)==0&&System.nanoTime()<deadline)Thread.sleep(20);
+        assertEquals(1,jdbc.queryForObject("SELECT paused FROM gcw_media_control WHERE id=1",Integer.class));
+      }finally{finish.countDown();}
+      checking.get(10,TimeUnit.SECONDS);restoring.get(10,TimeUnit.SECONDS);
+    }
+    assertEquals("READY",assetState(a));assertEquals(1,jdbc.queryForObject("SELECT operations_paused FROM gcw_vod_environment",Integer.class));
+    assertEquals(0,jdbc.queryForObject("SELECT paused FROM gcw_media_control WHERE id=1",Integer.class));
+  }
+  @Test void cloudCompletionWithoutTerminalNotificationStillHasBoundedRetries(){
+    String id=create();step();step();step();when(cloud.playback(anyString())).thenReturn(List.of());
+    for(int attempt=0;attempt<4;attempt++)step();assertEquals("FAILED",service.task(id).get("state"));assertEquals("vod_transcode_incomplete",service.task(id).get("errorCode"));
+  }
+  @Test void verifierIsIndependentOfImportMutexAndResumesFromPersistedChecks(){
+    String id=ready(),a=asset(id);cloudState=null;var mutex=new DatabaseMutex(manager.getDataSource());
+    try(var lock=mutex.acquire("vod-worker",0)){verifyAssets();assertNotNull(jdbc.queryForObject("SELECT missing_since FROM gcw_vod_assets",java.sql.Timestamp.class));}
+    availability.close();availability=new VodAvailability(jdbc,props,environment,cloud,download,mutex,manager);
+    jdbc.update("UPDATE gcw_vod_assets SET missing_since=TIMESTAMPADD(SECOND,-31,NOW(3))");verifyAssets();assertEquals("CLOUD_DELETED",assetState(a));
+  }
+  @Test void verifierProcessesAtMostTwentyDueAssetsPerBatch(){
+    String id=ready(),a=asset(id);
+    for(int n=0;n<24;n++){
+      String next=UUID.randomUUID().toString();
+      jdbc.update("INSERT INTO gcw_vod_assets(id,environment,app_id,owner_id,category_id,template_group_id,name,meeting_record_id,record_file_id,video_id,state,next_check_at) SELECT ?,environment,app_id,owner_id,category_id,template_group_id,name,?,record_file_id,?,'READY',NOW(3) FROM gcw_vod_assets WHERE id=?",next,"meeting-"+n,"video-"+n,a);
+      jdbc.update("INSERT INTO gcw_video_imports(id,asset_id,environment,storage_location_id,expected_bytes,reserved_bytes,reference_id,state) SELECT ?,?,environment,storage_location_id,expected_bytes,0,?,'READY' FROM gcw_video_imports WHERE id=?",UUID.randomUUID().toString(),next,"growth-test-"+next,id);
+    }
+    clearInvocations(cloud);doThrow(VodErrors.unavailable("vod_auth_failed","permission denied")).when(cloud).info(any(),any());verifyAssets();verify(cloud,times(20)).info(any(),any());
+  }
+  @Test void callbackHttpContractIsPlainOkAndFailuresAreNonSuccess()throws Exception{
+    ready();var mvc=org.springframework.test.web.servlet.setup.MockMvcBuilders.standaloneSetup(callback()).setControllerAdvice(new com.growthclub.common.GlobalExceptionHandler()).build();
+    String body=notification("FileUploadComplete","success"),time=Long.toString(java.time.Instant.now().getEpochSecond()),signature=VodCallback.digest("MD5",props.callbackUrl()+"|"+time+"|"+props.callbackKey());
+    mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/vod/callback").contentType("application/json").content(body)).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isUnauthorized());
+    mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/vod/callback").header("X-VOD-TIMESTAMP",time).header("X-VOD-SIGNATURE",signature).contentType("application/json").content(body)).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isOk()).andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.content().json("{\"ok\":true}",org.springframework.test.json.JsonCompareMode.STRICT));
   }
 }
