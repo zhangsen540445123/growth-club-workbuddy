@@ -6,7 +6,15 @@
 
 流程：选择日期范围和录制文件 → 下载到服务器媒体目录 → 检查 MP4/H.264/AAC → OSS 分片上传 → 等待指定 VOD 模板转码 → 验证 MP4、HLS 地址可读取 → 视频就绪 → 关联课程 → 按原课程发布流程发布。
 
-本期仅腾讯会议导入使用 VOD。已有外链、磁盘上传和答疑视频继续使用原有实现。TXT 仅作为团队内部资料，不自动发布到会员端，不参与字幕显示。不会自动调用 AI、修改腾讯会议共享设置或删除腾讯会议源录像。
+导入任务支持腾讯会议录像和本地 MP4 两种来源，任务及资源返回明确的 `sourceType`。已有外链、原课程磁盘上传和答疑视频继续使用原有实现。TXT 仅作为团队内部资料，不自动发布到会员端，不参与字幕显示。不会自动调用 AI、修改腾讯会议共享设置或删除腾讯会议源录像。
+
+### 本地 MP4 上传
+
+在「导入任务」点击「上传本地视频」，每次选择一个 MP4。大小沿用 `MEDIA_MAX_BYTES`，默认 2GiB；编码须为 H.264，音频为 AAC 或无音轨。浏览器先计算摘要，再以现有分片协议上传到服务器；服务器异步合并、校验后自动上传 VOD，使用当前环境的分类、应用、模板和回调配置。不会自动创建或发布课程。
+
+浏览器传输时可以暂停，关闭抽屉、切页或刷新会停止本次传输。有效期内，从同一账号的原任务点击「继续上传」，重新选择相同文件即可校验并跳过已保存分片。服务器收齐分片后不再依赖浏览器。完成请求、分片重传和创建重试保持幂等；不同文件不能续用原任务。
+
+本地来源显示「本地上传」，不请求腾讯会议、不获取 TXT。分片会话使用 `VOD_IMPORT` 用途，合并文件直接交接至 VOD 中转目录，不创建永久磁盘课程资产。合并暂时失败保留分片和空间预留；内容校验失败或上传过期则需重新上传。成功后的中转保留和清理规则与会议导入相同。
 
 ## 环境配置
 
@@ -43,6 +51,7 @@ RAM 最少需要：`vod:GetCategories`、`vod:GetTranscodeTemplateGroup`、`vod:
 ## 状态、续传与清理
 
 - 任务状态：`QUEUED → DOWNLOADING → UPLOADING → TRANSCODING → READY`。失败可继续；暂停、取消和重试带任务版本，旧操作不会覆盖新状态。
+- 本地任务状态：`WAITING_UPLOAD → ASSEMBLING → UPLOADING → TRANSCODING → READY`，依次为上传到服务器、合并校验、上传 VOD、转码核验。转码阶段只展示状态。
 - 腾讯下载地址在使用时重新获取；Range 续传同时检查 ETag/Last-Modified、文件大小。源文件改变时停止，要求重新导入。
 - 中转文件通过 ffprobe 检查编码并计算 SHA-256；恢复上传前重新校验内容。
 - OSS 使用 8MiB 分片，支持查询已有分片及刷新临时凭据；ReferenceId 用于找回已创建的云端视频，减少中断后的重复上传。
@@ -71,6 +80,10 @@ RAM 最少需要：`vod:GetCategories`、`vod:GetTranscodeTemplateGroup`、`vod:
 | `/admin/vod/recordings?start=&end=&page=` | GET | 最多 31 天，时间戳为秒，每页 20 条 |
 | `/admin/vod/recordings/{id}/files` | GET | 可导入录制文件和 TXT 是否存在 |
 | `/admin/vod/imports` | POST | `{recordId,fileId}`，幂等导入 |
+| `/admin/vod/local/uploads` | POST | `{name,size,sha256,requestKey}`，原子创建本地会话、资源与任务 |
+| `/admin/vod/local/uploads/{id}` | GET | 本账号本环境的上传状态及已收分片 |
+| `/admin/vod/local/uploads/{id}/parts/{index}` | PUT | 二进制分片，`X-Chunk-SHA256` 为分片摘要 |
+| `/admin/vod/local/uploads/{id}/{complete,cancel}` | POST | 自动排队合并／取消，均不在 HTTP 请求中执行合并或上传 VOD |
 | `/admin/vod/imports?page=` | GET | 每页 20 条任务 |
 | `/admin/vod/imports/{id}` | GET | 单个任务状态 |
 | `/admin/vod/imports/{id}/{pause,resume,retry,cancel}` | POST | `{version}` |
@@ -111,6 +124,8 @@ RAM 最少需要：`vod:GetCategories`、`vod:GetTranscodeTemplateGroup`、`vod:
 新增 Flyway `V16__vod_imports.sql`，不能改写已在线执行的迁移。应用备份格式升至 2.9，包含环境绑定、资产、任务、分片和事件；文件字节需要随媒体目录单独备份。跨环境备份恢复会被拒绝，不能将生产 VOD 引用恢复到测试后继续操作同一批云资源。
 
 恢复完成后，活动导入任务暂停，VOD 写操作保持关闭。先检查媒体目录、中转文件、环境与云端归属，再通过后台核对启用。已发布视频不因任务暂停被重新上传。备份恢复不创建、不恢复已被控制台删除的云视频。
+
+本地上传新增 Flyway `V18__vod_local_uploads.sql`，不修改 V16/V17，不新增环境变量。历史资源默认 `TENCENT_MEETING`，本地资源不伪造会议编号。备份仍使用 2.9，新增字段随现有表导出，校验会话用途、大小、环境和目录关联；旧备份默认会议来源。恢复后未完成的浏览器上传作废并提示重新上传，已进入 VOD 阶段的任务暂停待核对。
 
 发布建议：保留当前应用与数据库备份 → 更新配置并先关闭 worker → 部署带 V16 的后端和后台 → 核对环境及分类 → 验证签名播放 → 开启 worker → 验证一个测试导入 → 发布匹配的小程序版本。测试与生产使用相同代码，只改变环境配置。
 

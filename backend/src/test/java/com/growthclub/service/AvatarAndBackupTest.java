@@ -96,6 +96,25 @@ class AvatarAndBackupTest {
     verify(jdbc).update("DELETE FROM gcw_user_prefs");
     verify(jdbc).update(startsWith("INSERT INTO "),any(Object[].class));
   }
+  @Test void localVodBackupRequiresDedicatedUploadAndMatchingStorage(){
+    var service=admin(mock(JdbcTemplate.class));
+    var props=new com.growthclub.vod.VodProperties(true,"test","cn-shanghai","app-1000000","","","123","aacb547346d615b26f9f9aecaba4e4e0","oss",600,"","",21474836480L,7,false);
+    org.springframework.test.util.ReflectionTestUtils.setField(service,"vodProperties",props);
+    var tables=new HashMap<String,Object>();
+    for(String t:List.of("gcw_vod_environment","gcw_vod_assets","gcw_video_imports","gcw_vod_parts","gcw_vod_events"))tables.put(t,List.of());
+    tables.put("gcw_vod_environment",List.of(Map.of("environment","test","app_id","app-1000000")));
+    tables.put("gcw_vod_assets",List.of(Map.of("id","asset","environment","test","app_id","app-1000000","state","IMPORTING","source_type","LOCAL_UPLOAD")));
+    tables.put("gcw_video_imports",List.of(Map.of("id","job","asset_id","asset","environment","test","reference_id","growth-test-asset","state","ASSEMBLING","local_upload_id","upload","expected_bytes",16,"storage_location_id","disk")));
+    assertThrows(ApiException.class,()->org.springframework.test.util.ReflectionTestUtils.invokeMethod(service,"validateVodBackup",tables,true));
+    var upload=new HashMap<String,Object>(Map.of("id","upload","purpose","VOD_IMPORT","owner_id","vod-local:test:admin","expected_size",16,"storage_location_id","disk"));
+    tables.put("gcw_media_uploads",List.of(upload));
+    assertDoesNotThrow(()->org.springframework.test.util.ReflectionTestUtils.invokeMethod(service,"validateVodBackup",tables,true));
+    for(var mismatch:Map.of("purpose","MEDIA_ASSET","owner_id","vod-local:prod:admin","expected_size",17,"storage_location_id","other").entrySet()){
+      var original=upload.put(mismatch.getKey(),mismatch.getValue());
+      assertThrows(ApiException.class,()->org.springframework.test.util.ReflectionTestUtils.invokeMethod(service,"validateVodBackup",tables,true));
+      upload.put(mismatch.getKey(),original);
+    }
+  }
   @Test void vodBackupRequiresMatchingEnvironmentAndCompleteAssociations(){
     var service=admin(mock(JdbcTemplate.class));
     var props=new com.growthclub.vod.VodProperties(true,"test","cn-shanghai","app-1000000","","","123","aacb547346d615b26f9f9aecaba4e4e0","oss",600,"","",21474836480L,7,false);
@@ -103,19 +122,19 @@ class AvatarAndBackupTest {
     var tables=new HashMap<String,Object>();
     for(String t:List.of("gcw_vod_environment","gcw_vod_assets","gcw_video_imports","gcw_vod_parts","gcw_vod_events"))tables.put(t,List.of());
     tables.put("gcw_vod_environment",List.of(Map.of("environment","test","app_id","app-1000000")));
-    tables.put("gcw_vod_assets",List.of(Map.of("id","asset","environment","test","app_id","app-1000000","state","READY")));
+    tables.put("gcw_vod_assets",List.of(Map.of("id","asset","environment","test","app_id","app-1000000","state","READY","meeting_record_id","record","record_file_id","file")));
     assertThrows(ApiException.class,()->org.springframework.test.util.ReflectionTestUtils.invokeMethod(service,"validateVodBackup",tables,true));
     tables.put("gcw_video_imports",List.of(Map.of("id","job","asset_id","asset","environment","prod","reference_id","growth-prod-asset")));
     assertThrows(ApiException.class,()->org.springframework.test.util.ReflectionTestUtils.invokeMethod(service,"validateVodBackup",tables,true));
-    tables.put("gcw_video_imports",List.of(Map.of("id","job","asset_id","asset","environment","test","reference_id","growth-test-asset")));
+    tables.put("gcw_video_imports",List.of(Map.of("id","job","asset_id","asset","environment","test","reference_id","growth-test-asset","state","READY")));
     assertDoesNotThrow(()->org.springframework.test.util.ReflectionTestUtils.invokeMethod(service,"validateVodBackup",tables,true));
     for(String state:List.of("UNAVAILABLE","CLOUD_DELETED")){
-      tables.put("gcw_vod_assets",List.of(Map.of("id","asset","environment","test","app_id","app-1000000","state",state)));
+      tables.put("gcw_vod_assets",List.of(Map.of("id","asset","environment","test","app_id","app-1000000","state",state,"meeting_record_id","record","record_file_id","file")));
       assertDoesNotThrow(()->org.springframework.test.util.ReflectionTestUtils.invokeMethod(service,"validateVodBackup",tables,true));
     }
     tables.put("gcw_vod_assets",List.of(Map.of("id","asset","environment","test","app_id","app-1000000","state","invalid")));
     assertThrows(ApiException.class,()->org.springframework.test.util.ReflectionTestUtils.invokeMethod(service,"validateVodBackup",tables,true));
-    tables.put("gcw_vod_assets",List.of(Map.of("id","asset","environment","test","app_id","app-1000000","state","READY")));
+    tables.put("gcw_vod_assets",List.of(Map.of("id","asset","environment","test","app_id","app-1000000","state","READY","meeting_record_id","record","record_file_id","file")));
     tables.put("gcw_vod_events",List.of(Map.of("video_id","foreign-video","environment","prod")));
     assertThrows(ApiException.class,()->org.springframework.test.util.ReflectionTestUtils.invokeMethod(service,"validateVodBackup",tables,true));
   }

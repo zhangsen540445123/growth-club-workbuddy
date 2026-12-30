@@ -590,11 +590,26 @@ public class AdminService {
       throw ApiException.badRequest("vod_environment_mismatch","备份中的 VOD 环境与当前配置不一致，恢复已停止。");
     for(var value:assets)if(!(value instanceof Map<?,?> a)||!vodProperties.environment().equals(a.get("environment"))||!vodProperties.appId().equals(a.get("app_id")))throw ApiException.badRequest("vod_environment_mismatch","备份中含有其他环境的视频资源。");
     var assetIds=new HashSet<String>();var importIds=new HashSet<String>();var importedAssets=new HashSet<String>();var videoIds=new HashSet<String>();
+    var localAssets=new HashSet<String>();var linkedUploads=new HashSet<String>();
+    var uploadsById=new HashMap<String,Map<?,?>>();
+    for(var value:(List<?>)tables.getOrDefault("gcw_media_uploads",List.of()))if(value instanceof Map<?,?> u)uploadsById.put(Maps.text(u.get("id")),u);
     for(var value:assets){var a=(Map<?,?>)value;if(!assetIds.add(Maps.text(a.get("id")))||!Set.of("IMPORTING","READY","FAILED","CANCELLED","DELETING","DELETED","CLOUD_DELETED","UNAVAILABLE").contains(Maps.text(a.get("state"))))throw ApiException.badRequest("vod_backup_invalid","VOD 备份含有重复资源或无效状态。");if(a.get("video_id")!=null)videoIds.add(Maps.text(a.get("video_id")));}
+    for(var value:assets){
+      var a=(Map<?,?>)value;String source=Maps.keep(a.get("source_type"),"TENCENT_MEETING");
+      if("LOCAL_UPLOAD".equals(source)&&a.get("meeting_record_id")==null&&a.get("record_file_id")==null)localAssets.add(Maps.text(a.get("id")));
+      else if(!"TENCENT_MEETING".equals(source)||a.get("meeting_record_id")==null||a.get("record_file_id")==null)throw ApiException.badRequest("vod_backup_invalid","VOD 视频来源无效。");
+    }
     for(var value:(List<?>)tables.get("gcw_video_imports")){
       if(!(value instanceof Map<?,?> item)||!vodProperties.environment().equals(item.get("environment"))||!assetIds.contains(Maps.text(item.get("asset_id")))
           ||!importIds.add(Maps.text(item.get("id")))||!importedAssets.add(Maps.text(item.get("asset_id")))
           ||!("growth-"+vodProperties.environment()+"-"+item.get("asset_id")).equals(item.get("reference_id")))throw ApiException.badRequest("vod_backup_invalid","VOD 导入任务归属或资源关联无效。");
+      if(!Set.of("WAITING_UPLOAD","ASSEMBLING","QUEUED","DOWNLOADING","UPLOADING","TRANSCODING","READY","PAUSED","FAILED","CANCELLED").contains(Maps.text(item.get("state"))))throw ApiException.badRequest("vod_backup_invalid","VOD 导入任务状态无效。");
+      boolean local=localAssets.contains(Maps.text(item.get("asset_id")));
+      if(local){
+        String session=Maps.text(item.get("local_upload_id"));var u=uploadsById.get(session);
+        if(u==null||!linkedUploads.add(session)||!"VOD_IMPORT".equals(u.get("purpose"))||!Maps.text(u.get("owner_id")).startsWith("vod-local:"+vodProperties.environment()+":")
+            ||!Maps.text(u.get("expected_size")).equals(Maps.text(item.get("expected_bytes")))||!Objects.equals(u.get("storage_location_id"),item.get("storage_location_id")))throw ApiException.badRequest("vod_backup_invalid","本地 VOD 上传关联或文件信息无效。");
+      }else if(item.get("local_upload_id")!=null||Set.of("WAITING_UPLOAD","ASSEMBLING").contains(Maps.text(item.get("state"))))throw ApiException.badRequest("vod_backup_invalid","腾讯会议任务不能关联本地上传。");
     }
     if(!importedAssets.equals(assetIds))throw ApiException.badRequest("vod_backup_invalid","VOD 资源缺少对应导入任务。");
     for(var value:(List<?>)tables.get("gcw_vod_parts"))if(!(value instanceof Map<?,?> part)||!importIds.contains(Maps.text(part.get("import_id"))))throw ApiException.badRequest("vod_backup_invalid","VOD 分片关联无效。");

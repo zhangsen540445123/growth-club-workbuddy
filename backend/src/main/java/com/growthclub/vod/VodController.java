@@ -4,6 +4,8 @@ import com.growthclub.common.*;
 import org.springframework.http.*;
 import org.springframework.web.bind.annotation.*;
 import java.util.Map;
+import jakarta.servlet.http.HttpServletRequest;
+import java.io.IOException;
 
 @RestController
 @RequestMapping("/admin/vod")
@@ -15,6 +17,14 @@ public class VodController {
   @GetMapping("/recordings") public ApiResponse<?> recordings(@RequestParam long start,@RequestParam long end,@RequestParam(defaultValue="1")int page){return ApiResponse.success(service.recordings(start,end,page));}
   @GetMapping("/recordings/{id}/files") public ApiResponse<?> files(@PathVariable String id){return ApiResponse.success(service.recordingFiles(id));}
   @PostMapping("/imports") public ApiResponse<?> create(@RequestBody Map<String,Object> body){return ApiResponse.success(service.create(Maps.text(body.get("recordId")),Maps.text(body.get("fileId"))));}
+  @PostMapping("/local/uploads") public ApiResponse<?> createLocal(@RequestBody Map<String,Object> body){return ApiResponse.success(service.createLocal(body));}
+  @GetMapping("/local/uploads/{id}") public ApiResponse<?> localUpload(@PathVariable String id){return ApiResponse.success(service.localUpload(id));}
+  @PutMapping(value="/local/uploads/{id}/parts/{index}",consumes=MediaType.APPLICATION_OCTET_STREAM_VALUE)
+  public ApiResponse<?> localPart(@PathVariable String id,@PathVariable int index,@RequestHeader("X-Chunk-SHA256")String hash,HttpServletRequest request)throws IOException{
+    return ApiResponse.success(service.localPart(id,index,request.getContentLengthLong(),hash,request.getInputStream()));
+  }
+  @PostMapping("/local/uploads/{id}/complete") public ApiResponse<?> completeLocal(@PathVariable String id){return ApiResponse.success(service.completeLocal(id));}
+  @PostMapping("/local/uploads/{id}/cancel") public ApiResponse<?> cancelLocal(@PathVariable String id){return ApiResponse.success(service.cancelLocal(id));}
   @GetMapping("/imports") public ApiResponse<?> tasks(@RequestParam(defaultValue="1")int page){return ApiResponse.success(service.tasks(page));}
   @GetMapping("/imports/{id}") public ApiResponse<?> task(@PathVariable String id){return ApiResponse.success(service.task(id));}
   @PostMapping("/imports/{id}/{action:pause|resume|retry|cancel}") public ApiResponse<?> action(@PathVariable String id,@PathVariable String action,@RequestBody Map<String,Object> body){return ApiResponse.success(service.action(id,action,Maps.integer(body.get("version"),-1)));}

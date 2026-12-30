@@ -23,9 +23,11 @@ public class MediaUploads implements MediaUploadCoordinator {
   private final StorageLocations locations;
   private final DatabaseMutex mutex;
   private final TransactionTemplate tx;
+  private final TransactionTemplate createTx;
   public MediaUploads(JdbcTemplate jdbc,MediaProperties props,StorageLocations locations,DatabaseMutex mutex,PlatformTransactionManager manager) {
     this.jdbc=jdbc;this.props=props;this.locations=locations;this.mutex=mutex;
     tx=new TransactionTemplate(manager);tx.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+    createTx=new TransactionTemplate(manager);
   }
   public void enabled() { if(!props.isEnabled())throw new ApiException(503,"media_disabled","视频上传尚未启用。"); }
   public void available() {
@@ -50,23 +52,30 @@ public class MediaUploads implements MediaUploadCoordinator {
   }
   private void uploading(Map<String,Object> row) {
     if(!"UPLOADING".equals(row.get("state"))||!"PENDING".equals(row.get("cleanup_state")))throw conflict("任务当前不能接收分片，请刷新状态。");
+    if("VOD_IMPORT".equals(row.get("purpose")) && jdbc.queryForObject("SELECT COUNT(*) FROM gcw_video_imports i JOIN gcw_vod_assets a ON a.id=i.asset_id JOIN gcw_vod_environment e ON BINARY e.environment=BINARY a.environment AND BINARY e.app_id=BINARY a.app_id WHERE i.local_upload_id=? AND i.state='WAITING_UPLOAD' AND a.state='IMPORTING' AND e.operations_paused=0",Integer.class,row.get("id"))!=1)throw conflict("导入任务已暂停或结束，请刷新状态。");
   }
   public Map<String,Object> create(String owner,Map<String,Object> input) {
+    return create(owner,input,"MEDIA_ASSET");
+  }
+  public Map<String,Object> createVod(String owner,Map<String,Object> input) {
+    return create(owner,input,"VOD_IMPORT");
+  }
+  private Map<String,Object> create(String owner,Map<String,Object> input,String purpose) {
     enabled();
     String name=Maps.text(input.get("name")).trim(),hash=Maps.text(input.get("sha256")).toLowerCase(Locale.ROOT),requestKey=Maps.text(input.get("requestKey"));
     long size;try{size=Long.parseLong(String.valueOf(input.get("size")));}catch(Exception e){throw invalid("文件大小无效。");}
     if(size<=0||size>props.getMaxBytes())throw invalid("文件大小须在 1 字节到 "+props.getMaxBytes()+" 字节之间。");
     if(!hash.matches("[0-9a-f]{64}")||!requestKey.matches("[A-Za-z0-9_-]{16,64}")||name.isBlank()||name.length()>255||!name.toLowerCase(Locale.ROOT).endsWith(".mp4"))throw invalid("请选择 MP4 文件并完成内容校验。");
     long bytes=size;
-    String session=tx.execute(status->{
+    String session=createTx.execute(status->{
       lockControl();
       var existing=jdbc.queryForList("SELECT * FROM gcw_media_uploads WHERE owner_id=? AND request_key=?",owner,requestKey);
-      if(!existing.isEmpty()){var r=existing.getFirst();if(number(r,"expected_size")!=bytes||!hash.equals(r.get("expected_sha256")))throw conflict("创建请求与原任务文件不一致。");return Maps.text(r.get("id"));}
+      if(!existing.isEmpty()){var r=existing.getFirst();if(number(r,"expected_size")!=bytes||!hash.equals(r.get("expected_sha256"))||!purpose.equals(r.get("purpose")))throw conflict("创建请求与原任务文件不一致。");return Maps.text(r.get("id"));}
       String location=props.getDefaultLocation();var disk=locations.local(location);disk.checkVolume(true);
       long reservation=Math.addExact(Math.multiplyExact(bytes,2),Math.multiplyExact((long)props.getChunkBytes(),2));
       checkSpace(location,reservation);
       String value=UUID.randomUUID().toString();
-      jdbc.update("INSERT INTO gcw_media_uploads(id,owner_id,request_key,original_name,expected_size,expected_sha256,chunk_size,part_count,storage_location_id,reserved_bytes,expires_at) VALUES(?,?,?,?,?,?,?,?,?,?,TIMESTAMPADD(SECOND,?,NOW(3)))",value,owner,requestKey,name,bytes,hash,props.getChunkBytes(),(bytes-1)/props.getChunkBytes()+1,location,reservation,props.getExpirySeconds());
+      jdbc.update("INSERT INTO gcw_media_uploads(id,owner_id,request_key,original_name,expected_size,expected_sha256,chunk_size,part_count,storage_location_id,reserved_bytes,expires_at,purpose) VALUES(?,?,?,?,?,?,?,?,?,?,TIMESTAMPADD(SECOND,?,NOW(3)),?)",value,owner,requestKey,name,bytes,hash,props.getChunkBytes(),(bytes-1)/props.getChunkBytes()+1,location,reservation,props.getExpirySeconds(),purpose);
       return value;
     });
     log.info("media_upload_created sessionId={}",session);return get(owner,session);
@@ -137,6 +146,7 @@ public class MediaUploads implements MediaUploadCoordinator {
   }
   private void writeHeartbeat(String session,int index,String token,String location){
     available();locations.local(location).checkVolume(true);checkSpace(location,0);
+    uploading(row(session,false));
     if(jdbc.update("UPDATE gcw_media_writes w JOIN gcw_media_uploads u ON u.id=w.session_id SET w.lease_until=TIMESTAMPADD(SECOND,120,NOW(3)) WHERE w.session_id=? AND w.part_index=? AND w.token=? AND w.lease_until>NOW(3) AND u.state='UPLOADING' AND u.cleanup_state='PENDING'",session,index,token)!=1)throw conflict("分片写入已失效，请重试。");
   }
   long partLength(Map<String,Object> row,int index) {
@@ -151,6 +161,7 @@ public class MediaUploads implements MediaUploadCoordinator {
       if(jdbc.queryForObject("SELECT COUNT(*) FROM gcw_media_writes WHERE session_id=? AND lease_until>NOW(3)",Integer.class,session)>0)throw conflict("仍有分片正在上传。");
       if(jdbc.queryForObject("SELECT COUNT(*) FROM gcw_media_parts WHERE session_id=?",Long.class,session)!=number(r,"part_count"))throw invalid("文件分片不完整，请继续上传。");
       jdbc.update("UPDATE gcw_media_uploads SET state='QUEUED',updated_at=NOW(3) WHERE id=?",session);
+      if("VOD_IMPORT".equals(r.get("purpose")))jdbc.update("UPDATE gcw_video_imports SET state='ASSEMBLING',resume_state='ASSEMBLING',version=version+1,updated_at=NOW(3) WHERE local_upload_id=? AND state='WAITING_UPLOAD'",session);
     });return get(owner,session);
   }
   public Map<String,Object> cancel(String owner,String session){
@@ -165,7 +176,7 @@ public class MediaUploads implements MediaUploadCoordinator {
     var disk=locations.local(location);disk.checkVolume(true);
     try{
       var store=Files.getFileStore(disk.root());long reserve=Math.max(props.getMinFreeBytes(),(long)Math.ceil(store.getTotalSpace()*props.getMinFreeRatio()));
-      Long pending=jdbc.queryForObject("SELECT COALESCE(SUM(GREATEST(0,reserved_bytes-stored_bytes-assembly_bytes)),0) FROM gcw_media_uploads WHERE storage_location_id=? AND state IN ('UPLOADING','QUEUED','PROCESSING')",Long.class,location);
+      Long pending=jdbc.queryForObject("SELECT COALESCE(SUM(GREATEST(0,reserved_bytes-stored_bytes-assembly_bytes)),0) FROM gcw_media_uploads WHERE storage_location_id=? AND state IN ('UPLOADING','QUEUED','PROCESSING','FAILED')",Long.class,location);
       Long imports=jdbc.queryForObject("SELECT COALESCE(SUM(GREATEST(0,reserved_bytes-downloaded_bytes)),0) FROM gcw_video_imports WHERE storage_location_id=? AND cleaned_at IS NULL",Long.class,location);
       if(store.getUsableSpace()-Objects.requireNonNull(pending)-Objects.requireNonNull(imports)-additional<reserve)throw new ApiException(507,"media_disk_full","视频存储空间不足，已暂停上传，请联系管理员。");
     }catch(IOException e){throw new ApiException(503,"media_mount_unavailable","视频存储目录不可用。");}

@@ -38,7 +38,7 @@ public class MediaJobs {
       String token=UUID.randomUUID().toString();
       Map<String,Object> row=tx.execute(status->{
         uploads.lockControl();
-        var pending=jdbc.queryForList("SELECT * FROM gcw_media_uploads WHERE (state='QUEUED' OR (state='PROCESSING' AND lease_until<=NOW(3))) AND cleanup_state='PENDING' ORDER BY created_at LIMIT 1 FOR UPDATE");
+        var pending=jdbc.queryForList("SELECT u.* FROM gcw_media_uploads u WHERE (u.state='QUEUED' OR u.state='PROCESSING') AND (u.lease_until IS NULL OR u.lease_until<=NOW(3)) AND u.cleanup_state='PENDING' AND (u.purpose='MEDIA_ASSET' OR EXISTS (SELECT 1 FROM gcw_video_imports i JOIN gcw_vod_assets a ON a.id=i.asset_id JOIN gcw_vod_environment e ON BINARY e.environment=BINARY a.environment AND BINARY e.app_id=BINARY a.app_id WHERE i.local_upload_id=u.id AND i.state='ASSEMBLING' AND a.state='IMPORTING' AND e.operations_paused=0)) ORDER BY u.created_at LIMIT 1 FOR UPDATE");
         if(pending.isEmpty())return null;
         var r=pending.getFirst();
         jdbc.update("UPDATE gcw_media_uploads SET state='PROCESSING',lease_token=?,lease_until=TIMESTAMPADD(SECOND,120,NOW(3)),assembly_bytes=0,error_code=NULL,error_message=NULL,updated_at=NOW(3) WHERE id=?",token,r.get("id"));return r;
@@ -76,7 +76,9 @@ public class MediaJobs {
       if(received!=MediaUploads.number(row,"expected_size")||!MediaDigests.hex(totalDigest.digest()).equals(row.get("expected_sha256")))throw MediaUploads.invalid("完整文件摘要校验失败，请重新上传。");
       long size=received;
       Runnable keepAlive=()->{heartbeat(session,token,size,location);worker.check();};
-      keepAlive.run();var info=probe.inspect(merged,keepAlive);String assetId=UUID.randomUUID().toString();
+      keepAlive.run();var info=probe.inspect(merged,keepAlive);
+      if("VOD_IMPORT".equals(row.get("purpose"))){publishVod(row,token,merged,info,keepAlive);return;}
+      String assetId=UUID.randomUUID().toString();
       blobs.publish(merged,Maps.text(row.get("expected_sha256")),size,location,keepAlive,blob->{
         uploads.lockControl();
         var current=uploads.row(session,true);
@@ -91,13 +93,43 @@ public class MediaJobs {
     }catch(Exception e){
       String code=e instanceof ApiException api?api.getErrorCode():"media_processing_failed";
       String message=e instanceof ApiException api?api.getMessage():"视频合并或保存失败，请检查存储后重新上传。";
-      jdbc.update("UPDATE gcw_media_uploads SET state='FAILED',reserved_bytes=0,error_code=?,error_message=?,lease_token=NULL,lease_until=NULL,updated_at=NOW(3) WHERE id=? AND state='PROCESSING' AND lease_token=?",code,message,session,token);
+      tx.executeWithoutResult(status->{
+        uploads.lockControl();
+        boolean local="VOD_IMPORT".equals(row.get("purpose"));
+        boolean fatal=Set.of("invalid_media","media_incompatible").contains(code);
+        int changed=jdbc.update("UPDATE gcw_media_uploads SET state='FAILED',reserved_bytes=IF(?,reserved_bytes,0),assembly_bytes=0,error_code=?,error_message=?,lease_token=NULL,lease_until=NULL,updated_at=NOW(3) WHERE id=? AND state='PROCESSING' AND lease_token=?",local&&!fatal,code,message,session,token);
+        if(local&&changed==1){
+          jdbc.update("UPDATE gcw_video_imports SET state='FAILED',resume_state='ASSEMBLING',error_code=?,error_message=?,version=version+1,updated_at=NOW(3) WHERE local_upload_id=? AND state='ASSEMBLING'",code,message,session);
+          jdbc.update("UPDATE gcw_vod_assets a JOIN gcw_video_imports i ON i.asset_id=a.id SET a.state='FAILED' WHERE i.local_upload_id=? AND i.state='FAILED' AND a.state='IMPORTING'",session);
+        }
+      });
       log.warn("media_processing_failed sessionId={} code={} type={}",session,code,e.getClass().getSimpleName());
-    }finally{if(previous==null)MDC.remove("sessionId");else MDC.put("sessionId",previous);}
-    cleanupSession(session,false);
+    }finally{
+      jdbc.update("UPDATE gcw_media_uploads SET lease_token=NULL,lease_until=NULL WHERE id=? AND lease_token=?",session,token);
+      cleanupSession(session,false);
+      if(previous==null)MDC.remove("sessionId");else MDC.put("sessionId",previous);
+    }
+  }
+  private void publishVod(Map<String,Object> row,String token,Path merged,MediaProbe.Info info,Runnable keepAlive){
+    String session=Maps.text(row.get("id"));keepAlive.run();
+    tx.executeWithoutResult(status->{
+      uploads.lockControl();var current=uploads.row(session,true);
+      if(!"PROCESSING".equals(current.get("state"))||!token.equals(current.get("lease_token")))throw MediaUploads.conflict("视频处理任务已失效。");
+      var jobs=jdbc.queryForList("SELECT i.* FROM gcw_video_imports i JOIN gcw_vod_assets a ON a.id=i.asset_id JOIN gcw_vod_environment e ON BINARY e.environment=BINARY a.environment AND BINARY e.app_id=BINARY a.app_id WHERE i.local_upload_id=? AND i.state='ASSEMBLING' AND a.state='IMPORTING' AND e.operations_paused=0 FOR UPDATE",session);
+      if(jobs.size()!=1)throw MediaUploads.conflict("视频导入已暂停或结束。");
+      var job=jobs.getFirst();var disk=locations.local(Maps.text(row.get("storage_location_id")));disk.checkVolume(true);
+      Path dest=disk.resolve("staging/vod/"+job.get("environment")+"/"+job.get("id")+".mp4");
+      try{Files.createDirectories(dest.getParent());Files.move(merged,dest,StandardCopyOption.ATOMIC_MOVE,StandardCopyOption.REPLACE_EXISTING);}
+      catch(IOException e){throw new IllegalStateException("Could not hand off VOD source",e);}
+      long size=MediaUploads.number(row,"expected_size");
+      jdbc.update("UPDATE gcw_video_imports SET state='UPLOADING',resume_state='UPLOADING',downloaded_bytes=expected_bytes,sha256=?,reserved_bytes=?,next_attempt_at=NOW(3),version=version+1,error_code=NULL,error_message=NULL,updated_at=NOW(3) WHERE id=?",row.get("expected_sha256"),size+10*1024*1024L,job.get("id"));
+      jdbc.update("UPDATE gcw_vod_assets SET duration_seconds=?,width=?,height=?,updated_at=NOW(3) WHERE id=?",info.duration(),info.width(),info.height(),job.get("asset_id"));
+      jdbc.update("UPDATE gcw_media_uploads SET state='READY',reserved_bytes=0,lease_token=NULL,lease_until=NULL,updated_at=NOW(3) WHERE id=?",session);
+    });
   }
   private void heartbeat(String session,String token,long bytes,String location){
     uploads.available();locations.local(location).checkVolume(true);
+    if(jdbc.queryForObject("SELECT COUNT(*) FROM gcw_media_uploads u WHERE u.id=? AND u.purpose='VOD_IMPORT' AND NOT EXISTS (SELECT 1 FROM gcw_video_imports i JOIN gcw_vod_assets a ON a.id=i.asset_id JOIN gcw_vod_environment e ON BINARY e.environment=BINARY a.environment AND BINARY e.app_id=BINARY a.app_id WHERE i.local_upload_id=u.id AND i.state='ASSEMBLING' AND a.state='IMPORTING' AND e.operations_paused=0)",Integer.class,session)>0)throw MediaUploads.conflict("视频导入已暂停或结束。");
     if(jdbc.update("UPDATE gcw_media_uploads SET lease_until=TIMESTAMPADD(SECOND,120,NOW(3)),assembly_bytes=? WHERE id=? AND state='PROCESSING' AND lease_token=? AND lease_until>NOW(3) AND cleanup_state='PENDING'",bytes,session,token)!=1)throw MediaUploads.conflict("视频处理租约失效，任务将自动恢复。");
     uploads.checkSpace(location,0);
   }
@@ -122,6 +154,8 @@ public class MediaJobs {
         if("DONE".equals(r.get("cleanup_state")))return null;
         if("CLAIMED".equals(r.get("cleanup_state"))&&jdbc.queryForObject("SELECT cleanup_until>NOW(3) FROM gcw_media_uploads WHERE id=?",Boolean.class,session))return null;
         String state=Maps.text(r.get("state"));
+        if(r.get("lease_until")!=null&&jdbc.queryForObject("SELECT lease_until>NOW(3) FROM gcw_media_uploads WHERE id=?",Boolean.class,session))return null;
+        if("VOD_IMPORT".equals(r.get("purpose"))&&"FAILED".equals(state)&&MediaUploads.number(r,"reserved_bytes")>0)return null;
         if("UPLOADING".equals(state)){
           if(!expired||!jdbc.queryForObject("SELECT expires_at<=NOW(3) FROM gcw_media_uploads WHERE id=?",Boolean.class,session))return null;
         }else if(!Set.of("READY","CANCELLED","FAILED","EXPIRED","INVALIDATED").contains(state))return null;
@@ -137,6 +171,10 @@ public class MediaJobs {
         uploads.lockControl();
         jdbc.update("DELETE FROM gcw_media_writes WHERE session_id=?",session);
         jdbc.update("UPDATE gcw_media_uploads SET cleanup_state='DONE',cleanup_token=NULL,cleanup_until=NULL,cleanup_error=NULL WHERE id=? AND cleanup_token=?",session,token);
+        if("VOD_IMPORT".equals(claimed.get("purpose"))){
+          jdbc.update("UPDATE gcw_video_imports i JOIN gcw_media_uploads u ON u.id=i.local_upload_id SET i.state='FAILED',i.resume_state=NULL,i.error_code='media_expired',i.error_message='上传任务已过期或作废，请重新上传。',i.version=i.version+1 WHERE u.id=? AND u.state IN ('EXPIRED','INVALIDATED') AND i.state IN ('WAITING_UPLOAD','ASSEMBLING','PAUSED')",session);
+          jdbc.update("UPDATE gcw_vod_assets a JOIN gcw_video_imports i ON i.asset_id=a.id SET a.state='FAILED' WHERE i.local_upload_id=? AND i.state='FAILED' AND a.state='IMPORTING'",session);
+        }
       });
       log.info("media_staging_cleaned sessionId={}",session);
     }catch(ApiException e){if(!"media_busy".equals(e.getErrorCode()))cleanupFailure(session,token,e);}

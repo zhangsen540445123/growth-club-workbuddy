@@ -87,11 +87,15 @@ public class VodWorker {
   private void process(Map<String,Object> job,DatabaseMutex.Lock lock)throws Exception{
     var heartbeat=heartbeat(job,lock);heartbeat.run();
     switch(Maps.text(job.get("state"))){
-      case "QUEUED"->change(job,"DOWNLOADING",0);
+      case "QUEUED"->{
+        if("LOCAL_UPLOAD".equals(job.get("source_type")))throw VodErrors.conflict("本地上传阶段异常，请重新上传视频。");
+        change(job,"DOWNLOADING",0);
+      }
       case "DOWNLOADING"->download(job,heartbeat);
       case "UPLOADING"->upload(job,heartbeat);
       case "TRANSCODING"->poll(job,heartbeat);
       case "READY","FAILED"->{
+        if("LOCAL_UPLOAD".equals(job.get("source_type"))){jdbc.update("UPDATE gcw_video_imports SET transcript_state='ABSENT',transcript_error=NULL WHERE id=? AND lease_token=?",job.get("id"),job.get("lease_token"));return;}
         try{
           var file=meeting.files(Maps.text(job.get("meeting_record_id"))).stream().filter(f->f.id().equals(job.get("record_file_id"))).findFirst().orElseThrow(VodErrors::missing);
           saveTranscript(job,file,heartbeat);
@@ -102,6 +106,7 @@ public class VodWorker {
     }
   }
   private void download(Map<String,Object> job,Runnable heartbeat)throws Exception{
+    if("LOCAL_UPLOAD".equals(job.get("source_type")))throw VodErrors.conflict("本地视频不能通过腾讯会议下载，请重新上传。");
     var file=meeting.files(Maps.text(job.get("meeting_record_id"))).stream().filter(f->f.id().equals(job.get("record_file_id"))).findFirst().orElseThrow(VodErrors::missing);
     Path path=source(job);long[] last={0};
     download.download(file.url(),path,((Number)job.get("expected_bytes")).longValue(),Maps.text(job.get("source_validator")),bytes->{
@@ -218,7 +223,7 @@ public class VodWorker {
     if(changed>0&&!retry)jdbc.update("UPDATE gcw_vod_assets SET state='FAILED' WHERE id=? AND state='IMPORTING'",job.get("asset_id"));
   }
   private void cleanup()throws IOException{
-    var rows=jdbc.queryForList("SELECT i.* FROM gcw_video_imports i JOIN gcw_vod_assets a ON a.id=i.asset_id WHERE i.environment=? AND a.environment=? AND i.cleaned_at IS NULL AND (i.lease_until IS NULL OR i.lease_until<NOW(3)) AND (i.state='CANCELLED' OR (i.state='READY' AND i.ready_at<TIMESTAMPADD(DAY,?,NOW(3)))) LIMIT 20",props.environment(),props.environment(),-props.retentionDays());
+    var rows=jdbc.queryForList("SELECT i.* FROM gcw_video_imports i JOIN gcw_vod_assets a ON a.id=i.asset_id WHERE i.environment=? AND a.environment=? AND i.cleaned_at IS NULL AND (i.lease_until IS NULL OR i.lease_until<NOW(3)) AND NOT EXISTS (SELECT 1 FROM gcw_media_uploads u WHERE u.id=i.local_upload_id AND u.lease_until>NOW(3)) AND NOT EXISTS (SELECT 1 FROM gcw_media_writes w WHERE w.session_id=i.local_upload_id AND w.lease_until>NOW(3)) AND (i.state='CANCELLED' OR (i.state='READY' AND i.ready_at<TIMESTAMPADD(DAY,?,NOW(3)))) LIMIT 20",props.environment(),props.environment(),-props.retentionDays());
     for(var job:rows){
       environment.check();var disk=locations.local(Maps.text(job.get("storage_location_id")));disk.checkVolume(true);Files.deleteIfExists(source(job));
       jdbc.update("DELETE FROM gcw_vod_parts WHERE import_id=?",job.get("id"));

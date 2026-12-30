@@ -29,6 +29,7 @@ class VodIntegrationTest {
   VodProperties props;VodEnvironment environment;VodService service;VodWorker worker;VodCloud cloud;MeetingGateway meeting;MediaDownload download;MemberService member;StorageLocations locations;Path root;
   String cloudState;String cloudId="0123456789abcdef0123456789abcdef";
   VodAvailability availability;
+  MediaUploads uploads;MediaJobs mediaJobs;MediaProperties media;MediaProbe probe;
   static VodProperties properties(String env){return new VodProperties(true,env,"cn-shanghai","app-1000000","key","secret","123","aacb547346d615b26f9f9aecaba4e4e0","oss",600,"https://example.test/api/vod/callback","ExampleKey123",21474836480L,7,false);}
   @BeforeAll static void database(){
     String url=System.getenv("GCW_VOD_TEST_DB_URL");
@@ -38,19 +39,21 @@ class VodIntegrationTest {
   @BeforeEach void setup()throws Exception{
     jdbc.update("UPDATE gcw_courses SET vod_asset_id=NULL,source_type='EXTERNAL'");
     for(String table:List.of("gcw_vod_events","gcw_vod_parts","gcw_video_imports","gcw_vod_assets","gcw_vod_environment"))jdbc.update("DELETE FROM "+table);
+    jdbc.update("DELETE FROM gcw_media_writes");jdbc.update("DELETE FROM gcw_media_parts");jdbc.update("DELETE FROM gcw_media_uploads");
     jdbc.update("UPDATE gcw_media_control SET paused=0 WHERE id=1");
     root=Files.createTempDirectory(Path.of(System.getProperty("java.io.tmpdir")),"vod-test-");Files.writeString(root.resolve(".volume-id"),"vod-tests");
-    var media=new MediaProperties();media.setEnabled(true);media.setMinFreeBytes(0);media.setMinFreeRatio(0);
+    media=new MediaProperties();media.setEnabled(true);media.setMinFreeBytes(0);media.setMinFreeRatio(0);
     var loc=new MediaProperties.Location();loc.setRoot(root.toString());loc.setVolumeId("vod-tests");loc.setRequireSeparateFilesystem(false);media.getLocations().put("local-media",loc);
     locations=new StorageLocations(new AppProperties(null,null,null,new AppProperties.Storage("local",root.toString(),"",2097152,104857600),null),media);
-    var mutex=new DatabaseMutex(manager.getDataSource());var uploads=new MediaUploads(jdbc,media,locations,mutex,manager);
+    var mutex=new DatabaseMutex(manager.getDataSource());uploads=new MediaUploads(jdbc,media,locations,mutex,manager);
     props=properties("test");environment=new VodEnvironment(jdbc,props);environment.initialize();
     member=mock(MemberService.class);meeting=mock(MeetingGateway.class);cloud=mock(VodCloud.class);download=mock(MediaDownload.class);
     when(meeting.files(anyString())).thenReturn(List.of(new MeetingGateway.RecordingFile("file1","测试会议",16,"https://test.myqcloud.com/file.mp4","https://test.myqcloud.com/file.txt")));
     when(download.describe(anyString())).thenReturn(new MediaDownload.Metadata(16,"\"etag\""));
     doAnswer(inv->{Path p=inv.getArgument(1);Files.createDirectories(p.getParent());Files.write(p,new byte[16]);((LongConsumer)inv.getArgument(4)).accept(16);return null;}).when(download).download(anyString(),any(),anyLong(),anyString(),any());
     when(download.text(anyString(),anyInt())).thenReturn("内部逐字稿".getBytes(java.nio.charset.StandardCharsets.UTF_8));
-    var probe=mock(MediaProbe.class);when(probe.inspect(any(),any())).thenReturn(new MediaProbe.Info(10,960,540,"h264","aac"));
+    probe=mock(MediaProbe.class);when(probe.inspect(any(),any())).thenReturn(new MediaProbe.Info(10,960,540,"h264","aac"));
+    mediaJobs=new MediaJobs(jdbc,media,uploads,locations,mutex,mock(SharedBlobStore.class),mock(com.growthclub.mapper.FileMapper.class),probe,manager);
     cloudState=null;
     when(cloud.info(any(),any())).thenAnswer(inv->{
       if(cloudState==null)return MissingNode.getInstance();
@@ -74,6 +77,114 @@ class VodIntegrationTest {
   void step(){jdbc.update("UPDATE gcw_video_imports SET next_attempt_at=NOW(3)");worker.runOnce();}
   String ready(){String id=create();for(int i=0;i<4;i++)step();assertEquals("READY",service.task(id).get("state"));return id;}
   String asset(String id){return Maps.text(service.task(id).get("assetId"));}
+  static String hash(byte[] bytes){try{return HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes));}catch(Exception e){throw new IllegalStateException(e);}}
+  Map<String,Object> local(){return service.createLocal(Maps.map("name","本地课程.mp4","size",16,"sha256",hash(new byte[16]),"requestKey","local-upload-request-123"));}
+  Map<String,Object> received(){var u=local();service.localPart(Maps.text(u.get("id")),0,16,hash(new byte[16]),new java.io.ByteArrayInputStream(new byte[16]));return u;}
+  String localReady(){var u=received();String id=Maps.text(u.get("importId"));service.completeLocal(Maps.text(u.get("id")));mediaJobs.processNext();step();step();assertEquals("READY",service.task(id).get("state"));return id;}
+  @Test void localUploadAutomaticallyHandsOffWithoutMeetingOrPermanentLocalAsset()throws Exception{
+    int files=jdbc.queryForObject("SELECT COUNT(*) FROM gcw_files",Integer.class);
+    String id=localReady();var task=service.task(id);
+    assertEquals("LOCAL_UPLOAD",task.get("sourceType"));assertEquals("ABSENT",task.get("transcriptState"));
+    assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM gcw_media_assets",Integer.class));assertEquals(files,jdbc.queryForObject("SELECT COUNT(*) FROM gcw_files",Integer.class));
+    assertEquals(0,jdbc.queryForObject("SELECT reserved_bytes FROM gcw_media_uploads LIMIT 1",Long.class));
+    assertTrue(Files.exists(root.resolve("staging/vod/test/"+id+".mp4")));
+    assertEquals("LOCAL_UPLOAD",((List<Map<String,Object>>)service.assets(1,true).get("items")).getFirst().get("sourceType"));
+    service.validateCourse(asset(id));assertNotNull(service.playback(asset(id),false,false,false));
+    assertThrows(ApiException.class,()->service.retryTranscript(id));verifyNoInteractions(meeting);verify(download,never()).download(anyString(),any(),anyLong(),anyString(),any());
+  }
+  @Test void localCreatePartAndCompleteRequestsAreIdempotent(){
+    var first=received();assertEquals(first.get("id"),local().get("id"));received();
+    String session=Maps.text(first.get("id"));service.completeLocal(session);service.completeLocal(session);
+    assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM gcw_video_imports",Integer.class));
+    assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM gcw_media_parts",Integer.class));
+    assertEquals("ASSEMBLING",service.task(Maps.text(first.get("importId"))).get("state"));
+    assertEquals("TENCENT_MEETING",service.task(create()).get("sourceType"));
+  }
+  @Test void localCreationQuotaFailureRollsBackAllThreeRecords(){
+    create();jdbc.update("UPDATE gcw_video_imports SET reserved_bytes=?",props.stagingMaxBytes());
+    assertEquals(507,assertThrows(ApiException.class,this::local).getStatus());
+    assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM gcw_media_uploads",Integer.class));
+    assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM gcw_vod_assets",Integer.class));
+  }
+  @Test void localPauseBlocksNewPartsAndResumeKeepsSavedParts(){
+    var u=received();String id=Maps.text(u.get("importId")),session=Maps.text(u.get("id"));
+    var paused=service.action(id,"pause",Maps.integer(service.task(id).get("version"),0));
+    assertThrows(ApiException.class,()->service.localPart(session,0,16,hash(new byte[16]),new java.io.ByteArrayInputStream(new byte[16])));
+    service.action(id,"resume",Maps.integer(paused.get("version"),0));
+    assertEquals(1,((List<?>)service.localUpload(session).get("parts")).size());service.completeLocal(session);mediaJobs.processNext();assertEquals("UPLOADING",service.task(id).get("state"));
+  }
+  @Test void localPauseDuringAssemblyCannotPublishOrLoseParts(){
+    var u=received();String id=Maps.text(u.get("importId"));service.completeLocal(Maps.text(u.get("id")));
+    clearInvocations(cloud);
+    when(probe.inspect(any(),any())).thenAnswer(inv->{service.action(id,"pause",Maps.integer(service.task(id).get("version"),0));((Runnable)inv.getArgument(1)).run();return new MediaProbe.Info(10,960,540,"h264","aac");});
+    mediaJobs.processNext();assertEquals("PAUSED",service.task(id).get("state"));
+    assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM gcw_media_parts",Integer.class));verifyNoInteractions(cloud);
+    reset(probe);when(probe.inspect(any(),any())).thenReturn(new MediaProbe.Info(10,960,540,"h264","aac"));
+    service.action(id,"resume",Maps.integer(service.task(id).get("version"),0));mediaJobs.processNext();assertEquals("UPLOADING",service.task(id).get("state"));
+  }
+  @Test void localTransientAssemblyFailureCanRetryButBadContentRequiresNewUpload()throws Exception{
+    var u=received();String id=Maps.text(u.get("importId")),session=Maps.text(u.get("id"));service.completeLocal(session);
+    when(probe.inspect(any(),any())).thenThrow(new ApiException(503,"media_probe_unavailable","暂不可用"));
+    mediaJobs.processNext();assertEquals("FAILED",service.task(id).get("state"));assertEquals(true,service.task(id).get("canResume"));assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM gcw_media_parts",Integer.class));
+    long reserved=jdbc.queryForObject("SELECT reserved_bytes FROM gcw_media_uploads WHERE id=?",Long.class,session);
+    assertEquals(0L,jdbc.queryForObject("SELECT assembly_bytes FROM gcw_media_uploads WHERE id=?",Long.class,session));
+    jdbc.update("UPDATE gcw_media_uploads SET reserved_bytes=? WHERE id=?",Files.getFileStore(root).getUsableSpace()+64*1024*1024L,session);
+    assertEquals(507,assertThrows(ApiException.class,()->uploads.checkSpace("local-media",0)).getStatus());
+    jdbc.update("UPDATE gcw_media_uploads SET reserved_bytes=? WHERE id=?",reserved,session);
+    service.action(id,"resume",Maps.integer(service.task(id).get("version"),0));
+    Files.write(root.resolve("staging/uploads/"+session+"/parts/0.part"),new byte[]{1});mediaJobs.processNext();
+    assertEquals("FAILED",service.task(id).get("state"));assertEquals(false,service.task(id).get("canResume"));assertThrows(ApiException.class,()->service.action(id,"resume",Maps.integer(service.task(id).get("version"),0)));
+  }
+  @Test void localCancelDuringAssemblyPreventsHandoffAndCanClean(){
+    var u=received();String id=Maps.text(u.get("importId"));service.completeLocal(Maps.text(u.get("id")));
+    when(probe.inspect(any(),any())).thenAnswer(inv->{service.action(id,"cancel",Maps.integer(service.task(id).get("version"),0));return new MediaProbe.Info(10,960,540,"h264","aac");});
+    mediaJobs.processNext();step();assertEquals("CANCELLED",service.task(id).get("state"));assertFalse(Files.exists(root.resolve("staging/uploads/"+u.get("id"))));assertFalse(Files.exists(root.resolve("staging/vod/test/"+id+".mp4")));verifyNoInteractions(meeting);
+  }
+  @Test void localUploadsAreAccountAndBusinessScopedAndExpiredSessionsAreNotResumable(){
+    var u=local();String session=Maps.text(u.get("id")),id=Maps.text(u.get("importId"));
+    assertThrows(ApiException.class,()->uploads.get(CourseMedia.owner(),session));
+    var actor=new AuthPrincipal("2","other","admin","Other");SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(actor,null,List.of()));
+    assertThrows(ApiException.class,()->service.localUpload(session));login();
+    jdbc.update("UPDATE gcw_media_uploads SET expires_at=TIMESTAMPADD(SECOND,-1,NOW(3)) WHERE id=?",session);
+    assertEquals(410,assertThrows(ApiException.class,()->service.completeLocal(session)).getStatus());mediaJobs.expire();
+    assertEquals("FAILED",service.task(id).get("state"));assertEquals(false,service.task(id).get("canResume"));
+  }
+  @Test void localUnsupportedFilesAndPermissionsAreRejected(){
+    var input=Maps.map("name","bad.mov","size",16,"sha256",hash(new byte[16]),"requestKey","local-upload-request-123");
+    assertThrows(ApiException.class,()->service.createLocal(input));input.put("name","big.mp4");input.put("size",media.getMaxBytes()+1);assertThrows(ApiException.class,()->service.createLocal(input));
+    doThrow(ApiException.forbidden("forbidden","denied")).when(member).requirePermission("manage_courses");assertThrows(ApiException.class,this::local);
+  }
+  @Test void localSuccessfulRetentionAndCloudDeletionReuseExistingRules(){
+    String id=localReady();jdbc.update("UPDATE gcw_video_imports SET ready_at=TIMESTAMPADD(DAY,-8,NOW(3)) WHERE id=?",id);org.springframework.test.util.ReflectionTestUtils.setField(worker,"nextCleanup",0L);step();
+    assertFalse(Files.exists(root.resolve("staging/vod/test/"+id+".mp4")));receive(deletion("all","success"));assertEquals("CLOUD_DELETED",assetState(asset(id)));
+    assertEquals(410,assertThrows(ApiException.class,()->service.playback(asset(id),false,false,false)).getStatus());verifyNoInteractions(meeting);
+  }
+  @Test void localInterruptedHandoffCanRebuildFromRetainedParts()throws Exception{
+    var u=received();String id=Maps.text(u.get("importId")),session=Maps.text(u.get("id"));service.completeLocal(session);
+    Path dest=root.resolve("staging/vod/test/"+id+".mp4");Files.createDirectories(dest.getParent());Files.write(dest,new byte[16]);
+    jdbc.update("UPDATE gcw_media_uploads SET state='PROCESSING',lease_token='old',lease_until=TIMESTAMPADD(SECOND,-1,NOW(3)) WHERE id=?",session);
+    mediaJobs.processNext();assertEquals("UPLOADING",service.task(id).get("state"));assertEquals(hash(new byte[16]),hash(Files.readAllBytes(dest)));
+    assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM gcw_video_imports",Integer.class));
+  }
+  @Test void localRestoreInvalidatesBrowserUploadsAndKeepsCloudStagesPaused(){
+    var u=received();String id=Maps.text(u.get("importId"));
+    var guard=new MediaRestoreGuard(jdbc,new DatabaseMutex(manager.getDataSource()),manager);guard.invalidateRestoredSessions();
+    assertEquals("FAILED",service.task(id).get("state"));assertEquals(false,service.task(id).get("canResume"));
+    assertEquals("INVALIDATED",service.localUpload(Maps.text(u.get("id"))).get("state"));
+    assertThrows(ApiException.class,()->service.completeLocal(Maps.text(u.get("id"))));
+  }
+  @Test void localProvidedRegressionSamplePassesRealProbeAndFullPipeline()throws Exception{
+    String sample=System.getenv("GCW_LOCAL_VIDEO_SAMPLE"),ffprobe=System.getenv("GCW_TEST_FFPROBE");
+    Assumptions.assumeTrue(sample!=null&&ffprobe!=null,"Optional user video/ffprobe not configured");
+    byte[] bytes=Files.readAllBytes(Path.of(sample));media.setFfprobe(ffprobe);
+    mediaJobs=new MediaJobs(jdbc,media,uploads,locations,new DatabaseMutex(manager.getDataSource()),mock(SharedBlobStore.class),mock(com.growthclub.mapper.FileMapper.class),new MediaProbe(media,JSON),manager);
+    var u=service.createLocal(Maps.map("name","惯例表-本地上传回归.mp4","size",bytes.length,"sha256",hash(bytes),"requestKey","provided-regression-sample"));
+    String session=Maps.text(u.get("id")),id=Maps.text(u.get("importId"));
+    service.localPart(session,0,bytes.length,hash(bytes),new java.io.ByteArrayInputStream(bytes));service.completeLocal(session);mediaJobs.processNext();
+    assertEquals("UPLOADING",service.task(id).get("state"));step();step();assertEquals("READY",service.task(id).get("state"));
+    assertEquals(854,jdbc.queryForObject("SELECT width FROM gcw_vod_assets WHERE id=?",Integer.class,asset(id)));
+    assertNotNull(service.playback(asset(id),false,false,false));verifyNoInteractions(meeting);
+  }
   @Test void fullImportKeepsInternalTranscriptAndUsesShortLivedVariants(){
     String id=ready(),asset=asset(id);assertEquals("内部逐字稿",service.transcript(asset));
     var play=service.playback(asset,false,false,false);assertEquals("VOD",play.get("sourceType"));assertEquals(false,play.get("canDownload"));assertTrue(play.get("url").toString().contains("m3u8"));
