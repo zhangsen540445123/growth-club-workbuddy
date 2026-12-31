@@ -66,3 +66,73 @@ test('unavailable renewal closes player and removes every animation or renewal t
   assert.equal(f.page.data.videoShow,false);assert.equal(f.page.data.videoUrl,'');assert.equal(f.page.data.course.videoAvailable,false);assert.equal(f.timers.size,0);
   await f.page.refreshVideoAddress(true);assert.equal(f.plays.length,2);
 });
+
+function applyCourse(f,course){
+  f.page.updatePosts=()=>{};f.page.data.doneMap={};
+  f.page.applyState({config:{courses:[course]},posts:[]});
+}
+
+test('replacing the selected media closes the old player and clears its renewal',async()=>{
+  for(const replacement of [
+    {id:7,sourceType:'VOD',vodAssetId:'replacement',videoAvailable:true},
+    {id:7,sourceType:'UPLOAD',mediaAssetId:'upload-replacement'},
+    {id:7,sourceType:'EXTERNAL',url:'https://media.example/replacement.mp4'}
+  ]){
+    const f=pageFixture();f.page.playVideo();await f.flush();
+    applyCourse(f,replacement);
+    assert.equal(f.page.data.videoShow,false);
+    assert.equal(f.page.data.videoUrl,'');assert.equal(f.timers.size,0);
+    assert.equal(f.page.data.course.sourceType,replacement.sourceType);
+  }
+});
+
+test('refreshing an unchanged media association preserves the active player',async()=>{
+  const f=pageFixture();f.page.playVideo();await f.flush();
+  const url=f.page.data.videoUrl;
+  applyCourse(f,{...f.page.data.course,title:'Updated course description'});
+  assert.equal(f.page.data.videoShow,true);assert.equal(f.page.data.videoUrl,url);assert.equal(f.timers.size,1);
+});
+
+test('a late opening response for replaced media cannot open it or record a view',async()=>{
+  const f=pageFixture();let finish;f.setResponse(()=>new Promise(resolve=>finish=resolve));
+  f.page.playVideo();await f.flush();
+  applyCourse(f,{id:7,sourceType:'VOD',vodAssetId:'replacement',videoAvailable:true});
+  finish({url:'https://media.example/old.mp4'});await f.flush();
+  assert.equal(f.page.data.videoShow,false);assert.equal(f.page.data.videoUrl,'');
+  assert.equal(f.requests.length,0);assert.equal(f.page.videoOpening,false);assert.equal(f.timers.size,0);
+});
+
+test('a late unavailable renewal cannot mark a newly selected video unavailable',async()=>{
+  const f=pageFixture();f.page.playVideo();await f.flush();let fail;
+  f.setResponse(()=>new Promise((resolve,reject)=>fail=reject));const old=f.page.refreshVideoAddress(false);await f.flush();
+  applyCourse(f,{id:7,sourceType:'VOD',vodAssetId:'replacement',videoAvailable:true});
+  f.setResponse({url:'https://media.example/replacement.mp4',format:'mp4'});f.page.playVideo();await f.flush();
+  fail(Object.assign(new Error('Old video deleted'),{code:'vod_video_unavailable',status:410}));await old;await f.flush();
+  assert.equal(f.page.data.course.videoAvailable,true);assert.equal(f.page.data.videoShow,true);
+  assert.equal(f.page.data.videoUrl,'https://media.example/replacement.mp4');assert.equal(f.toasts.length,0);
+});
+
+test('a late successful renewal cannot replace a newly selected video or its timer',async()=>{
+  const f=pageFixture();f.page.playVideo();await f.flush();let finish;
+  f.setResponse(()=>new Promise(resolve=>finish=resolve));const old=f.page.refreshVideoAddress(false);await f.flush();
+  applyCourse(f,{id:7,sourceType:'VOD',vodAssetId:'replacement',videoAvailable:true});
+  f.setResponse({url:'https://media.example/replacement.mp4',format:'mp4',expiresAt:new Date(Date.now()+600000).toISOString()});
+  f.page.playVideo();await f.flush();const renewal=f.page.videoRenewTimer;
+  finish({url:'https://media.example/stale.mp4',format:'m3u8',expiresAt:new Date(Date.now()+120000).toISOString()});await old;await f.flush();
+  assert.equal(f.page.data.videoUrl,'https://media.example/replacement.mp4');assert.equal(f.page.videoFormat,'mp4');
+  assert.equal(f.page.videoRenewTimer,renewal);assert.equal(f.timers.size,1);assert.equal(f.page.data.videoShow,true);
+});
+
+test('returning to the page waits for current course state before renewing',async()=>{
+  const f=pageFixture();f.page.playVideo();await f.flush();let finish;
+  f.page.loadMember=()=>new Promise(resolve=>finish=()=>{applyCourse(f,{id:7,sourceType:'VOD',vodAssetId:'replacement',videoAvailable:true});resolve();});
+  const showing=f.page.onShow();await f.flush();assert.equal(f.plays.length,1);
+  finish();await showing;await f.flush();assert.equal(f.plays.length,1);assert.equal(f.page.data.videoShow,false);
+});
+
+test('a hidden page never renews after its earlier state refresh finishes',async()=>{
+  const f=pageFixture();f.page.playVideo();await f.flush();let finish;
+  f.page.loadMember=()=>new Promise(resolve=>finish=resolve);
+  const showing=f.page.onShow();f.page.onHide();finish();await showing;await f.flush();
+  assert.equal(f.plays.length,1);assert.equal(f.timers.size,0);
+});
