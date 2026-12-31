@@ -96,6 +96,44 @@ class VodIntegrationTest {
     assertEquals(1,((List<?>)service.assets(1,true).get("items")).size());assertEquals("内部逐字稿",service.transcript(a));
     assertThrows(ApiException.class,()->service.retryTranscript(id));
   }
+  @Test void legacyDeletedVideoTaskCanBeHiddenWithoutRepeatingCloudOrDiskCleanup()throws Exception{
+    String id=ready(),a=asset(id);Path original=root.resolve("staging/vod/test/"+id+".mp4");
+    jdbc.update("UPDATE gcw_vod_assets SET state='DELETED' WHERE id=?",a);
+    jdbc.update("UPDATE gcw_video_imports SET state='CANCELLED',cleaned_at=NOW(3) WHERE id=?",id);
+    clearInvocations(cloud);
+    var preview=deletions.preview("task",id);
+    assertEquals(false,preview.get("deleted"));assertEquals(true,preview.get("canDelete"));assertEquals("REMOVE_TASK",preview.get("outcome"));
+    assertEquals(1,((List<?>)service.tasks(1).get("items")).size());
+    assertEquals("delete_preview_changed",assertThrows(ApiException.class,()->deletions.delete("task",id,"stale-preview")).getErrorCode());
+    assertNull(jdbc.queryForObject("SELECT hidden_at FROM gcw_video_imports WHERE id=?",java.sql.Timestamp.class,id));
+    var removed=deletions.delete("task",id,Maps.text(preview.get("version")));
+    assertEquals("NONE",removed.get("cleanupState"));assertEquals("REMOVE_TASK",removed.get("outcome"));
+    assertEquals(0,((List<?>)service.tasks(1).get("items")).size());assertEquals(0L,service.tasks(1).get("total"));
+    assertThrows(ApiException.class,()->service.task(id));assertEquals("DELETED",assetState(a));
+    assertEquals("内部逐字稿",service.transcript(a));assertTrue(Files.exists(original));
+    assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM gcw_media_deletions",Integer.class));
+    assertEquals(true,deletions.preview("task",id).get("deleted"));
+    assertEquals("UNCHANGED",deletions.delete("task",id,Maps.text(preview.get("version"))).get("cleanupState"));
+    verifyNoInteractions(cloud);
+  }
+  @Test void visibleTaskForCompletedDeletionCanBeHiddenWithoutChangingCleanupHistory(){
+    String id=ready(),a=asset(id);delete("task",id);cleanVideos();
+    jdbc.update("UPDATE gcw_video_imports SET hidden_at=NULL WHERE id=?",id);
+    var cleanup=jdbc.queryForMap("SELECT * FROM gcw_media_deletions WHERE resource_id=?",a);clearInvocations(cloud);
+    var preview=deletions.preview("task",id);assertEquals(false,preview.get("deleted"));
+    assertEquals("REMOVE_TASK",preview.get("outcome"));delete("task",id);
+    assertEquals(0,((List<?>)service.tasks(1).get("items")).size());
+    assertEquals(cleanup,jdbc.queryForMap("SELECT * FROM gcw_media_deletions WHERE resource_id=?",a));
+    assertEquals("内部逐字稿",service.transcript(a));verifyNoInteractions(cloud);
+  }
+  @Test void legacyTaskRemovalRollsBackWhenTransactionFails(){
+    String id=ready(),a=asset(id);jdbc.update("UPDATE gcw_vod_assets SET state='DELETED' WHERE id=?",a);
+    var audit=(com.growthclub.service.AuditService)org.springframework.test.util.ReflectionTestUtils.getField(deletions,"audit");
+    doThrow(new RuntimeException("audit failure")).when(audit).log(anyString(),anyString(),anyString(),anyString(),anyString(),any());
+    assertThrows(RuntimeException.class,()->delete("task",id));
+    assertNull(jdbc.queryForObject("SELECT hidden_at FROM gcw_video_imports WHERE id=?",java.sql.Timestamp.class,id));
+    assertEquals("DELETED",assetState(a));assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM gcw_media_deletions",Integer.class));
+  }
   @Test void lastCourseDeletionCleansVideoAndHiddenTaskButPreservesTxt()throws Exception{
     String id=ready(),a=asset(id);long first=course(a,"First"),second=course(a,"Second");
     assertEquals("KEEP_VIDEO",delete("course",String.valueOf(first)).get("outcome"));assertEquals("READY",assetState(a));

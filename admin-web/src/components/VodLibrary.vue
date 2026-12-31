@@ -87,7 +87,7 @@ const openUpload = item => operation(async () => {
   if (current?.state === 'PAUSED') current = await api.post('/admin/vod/imports/' + current.id + '/resume', { version: current.version });
   uploadTask.value = current; uploadOpen.value = true;
 });
-const remove = item => {deleting.value=item;}; const deleted = result => {deleting.value=null;notice.value=result.cleanupState==='PENDING'?'删除已受理，视频正在后台清理。':'任务记录已移除，关联视频保留。';load();}; const retryCleanup = item => operation(async()=>{await api.post('/admin/media/deletions/'+item.cleanupId+'/retry');await load();});
+const remove = item => {deleting.value=item;}; const deleted = result => {deleting.value=null;notice.value=result.outcome==='REMOVE_TASK'?'任务记录已移除，视频此前已删除。':result.cleanupState==='PENDING'?'删除已受理，视频正在后台清理。':'任务记录已移除，关联视频保留。';load();}; const retryCleanup = item => operation(async()=>{await api.post('/admin/media/deletions/'+item.cleanupId+'/retry');await load();});
 async function preview(item, renew = false) {
   if (document.hidden) return;
   const turn = ++previewEpoch; clearTimeout(previewTimer); error.value = '';

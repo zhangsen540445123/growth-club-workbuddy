@@ -13,6 +13,7 @@
 | 课程 | 逻辑删除，退出课程列表、学习进度计算和新访问。历史作业、点评、学习记录、成长值保留，历史作业显示原课程名与“课程已删除” |
 | 导入任务，有有效课程引用 | 隐藏任务列表记录，保留内部关联、云端视频及内部 TXT；现有课程继续播放 |
 | 导入任务，无有效课程引用 | 撤销导入租约，登记异步视频清理，完成后隐藏任务 |
+| 导入任务，视频资源已删除 | 仅隐藏任务列表记录，保留内部 TXT 和历史清理结果，不重复调用云端删除或磁盘清理 |
 | VOD 或服务器视频资源 | 有课程或答疑回放引用时拒绝；无引用时登记异步清理 |
 | 阿里云控制台删除 | 沿用回调与资源核验；保留课程，视频标记不可用 |
 
@@ -39,7 +40,7 @@
 | `/admin/media/deletions` | GET | 最近 100 条本环境清理记录 |
 | `/admin/media/deletions/{id}/retry` | POST | 失败重试或恢复后重新确认清理 |
 
-预检返回 `title`、`sourceType`、`assetId`、`courses`、`otherReferences`、`history`、`outcome`、`canDelete`、`deleted` 和 `version`。`outcome` 为 `NO_VIDEO`、`KEEP_VIDEO` 或 `DELETE_VIDEO`。课程历史数量包含作业和标记已学记录。服务器资源入口沿用上传归属规则，不允许操作其他账号尚未关联课程的资源。
+预检返回 `title`、`sourceType`、`assetId`、`courses`、`otherReferences`、`history`、`outcome`、`canDelete`、`deleted` 和 `version`。`outcome` 为 `NO_VIDEO`、`KEEP_VIDEO`、`DELETE_VIDEO` 或 `REMOVE_TASK`；`REMOVE_TASK` 表示视频资源已删除，仅移除仍可见的导入任务。任务的 `deleted` 仅表示任务已有隐藏标记，不以关联视频的删除状态替代。该处理兼容 V19 之前已删除视频但未隐藏任务的记录，无需补写数据库迁移。课程历史数量包含作业和标记已学记录。服务器资源入口沿用上传归属规则，不允许操作其他账号尚未关联课程的资源。
 
 DELETE 请求体为 `{"version":"预检返回的摘要"}`。确认时在同一媒体控制锁和事务内重新计算；内容或引用变化返回 HTTP 409、`delete_preview_changed`，前端重新预检后要求再次确认。资源仍被引用时返回 `media_in_use`。重复删除保持幂等。
 

@@ -54,7 +54,7 @@ public class ContentDeletionService implements AutoCloseable {
   }
   private long qaReferences(String type,String id){return !"UPLOAD".equals(type)||id==null||id.isBlank()?0:db.queryForObject("SELECT COUNT(*) FROM gcw_qa_materials WHERE kind='replay' AND JSON_UNQUOTE(JSON_EXTRACT(payload,'$.mediaAssetId'))=?",Long.class,id);}
   private Map<String,Object> impact(String kind,String id){
-    String source,asset="",title;Object stamp;Long excluded=null;boolean deleted=false;Map<String,Object> history=new LinkedHashMap<>();
+    String source,asset="",title;Object stamp;Long excluded=null;boolean deleted=false,removeTaskOnly=false;Map<String,Object> history=new LinkedHashMap<>();
     if("course".equals(kind)){
       long cid=Long.parseLong(id);var c=course(cid);source=Maps.text(c.get("source_type"));asset=Maps.text(c.get("VOD".equals(source)?"vod_asset_id":"media_asset_id"));title=Maps.text(c.get("title"));stamp=c.toString();excluded=cid;deleted=c.get("deleted_at")!=null;
       history.put("assignments",db.queryForObject("SELECT COUNT(*) FROM gcw_posts WHERE course_id=? AND kind='assignment'",Long.class,cid));
@@ -64,10 +64,13 @@ public class ContentDeletionService implements AutoCloseable {
     }else{
       var a="task".equals(kind)?task(id):vod(id);source="VOD";asset=Maps.text(a.get("id"));title=Maps.text(a.get("name"));
       // Transfer progress is deliberately excluded: it must not invalidate a confirmation every second.
-      stamp=List.of(a.get("id"),a.get("state"),a.get("name"),Maps.text(a.get("hidden_at"))).toString();deleted="DELETED".equals(a.get("state"))||("task".equals(kind)&&a.get("hidden_at")!=null);
+      stamp=List.of(a.get("id"),a.get("state"),a.get("name"),Maps.text(a.get("hidden_at"))).toString();
+      boolean videoDeleted="DELETED".equals(a.get("state"));
+      deleted="task".equals(kind)?a.get("hidden_at")!=null:videoDeleted;
+      removeTaskOnly="task".equals(kind)&&videoDeleted;
     }
     var refs=references(source,asset,excluded);long qa=qaReferences(source,asset);boolean managed=Set.of("VOD","UPLOAD").contains(source)&&!asset.isBlank();
-    String outcome=!managed?"NO_VIDEO":refs.isEmpty()&&qa==0?"DELETE_VIDEO":"KEEP_VIDEO";
+    String outcome=removeTaskOnly?"REMOVE_TASK":!managed?"NO_VIDEO":refs.isEmpty()&&qa==0?"DELETE_VIDEO":"KEEP_VIDEO";
     String digest=MediaDigests.text(kind+":"+id+":"+stamp+":"+refs+":"+qa);
     return Maps.map("kind","localAsset".equals(kind)?"asset":kind,"id",id,"title",title,"sourceType",source,"assetId",asset,"courses",Maps.jsonList(refs),"otherReferences",qa,"history",history,"outcome",outcome,"deleted",deleted,"version",digest,"canDelete",!Set.of("asset","localAsset").contains(kind)||refs.isEmpty()&&qa==0);
   }
@@ -77,7 +80,7 @@ public class ContentDeletionService implements AutoCloseable {
     return tx.execute(s->{
       uploads.lockControl();var p=impact(kind,id);
       if(Boolean.TRUE.equals(p.get("deleted")))return Maps.map("ok",true,"cleanupState","UNCHANGED");
-      if(!"course".equals(kind)){
+      if(!"course".equals(kind)&&!"REMOVE_TASK".equals(p.get("outcome"))){
         var pending=db.queryForList("SELECT state FROM gcw_media_deletions WHERE resource_type=? AND resource_id=?",p.get("sourceType"),p.get("assetId"));
         if(!pending.isEmpty())return Maps.map("ok",true,"cleanupState",pending.getFirst().get("state"),"outcome","DELETE_VIDEO");
       }
@@ -86,7 +89,7 @@ public class ContentDeletionService implements AutoCloseable {
       if("course".equals(kind))db.update("UPDATE gcw_courses SET deleted_at=NOW(3),deleted_by=?,published=0,updated_at=NOW(3) WHERE id=? AND deleted_at IS NULL",CourseMedia.owner(),Long.parseLong(id));
       String cleanup="NONE";
       if("DELETE_VIDEO".equals(p.get("outcome"))){enqueue(Maps.text(p.get("sourceType")),Maps.text(p.get("assetId")));cleanup="PENDING";}
-      else if("task".equals(kind))db.update("UPDATE gcw_video_imports SET hidden_at=NOW(3) WHERE id=?",id);
+      else if("task".equals(kind))db.update("UPDATE gcw_video_imports SET hidden_at=NOW(3),updated_at=NOW(3) WHERE id=?",id);
       var actor=SecurityUtils.current();audit.log(actor.id(),actor.displayName(),"delete_"+kind,"content",id,Maps.map("outcome",p.get("outcome"),"assetId",p.get("assetId")));
       return Maps.map("ok",true,"cleanupState",cleanup,"outcome",p.get("outcome"));
     });

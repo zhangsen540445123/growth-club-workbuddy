@@ -13,6 +13,7 @@
           <ul v-if="preview.courses.length" class="delete-references"><li v-for="course in preview.courses" :key="course.id">{{ course.title }} · {{ course.published ? '已发布' : '草稿' }}</li></ul>
         </template>
         <p v-else-if="preview.outcome === 'DELETE_VIDEO'">关联视频无人使用，将一并删除{{ preview.sourceType === 'VOD' ? '云端视频、服务器中转视频及分片' : '服务器视频' }}。内部 TXT 保留，视频删除后无法恢复。</p>
+        <p v-else-if="preview.outcome === 'REMOVE_TASK'">视频已删除，本次仅移除导入任务记录，内部 TXT 保留。</p>
         <p v-else-if="preview.sourceType === 'EXTERNAL'">外部视频链接将解除关联，外站视频文件保留。</p>
         <p v-if="!preview.canDelete" role="alert" class="delete-error">请先解除课程或答疑资料关联，再删除视频资源。</p>
         <p v-if="preview.deleted" role="status">此记录已删除。</p>
