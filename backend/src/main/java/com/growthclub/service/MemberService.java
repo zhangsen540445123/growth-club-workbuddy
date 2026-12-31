@@ -57,6 +57,7 @@ public class MemberService {
   public Map<String,Object> myState() {
     requireActiveMember(); String uid=currentUserId(); int year=currentYear(); int month=LocalDate.now(ZoneId.of("Asia/Shanghai")).getMonthValue();
     Map<String,Object> profile=Maps.camelMap(mapper.findProfile(uid));
+    profile.put("phoneVerified",identityMapper.countVerifiedPhoneForUser(uid)>0);
     MembershipLabels.enrich(profile);
     enrichAvatar(profile);
     Map<String,Object> out=new LinkedHashMap<>();
@@ -440,6 +441,8 @@ public class MemberService {
     PhoneContacts.lock(identityMapper).requireAvailable(phone,uid,null);
     requireActiveMember();
     identityMapper.updateContact(uid,phone);
+    qaJdbc.update("DELETE FROM gcw_verified_phone_identities WHERE phone=? OR openid IN (SELECT openid FROM gcw_wechat_identities WHERE user_id=?)",phone,uid);
+    qaJdbc.update("INSERT INTO gcw_verified_phone_identities(phone,openid) SELECT ?,openid FROM gcw_wechat_identities WHERE user_id=? ORDER BY id LIMIT 1",phone,uid);
     return Maps.map("ok",true,"contact",phone);
   }
   @Transactional public Map<String,Object> updateMyProfile(String displayName) {
@@ -480,6 +483,7 @@ public class MemberService {
       Map<String,Object> profile=Maps.camelMap(mapper.findProfile(p.id()));
       out.put("contact",profile.get("contact")); out.put("memberNo",profile.get("memberNo")); out.put("status",profile.get("status")); out.put("active","active".equals(profile.get("status")));
       out.put("memberYear",profile.get("memberYear"));out.put("joinedYear",profile.get("joinedYear"));
+      out.put("membershipMethod",profile.get("membershipMethod"));out.put("phoneVerified",identityMapper.countVerifiedPhoneForUser(p.id())>0);
       out.put("memberTier",MembershipLabels.tier(profile.get("joinedYear")));out.put("customTag",profile.get("customTag"));
       out.put("displayTag",MembershipLabels.displayTag(profile));out.put("canSetTag",CurrentIdentityResolver.staff(p.role()));
     } else {out.put("displayTag",MembershipLabels.roleLabel(p.role()));out.put("canSetTag",false);}

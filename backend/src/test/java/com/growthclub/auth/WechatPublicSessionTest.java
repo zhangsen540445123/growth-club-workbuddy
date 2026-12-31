@@ -72,6 +72,7 @@ class WechatPublicSessionTest {
     when(resolver.resolve(any())).thenReturn(new AuthPrincipal("member","member","member","M"));
     when(identities.findProfileByUserId("member")).thenReturn(Map.of("status","active","role","member","displayName","M"));
     when(identities.countActiveProfile("member")).thenReturn(1);when(jwt.issue(any())).thenReturn("member-token");
+    when(identities.countVerifiedPhoneForUser("member")).thenReturn(1);
     var login=service.wechatLogin("code",null,null);
     assertEquals("member-token",login.get("token"));assertEquals(true,login.get("phoneVerified"));assertEquals(true,login.get("memberVerified"));assertFalse(login.containsKey("pendingToken"));
     verify(wechat,never()).getPhoneNumber(anyString());

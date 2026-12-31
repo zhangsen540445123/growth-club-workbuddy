@@ -89,7 +89,7 @@ function tabBar(page){
 test('tab bar defaults to disabled, ignores plus taps and keeps other tabs usable',()=>{
   const h=tabBar({data:{},openPlus:()=>assert.fail('Disabled plus must not invoke the page')});
   assert.equal(h.bar.data.plusDisabled,true);h.tap('plus');h.tap('courses');assert.deepEqual(h.navigation,['/pages/courses/courses']);
-  for(const data of [{},{loggedIn:true,phoneVerified:false},{loggedIn:false,phoneVerified:true},{loggedIn:true,phoneVerified:true,bound:false},{loggedIn:true,phoneVerified:false,bound:true},{loggedIn:false,phoneVerified:true,bound:true}]){
+  for(const data of [{},{loggedIn:true,phoneVerified:false},{loggedIn:false,phoneVerified:true},{loggedIn:true,phoneVerified:true,bound:false},{loggedIn:false,phoneVerified:true,bound:true}]){
     const page={data,openPlus:()=>assert.fail('Unverified plus must not invoke the page')},current=tabBar(page);
     current.definition.lifetimes.attached.call(current.bar);assert.equal(current.bar.data.plusDisabled,true);current.tap('plus');
   }
@@ -167,7 +167,7 @@ function verificationPage(){
   let definition,pending={pendingToken:'p',profile:{}},loginCalls=0,phoneCalls=0;
   const navigation=[],toasts=[],privacy=[],app={globalData:{},login:async()=>{loginCalls++;return {requiresPhone:true};},invalidateRefresh:()=>{}};
   const auth={getPending:()=>pending,bindPhone:async()=>{phoneCalls++;return {state:{profile:{userId:'member'}}};},refreshPending:async()=>{}};
-  vm.runInNewContext(source('pages/member-verify/member-verify.js'),{Page:d=>definition=d,getApp:()=>app,wx:{getPrivacySetting:o=>privacy.push(o),showToast:o=>toasts.push(o.title),navigateBack:()=>navigation.push('back'),switchTab:()=>navigation.push('mine')},require:name=>name.endsWith('/auth')?auth:name.endsWith('/identityStore')?{cacheState:()=>{}}:{}});
+  vm.runInNewContext(source('pages/member-verify/member-verify.js'),{Page:d=>definition=d,getApp:()=>app,wx:{getPrivacySetting:o=>privacy.push(o),showToast:o=>toasts.push(o.title),navigateBack:()=>navigation.push('back'),switchTab:()=>navigation.push('mine')},require:name=>name.endsWith('/auth')?auth:name.endsWith('/identityStore')?{cacheState:()=>{}}:name.endsWith('/config/env')?{currentBaseUrl:()=> 'https://example.test/api'}:{}});
   const page={...definition,data:{...definition.data},setData(p){Object.assign(this.data,p);}};
   return {page,app,auth,navigation,toasts,privacy,setPending:p=>pending=p,counts:()=>({loginCalls,phoneCalls})};
 }

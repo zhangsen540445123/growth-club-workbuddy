@@ -49,4 +49,13 @@ class AnnualGoalsEndpointIntegrationTest {
   @Test void anonymousCannotQueryAnnualGoals() throws Exception {
     mvc.perform(get("/member/annual-goals")).andExpect(status().isUnauthorized());verifyNoInteractions(upstream);
   }
+  @Test void manualMemberWithoutPhoneKeepsLocalGoalsAndNeverCallsTimeManager() throws Exception {
+    int year=AnnualGoalArchives.currentYear();
+    jdbc.update("INSERT INTO gcw_profiles(user_id,member_no,display_name,role,status,contact,membership_method,archive) VALUES('manual-annual','MANUAL-ANNUAL','Manual','member','active',NULL,'MANUAL_REVIEW',JSON_OBJECT('goalsByYear',JSON_OBJECT(?,JSON_ARRAY('Local goal'))))",String.valueOf(year));
+    var auth=new UsernamePasswordAuthenticationToken(new AuthPrincipal("manual-annual","member","member","Manual"),null,List.of(new SimpleGrantedAuthority("ROLE_MEMBER")));
+    mvc.perform(get("/member/annual-goals").with(authentication(auth)))
+      .andExpect(status().isOk()).andExpect(jsonPath("$.data.remoteStatus").value("no_phone"))
+      .andExpect(jsonPath("$.data.localGoals[0]").value("Local goal"));
+    verifyNoInteractions(upstream);
+  }
 }

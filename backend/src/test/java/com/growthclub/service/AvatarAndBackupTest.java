@@ -39,6 +39,7 @@ class AvatarAndBackupTest {
 
   AdminService admin(JdbcTemplate jdbc) {
     when(jdbc.queryForObject(anyString(),eq(Long.class))).thenReturn(0L);
+    when(jdbc.queryForObject(anyString(),eq(Integer.class))).thenReturn(0);
     when(jdbc.queryForObject(eq("SELECT COUNT(*) FROM gcw_qa_control WHERE id=1"),eq(Long.class))).thenReturn(1L);
     return new AdminService(mock(MemberMapper.class),mock(IdentityMapper.class),mock(AdminMapper.class),mock(MemberService.class),mock(NotificationService.class),mock(AuditService.class),json,jdbc,null);
   }
@@ -78,7 +79,9 @@ class AvatarAndBackupTest {
   @Test void exportedBackupIncludesFileTables() {
     JdbcTemplate jdbc=mock(JdbcTemplate.class);
     var backup=admin(jdbc).exportBackup();
-    assertEquals("2.10",backup.get("schemaVersion"));
+    assertEquals("2.11",backup.get("schemaVersion"));
+    assertTrue(((Map<?,?>)backup.get("tables")).containsKey("gcw_membership_applications"));
+    assertTrue(((Map<?,?>)backup.get("tables")).containsKey("gcw_wechat_identities"));
     assertTrue(((Map<?,?>)backup.get("tables")).containsKey("gcw_media_deletions"));
     assertTrue(((Map<?,?>)backup.get("tables")).containsKey("gcw_files"));
     assertTrue(((Map<?,?>)backup.get("tables")).containsKey("gcw_file_blobs"));

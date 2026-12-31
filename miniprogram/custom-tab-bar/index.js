@@ -5,7 +5,7 @@ Component({
   lifetimes:{attached:function(){this.syncAccess();}},
   pageLifetimes:{show:function(){this.syncAccess();}},
   methods:{
-    syncAccess:function(){const pages=getCurrentPages(),cur=pages[pages.length-1],state=cur&&cur.data||{};this.setData({plusDisabled:!state.bound||!state.loggedIn||!state.phoneVerified});},
+    syncAccess:function(){const pages=getCurrentPages(),cur=pages[pages.length-1],state=cur&&cur.data||{};this.setData({plusDisabled:!state.bound||!state.loggedIn});},
     onTap:function(e){const key=e.currentTarget.dataset.key;if(key==='plus'){if(this.data.plusDisabled)return;const pages=getCurrentPages(),cur=pages[pages.length-1];if(cur&&cur.openPlus)cur.openPlus();return;}const item=this.data.list.find(function(x){return x.key===key;});if(item)wx.switchTab({url:item.url});}
   }
 });

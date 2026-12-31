@@ -96,7 +96,7 @@ class MemberIdentityMigrationIntegrationTest {
   }
   @AfterEach void cleanup(){
     reset(audit);
-    jdbc.update("DELETE FROM gcw_qa_events WHERE event_key='migration-fixture'");
+    jdbc.update("DELETE FROM gcw_qa_events WHERE event_key='migration-fixture' OR round_id IN (SELECT id FROM gcw_qa_rounds WHERE title='Migration fixture')");
     jdbc.update("DELETE FROM gcw_qa_rounds WHERE title='Migration fixture'");
     for(String table:TABLES)jdbc.update("DELETE FROM "+table+" WHERE user_id IN (?,?)",OLD,NEW);
     jdbc.update("DELETE FROM gcw_files WHERE owner_user_id IN (?,?)",OLD,NEW);

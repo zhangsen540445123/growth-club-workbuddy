@@ -4,7 +4,7 @@ function app(){try{return getApp();}catch(_){return null;}}
 function read(key){try{return wx.getStorageSync(key)||'';}catch(_){return '';}}
 function write(key,value){try{if(value)wx.setStorageSync(key,value);else wx.removeStorageSync(key);}catch(_){}}
 function storePending(login,profile){
-  const p=Object.assign({},profile||{}, {nickName:login.nickName||(profile||{}).nickName||'',avatarUrl:login.avatarUrl||(profile||{}).avatarUrl||'',phoneVerified:login.phoneVerified===undefined?!!(profile||{}).phoneVerified:!!login.phoneVerified,memberReason:login.memberReason||(profile||{}).memberReason||'phone_required'});
+  const p=Object.assign({},profile||{}, {nickName:login.nickName||(profile||{}).nickName||'',avatarUrl:login.avatarUrl||(profile||{}).avatarUrl||'',membershipApplication:login.membershipApplication||(profile||{}).membershipApplication||{},phoneVerified:login.phoneVerified===undefined?!!(profile||{}).phoneVerified:!!login.phoneVerified,memberReason:login.memberReason||(profile||{}).memberReason||'phone_required'});
   write(KEYS[0],login.pendingToken);write(KEYS[1],login.openid);write(KEYS[2],p);
   const a=app();if(a&&a.globalData)Object.assign(a.globalData,{pendingToken:login.pendingToken||'',openid:login.openid||'',pendingProfile:p});
 }
@@ -25,6 +25,7 @@ function refreshPending(){
   const p=getPending();if(!p.pendingToken)return Promise.resolve({requiresLogin:true});
   return request('/auth/wechat/status',{method:'POST',data:{pendingToken:p.pendingToken}}).then(status=>{
     if(getPending().pendingToken!==p.pendingToken)throw Object.assign(new Error('登录状态已变化。'),{code:'stale_session'});
+    if(status.memberVerified)return loginByWechat();
     storePending(Object.assign({},p,status),p.profile);return publicSession(getPending());
   }).catch(e=>{
     if(getPending().pendingToken!==p.pendingToken)throw Object.assign(new Error('登录状态已变化。'),{code:'stale_session'});
@@ -54,4 +55,15 @@ function bindPhone(phoneCode){
   });
 }
 function openPrivacy(){if(typeof wx.openPrivacyContract==='function')wx.openPrivacyContract({fail:()=>wx.showToast({title:'隐私指引暂不可用，请稍后重试',icon:'none'})});else wx.showToast({title:'请升级微信后查看隐私指引',icon:'none'});}
-module.exports={ensureLogin,loginByWechat,bindPhone,handlePhoneAuthFailure,getPending,storePending,clearPending,refreshPending,openPrivacy};
+function applicationRequest(path,data){
+  const pending=getPending(),version=getSessionVersion();
+  if(!pending.pendingToken)return Promise.reject(Object.assign(new Error('请先完成微信登录。'),{code:'login_required'}));
+  return request(path,{method:'POST',data:Object.assign({},data,{pendingToken:pending.pendingToken})}).then(result=>{
+    if(version!==getSessionVersion()||pending.pendingToken!==getPending().pendingToken)throw Object.assign(new Error('登录状态已变化。'),{code:'stale_session'});
+    return result;
+  });
+}
+function getApplication(){return applicationRequest('/auth/wechat/membership-applications/current');}
+function submitApplication(data){return applicationRequest('/auth/wechat/membership-applications',data);}
+function withdrawApplication(id,version){return applicationRequest('/auth/wechat/membership-applications/'+id+'/withdraw',{version});}
+module.exports={ensureLogin,loginByWechat,bindPhone,handlePhoneAuthFailure,getPending,storePending,clearPending,refreshPending,openPrivacy,getApplication,submitApplication,withdrawApplication};

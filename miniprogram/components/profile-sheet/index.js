@@ -24,6 +24,7 @@ Component({behaviors:[require('../../behaviors/appearance')],
     syncProfile: function (st, reset) {
       const p = (st || {}).profile || {}, labels = ((st || {}).enums || {}).roleLabels || {}, data = membership(st);
       Object.assign(data, {
+        membershipMethod:p.membershipMethod||'',
         phone: String(p.contact || '').replace(/^(\d{3})\d{4}(\d{4})$/, '$1****$2'),
         role: labels[p.role] || '会员'
       });

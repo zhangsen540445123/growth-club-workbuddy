@@ -118,7 +118,7 @@ class MemberDeactivationIntegrationTest {
     assertEquals("DEACTIVATE-MEMBER",profile.get("member_no"));
     assertEquals("member",profile.get("role"));
     assertEquals("active",profile.get("status"));
-    assertEquals(2026,profile.get("member_year"));
+    assertEquals(com.growthclub.common.MembershipLabels.calendarYear(),profile.get("member_year"));
     assertEquals(2024,profile.get("joined_year"));
     assertEquals("Original rights",profile.get("rights"));
     assertEquals("13900009460",profile.get("contact"));

@@ -10,6 +10,7 @@
 - `POST /auth/wechat/status` `{pendingToken}` → 只读返回微信身份验证标记及原因，不返回会员业务数据，不签发会员 token。
 - `POST /admin/auth/login` `{username,password}` → 管理员 token。
 - `GET /auth/me` → 当前身份摘要。
+- 无手机号申请、撤回及后台审批接口见[无手机号会员申请](membership-applications.md)；有效会员权限不以是否绑定手机号为前提。
 
 ## 会员端（`/member/**`，需 MEMBER JWT）
 

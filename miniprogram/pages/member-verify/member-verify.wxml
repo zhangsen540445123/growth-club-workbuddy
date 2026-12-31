@@ -1,6 +1,6 @@
 <view style="{{themeStyle}}" class="verify-page {{themePreset==='orange-light-v1.3'?'theme-orange':''}}">
   <view class="ui-h2">验证会员身份</view>
-  <view class="ui-p">通过报名手机号匹配会员权益和成长记录。</view>
+  <view class="ui-p">通过报名手机号验证，或申请人工审核。</view>
   <view class="ui-p muted">微信身份用于登录识别；手机号仅在你主动授权后获取，用于核对会员名册，不匹配时不会自动开通会员。头像昵称由你自愿提供。</view>
   <view class="ui-p muted">你可以暂不验证，继续完整阅读公开课程和公开答疑。</view>
   <view wx:if="{{checking}}" class="ui-small">正在核对身份状态…</view>
@@ -13,5 +13,27 @@
     <button wx:else class="ui-button primary full" open-type="getPhoneNumber" bindgetphonenumber="getPhone" disabled="{{busy||checking}}" loading="{{busy}}">授权手机号并验证</button>
     <button wx:if="{{phoneVerified}}" class="ui-button link full" bindtap="login" disabled="{{busy||checking}}">刷新会员状态</button>
   </block>
+  <view wx:if="{{loggedIn&&reason!=='membership_restricted'}}" class="application-section">
+    <view wx:if="{{applicationLoading}}" class="ui-small">正在读取申请…</view>
+    <view wx:if="{{application.id}}" class="application-status">
+      <view class="ui-h3">{{application.status==='PENDING'?'入会申请待审核':application.status==='REJECTED'?'入会申请未通过':application.status==='WITHDRAWN'?'入会申请已撤回':application.status==='APPROVED'?'会员申请已通过':'申请已结束'}}</view>
+      <view class="ui-small">提交时间：{{application.createdAt}}</view>
+      <view wx:if="{{application.status==='REJECTED'}}" class="application-reason">{{application.rejectionReason}}</view>
+      <view wx:if="{{application.status==='PENDING'}}" class="ui-p muted">审核结果会显示在这里，你可以稍后返回查看。</view>
+      <button wx:if="{{application.status==='PENDING'}}" class="ui-button link" bindtap="withdrawApplication" disabled="{{busy}}">撤回申请</button>
+    </view>
+    <button wx:if="{{canApply&&!applicationForm}}" class="ui-button link full" bindtap="showApplication" disabled="{{busy||applicationLoading}}">{{application.id?'修改资料，重新申请':'没有可用手机号？申请人工审核'}}</button>
+    <view wx:if="{{applicationForm&&canApply}}" class="application-fields">
+      <view class="ui-h3">申请人工审核</view>
+      <view class="ui-p muted">请填写报名时使用的姓名，方便团队核对。申请资料仅你和授权团队可见。</view>
+      <view class="ui-label">姓名</view><input class="ui-input" value="{{form.displayName}}" maxlength="30" data-field="displayName" bindinput="applicationInput" placeholder="报名时使用的姓名" disabled="{{busy}}"/>
+      <view class="ui-label">申请理由</view><textarea class="ui-textarea" value="{{form.reason}}" maxlength="1000" data-field="reason" bindinput="applicationInput" placeholder="例如海外居住、无法使用手机号验证" disabled="{{busy}}"/>
+      <view class="ui-small">{{form.reason.length}} / 1000</view>
+      <view class="ui-label">微信号或邮箱（选填）</view><input class="ui-input" value="{{form.contactHint}}" maxlength="200" data-field="contactHint" bindinput="applicationInput" placeholder="便于团队联系核对" disabled="{{busy}}"/>
+      <button class="ui-button primary full" bindtap="submitApplication" disabled="{{busy||applicationLoading}}" loading="{{busy}}">提交申请</button>
+    </view>
+    <view wx:if="{{applicationHistory.length>1}}" class="application-history"><view class="ui-label">申请记录</view><view wx:for="{{applicationHistory}}" wx:key="id" class="ui-small application-history-row">{{item.createdAt}} · {{item.status==='REJECTED'?'未通过':item.status==='WITHDRAWN'?'已撤回':item.status==='APPROVED'?'已通过':item.status==='PENDING'?'待审核':'已结束'}}</view></view>
+    <button wx:if="{{application.id}}" class="ui-button link full" bindtap="login" disabled="{{busy||checking}}">刷新审核结果</button>
+  </view>
   <button class="ui-button secondary full" bindtap="back">暂不验证，继续浏览</button>
 </view>

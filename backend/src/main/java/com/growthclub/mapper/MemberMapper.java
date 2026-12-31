@@ -6,7 +6,7 @@ import java.util.Map;
 
 @Mapper
 public interface MemberMapper {
-  @Select("SELECT user_id, member_no, display_name, avatar, avatar_url, role, status, valid_from, valid_until, group_no, joined_year, member_year, custom_tag, rights, contact, archive, created_at, updated_at FROM gcw_profiles WHERE user_id=#{userId}")
+  @Select("SELECT user_id, member_no, display_name, avatar, avatar_url, role, status, valid_from, valid_until, group_no, joined_year, member_year, custom_tag, rights, contact, membership_method, membership_application_id, archive, created_at, updated_at FROM gcw_profiles WHERE user_id=#{userId}")
   Map<String,Object> findProfile(@Param("userId") String userId);
 
   @Select("SELECT CASE WHEN #{authorId} LIKE 'admin:%' THEN (SELECT display_name FROM sys_admin_users WHERE CONCAT('admin:',id)=#{authorId}) ELSE (SELECT display_name FROM gcw_profiles WHERE user_id=#{authorId}) END")

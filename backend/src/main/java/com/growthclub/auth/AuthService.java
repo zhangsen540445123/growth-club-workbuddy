@@ -33,6 +33,7 @@ public class AuthService {
   private final CurrentIdentityResolver identities;
   private final MembershipService membership;
   private final VerifiedPhoneService verifiedPhones;
+  @org.springframework.beans.factory.annotation.Autowired private com.growthclub.service.MembershipApplicationService applications;
 
   public AuthService(WeChatClient wechatClient, IdentityMapper identityMapper, AdminMapper adminMapper,
                      JwtService jwtService, PasswordEncoder passwordEncoder,
@@ -74,6 +75,7 @@ public class AuthService {
     out.put("memberReason",value(identity.get("userId"))!=null?"membership_restricted":verified?"not_registered":"phone_required");
     out.put("pendingToken", pending);
     out.put("openid", openid);
+    if(applications!=null)out.put("membershipApplication",applications.summary(openid));
     if (value(identity.get("nickname")) != null) out.put("nickName", identity.get("nickname"));
     if (value(identity.get("avatarUrl")) != null) out.put("avatarUrl", identity.get("avatarUrl"));
     return out;
@@ -88,6 +90,7 @@ public class AuthService {
     String userId=value(identity.get("userId"));
     boolean member=userId!=null&&identityMapper.countActiveProfile(userId)>0;
     return Maps.map("phoneVerified",phone,"memberVerified",member,
+      "membershipApplication",applications==null?Map.of():applications.summary(pending.id()),
       "memberReason",member?"":userId!=null?"membership_restricted":phone?"not_registered":"phone_required");
   }
 
@@ -133,6 +136,7 @@ public class AuthService {
     if(invite.get("customTag")!=null)identityMapper.updateCustomTag(userId,String.valueOf(invite.get("customTag")));
     if(identityMapper.bindInvite(inviteId, userId)!=1)throw ApiException.badRequest("contact_mismatch","名册状态已变化，请重新登录。");
     identityMapper.bindWechatIdentity(openid, userId);
+    if(applications!=null)applications.closeForPhone(openid,userId);
     notificationService.send(userId, "已识别你的会员身份", "欢迎加入成长会，会员编号 " + memberNo, "identity", "member", memberNo);
     return buildBoundLogin(userId, openid);
   }
@@ -187,8 +191,9 @@ public class AuthService {
     out.put("token", token);
     out.put("tokenType", "Bearer");
     out.put("requiresPhone", false);
-    out.put("phoneVerified", true);
+    out.put("phoneVerified", identityMapper.countVerifiedPhoneForUser(userId)>0);
     out.put("memberVerified", true);
+    out.put("membershipMethod",profile.get("membershipMethod"));
     out.put("openid", openid);
     out.put("profile", profile);
     return out;

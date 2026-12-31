@@ -1,5 +1,10 @@
 <template>
-  <div class="card">
+  <div class="member-tabs" role="tablist" aria-label="会员管理">
+    <button role="tab" :aria-selected="tab==='members'" :class="{primary:tab==='members'}" @click="changeTab('members')">会员名册</button>
+    <button v-if="can(state,'manage_members')" role="tab" :aria-selected="tab==='applications'" :class="{primary:tab==='applications'}" @click="changeTab('applications')">入会申请 <span v-if="pendingCount">{{pendingCount}}</span></button>
+  </div>
+  <MembershipApplications v-if="tab==='applications'" ref="applications" :state="state" @count="pendingCount=$event" @refresh="emit('refresh')"/>
+  <div v-show="tab==='members'" class="card">
     <div class="row between">
       <h2>会员名册</h2>
       <button v-if="can(state,'manage_invites')&&can(state,'manage_members')" class="primary" @click="intake.open('import')">批量导入会员</button>
@@ -8,7 +13,7 @@
       <button v-if="state.role==='admin'" @click="openMigration">换号迁移</button>
       <button v-if="can(state,'manage_members')" @click="openBulk">批量设置年度</button>
     </div>
-    <p class="muted">云端真实身份；手机号是确认身份的唯一标识，在册即可登录、不设有效期。年度标签每年 1 月 1 日自动滚动，加入年份与会员等级不变。换号请用「换号迁移」：本人先用新号完成微信手机号授权，运营在这里把历史整体迁过去，两个号合并、内容不丢。</p>
+    <p class="muted">会员通过手机号认领或人工审核入会，身份不设有效期。年度标签每年 1 月 1 日自动滚动，加入年份与会员等级不变。人工审核会员可使用微信身份登录；无手机号时不匹配九宫格年度目标。</p>
     <div class="row">
       <input v-model="search" class="grow" placeholder="搜索昵称 / 编号 / 联系方式"/>
       <select v-model="role" class="filter"><option value="">全部角色</option><option v-for="(label,key) in roles" :key="key" :value="key">{{label}}</option></select>
@@ -19,7 +24,7 @@
       <tr v-for="item in rows" :key="item.userId">
         <td><b>{{item.displayName}}</b><br><small>{{item.memberNo||'—'}}</small></td>
         <td>{{roles[item.role]||item.role}}</td><td>{{item.memberYear||'—'}}<br><small>{{memberTag(item)}}</small></td>
-        <td>{{item.contact||'—'}}</td><td>{{statuses[item.status]||item.status}}</td><td>{{item.rights}}</td>
+        <td>{{item.contact||'未绑定手机号'}}<br><small v-if="item.membershipMethod==='MANUAL_REVIEW'">人工审核入会</small></td><td>{{statuses[item.status]||item.status}}</td><td>{{item.rights}}</td>
         <td class="row"><button v-if="can(state,'manage_members')" @click="edit(item)">编辑</button><button v-if="can(state,'manage_roles')" @click="edit(item,true)">角色</button><template v-if="can(state,'manage_members')"><button v-if="item.status==='expired'" class="primary" :disabled="busy" @click="activate(item)">启用身份</button><button v-else class="danger" :disabled="busy" @click="deactivate(item)">停用身份</button></template></td>
       </tr>
     </table></div>
@@ -29,7 +34,7 @@
       <p v-if="!tagLogs.length" class="muted">暂无变更记录</p>
     </details>
   </div>
-  <MemberIntake ref="intake" :state="state" @refresh="emit('refresh')"/>
+  <div v-show="tab==='members'"><MemberIntake ref="intake" :state="state" @refresh="emit('refresh')"/></div>
   <div v-if="migrationOpen" class="drawer-mask" @click.self="closeMigration"><div class="drawer">
     <div class="row between"><h2>换号迁移（保留历史）</h2><button :disabled="busy" @click="closeMigration">关闭</button></div>
     <form @submit.prevent="migrate">
@@ -66,14 +71,19 @@
   </div></div>
 </template>
 <script setup>
-import {ref,computed,onMounted} from 'vue';
+import {ref,computed,onMounted,watch} from 'vue';
 import {useRoute} from 'vue-router';
 import api from '../api';
 import {can} from '../permissions';
 import {roles,statuses,yearOptions,downloadText} from '../member-roster';
 import MemberIntake from './MemberIntake.vue';
+import MembershipApplications from './MembershipApplications.vue';
 const props=defineProps({state:{type:Object,default:()=>({})},viewYear:Number}),emit=defineEmits(['refresh']),route=useRoute();
 const intake=ref(null),search=ref(''),role=ref(''),status=ref(''),modal=ref(null),roleMode=ref(false),busy=ref(false),error=ref('');
+const tab=ref('members'),applications=ref(null),pendingCount=ref(props.state.membershipApplicationCount||0);
+watch(()=>props.state.membershipApplicationCount,value=>{pendingCount.value=value||0;});
+function changeTab(next){if(applications.value&&!applications.value.canClose())return;tab.value=next;}
+defineExpose({refreshData:()=>applications.value?.refreshData()});
 const bulkIds=ref(null),bulkYear=ref(new Date().getFullYear()),years=computed(()=>yearOptions(props.state));
 const migrationOpen=ref(false),oldPhone=ref(''),newPhone=ref('');
 const rows=computed(()=>(props.state.members||[]).filter(item=>(!search.value||[item.displayName,item.memberNo,item.contact,item.rights].join('').includes(search.value.trim()))&&(!props.viewYear||Number(item.memberYear)===props.viewYear)&&(!role.value||item.role===role.value)&&(!status.value||item.status===status.value)));
@@ -102,5 +112,6 @@ async function migrate(){
 onMounted(()=>{if(route.query.create)intake.value.open('create');else if(route.query.import)intake.value.open('import');});
 </script>
 <style scoped>
+.member-tabs{display:flex;gap:8px;margin-bottom:18px;flex-wrap:wrap}.member-tabs span{margin-left:6px}
 .member-tag-log{background:var(--gcw-legacy-ffffff, #fff);border:1px solid var(--line);border-radius:13px;padding:22px;margin-bottom:16px}
 </style>

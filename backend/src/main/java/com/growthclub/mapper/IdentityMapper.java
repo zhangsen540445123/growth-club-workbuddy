@@ -28,10 +28,10 @@ public interface IdentityMapper {
 
   @Select("SELECT role,joined_year AS joinedYear,custom_tag AS customTag,avatar,avatar_url AS avatarUrl FROM gcw_profiles WHERE user_id=#{userId} UNION ALL SELECT COALESCE(p.role,a.role) AS role,p.joined_year AS joinedYear,p.custom_tag AS customTag,p.avatar,p.avatar_url AS avatarUrl FROM sys_admin_users a LEFT JOIN gcw_profiles p ON p.user_id=a.linked_profile_user_id WHERE CONCAT('admin:',a.id)=#{userId} LIMIT 1")
   Map<String,Object> findAuthorIdentity(@Param("userId") String userId);
-  @Select("SELECT user_id AS userId, member_no AS memberNo, display_name AS displayName, avatar, avatar_url AS avatarUrl, role, status, valid_from AS validFrom, valid_until AS validUntil, group_no AS groupNo, joined_year AS joinedYear, member_year AS memberYear, custom_tag AS customTag, rights, contact, archive, created_at AS createdAt, updated_at AS updatedAt FROM gcw_profiles WHERE user_id=#{userId}")
+  @Select("SELECT user_id AS userId, member_no AS memberNo, display_name AS displayName, avatar, avatar_url AS avatarUrl, role, status, valid_from AS validFrom, valid_until AS validUntil, group_no AS groupNo, joined_year AS joinedYear, member_year AS memberYear, custom_tag AS customTag, rights, contact, membership_method AS membershipMethod, membership_application_id AS membershipApplicationId, archive, created_at AS createdAt, updated_at AS updatedAt FROM gcw_profiles WHERE user_id=#{userId}")
   Map<String,Object> findProfileByUserId(@Param("userId") String userId);
 
-  @Select("SELECT user_id AS userId, member_no AS memberNo, display_name AS displayName, avatar, avatar_url AS avatarUrl, role, status, valid_from AS validFrom, valid_until AS validUntil, group_no AS groupNo, joined_year AS joinedYear, member_year AS memberYear, custom_tag AS customTag, rights, contact, archive, created_at AS createdAt, updated_at AS updatedAt FROM gcw_profiles WHERE contact=#{contact} LIMIT 1")
+  @Select("SELECT user_id AS userId, member_no AS memberNo, display_name AS displayName, avatar, avatar_url AS avatarUrl, role, status, valid_from AS validFrom, valid_until AS validUntil, group_no AS groupNo, joined_year AS joinedYear, member_year AS memberYear, custom_tag AS customTag, rights, contact, membership_method AS membershipMethod, membership_application_id AS membershipApplicationId, archive, created_at AS createdAt, updated_at AS updatedAt FROM gcw_profiles WHERE contact=#{contact} LIMIT 1")
   Map<String,Object> findProfileByContact(@Param("contact") String contact);
 
   @Insert("INSERT INTO gcw_profiles(user_id,member_no,display_name,avatar_url,role,status,valid_from,valid_until,group_no,joined_year,member_year,rights,contact,archive) VALUES(#{userId},#{memberNo},#{displayName},#{avatarUrl},#{role},'active',#{validFrom},#{validUntil},#{groupNo},#{joinedYear},#{joinedYear},#{rights},#{contact},JSON_OBJECT())")
@@ -75,6 +75,9 @@ public interface IdentityMapper {
   @Select("SELECT COUNT(*) FROM gcw_verified_phone_identities WHERE openid=#{openid}")
   int countVerifiedPhone(@Param("openid") String openid);
 
+  @Select("SELECT COUNT(*) FROM gcw_verified_phone_identities v JOIN gcw_wechat_identities w ON w.openid=v.openid JOIN gcw_profiles p ON p.user_id=w.user_id AND p.contact=v.phone WHERE w.user_id=#{userId}")
+  int countVerifiedPhoneForUser(@Param("userId") String userId);
+
   @Select("SELECT openid,avatar_url AS avatarUrl,user_id AS userId FROM gcw_wechat_identities WHERE openid=#{openid} FOR UPDATE")
   @Options(flushCache=Options.FlushCachePolicy.TRUE,useCache=false)
   Map<String,Object> lockWechatIdentity(@Param("openid") String openid);
@@ -104,7 +107,7 @@ public interface IdentityMapper {
   @Select("SELECT group_no AS groupNo, name, assistant_user_id AS assistantUserId FROM gcw_member_groups ORDER BY group_no")
   List<Map<String,Object>> listGroups();
 
-  @Select("SELECT user_id AS userId, member_no AS memberNo, display_name AS displayName, avatar, avatar_url AS avatarUrl, role, status, valid_from AS validFrom, valid_until AS validUntil, group_no AS groupNo, joined_year AS joinedYear, member_year AS memberYear, custom_tag AS customTag, rights, contact, created_at AS createdAt FROM gcw_profiles ORDER BY member_no")
+  @Select("SELECT user_id AS userId, member_no AS memberNo, display_name AS displayName, avatar, avatar_url AS avatarUrl, role, status, valid_from AS validFrom, valid_until AS validUntil, group_no AS groupNo, joined_year AS joinedYear, member_year AS memberYear, custom_tag AS customTag, rights, contact, membership_method AS membershipMethod, created_at AS createdAt FROM gcw_profiles ORDER BY member_no")
   List<Map<String,Object>> listProfiles();
 
   @Select("<script>SELECT id, code, member_no AS memberNo, display_name AS displayName, role, group_no AS groupNo, rights, valid_from AS validFrom, valid_until AS validUntil, contact, member_year AS memberYear, custom_tag AS customTag, status, bound_user_id AS boundUserId, bound_at AS boundAt, created_at AS createdAt FROM gcw_member_invites <where><if test=\"search != null and search != ''\">code LIKE CONCAT('%',#{search},'%') OR display_name LIKE CONCAT('%',#{search},'%') OR contact LIKE CONCAT('%',#{search},'%')</if></where> ORDER BY id DESC</script>")

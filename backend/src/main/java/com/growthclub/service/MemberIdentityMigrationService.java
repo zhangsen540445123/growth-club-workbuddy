@@ -58,6 +58,7 @@ public class MemberIdentityMigrationService {
     for(String table:OWNED_TABLES)move(table,"user_id",oldUid,newUid,moved);
     for(var entry:REFERENCES.entrySet())move(entry.getKey(),entry.getValue(),oldUid,newUid,moved);
     move("gcw_qa_events","target_user_id",oldUid,newUid,moved);
+    move("gcw_membership_applications","member_user_id",oldUid,newUid,moved);
     int audiences=jdbc.update("UPDATE gcw_announcements SET audience_ref=? WHERE audience='member' AND audience_ref=?",newUid,oldUid);
     if(audiences>0)moved.put("gcw_announcements.audience_ref",audiences);
     jdbc.update("UPDATE gcw_wechat_identities SET user_id=NULL,updated_at=NOW(3) WHERE user_id=?",oldUid);
