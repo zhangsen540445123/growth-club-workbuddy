@@ -21,7 +21,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @SpringBootTest(
-  properties = { "app.admin.password=", "app.qa.notification-delay=3600000" }
+  properties = { "app.admin.password=", "app.qa.notification-delay=3600000", "app.vod.environment=test" }
 )
 @EnabledIfEnvironmentVariable(named = "GCW_QA_DB_URL", matches = ".+")
 class QaIntegrationTest {
@@ -619,6 +619,9 @@ class QaIntegrationTest {
       );
       db.update("DELETE FROM gcw_questions WHERE round_id IS NOT NULL");
       db.update("DELETE FROM gcw_qa_rounds");
+      db.update("DELETE FROM gcw_public_content_images");
+      db.update("DELETE FROM gcw_public_images");
+      db.update("DELETE FROM gcw_public_contents");
       db.update(
         "INSERT INTO gcw_questions(user_id,body,visibility) VALUES(?,'legacy question','private')",
         alice
@@ -627,6 +630,7 @@ class QaIntegrationTest {
       var tables = new LinkedHashMap<>(map(backup.get("tables")));
       tables.keySet().removeIf(k -> k.startsWith("gcw_qa_"));
       tables.keySet().removeIf(k -> k.startsWith("gcw_public_"));
+      tables.keySet().removeIf(k -> k.startsWith("gcw_vod_") || k.equals("gcw_video_imports") || k.equals("gcw_media_deletions"));
       admin.restoreBackup(Maps.map("schemaVersion", "2.6", "tables", tables));
       assertEquals(
         1,
@@ -663,7 +667,7 @@ class QaIntegrationTest {
     qa.review(m, true);
     qa.publish(List.of(m));
     var backup = admin.exportBackup();
-    assertEquals("2.8", backup.get("schemaVersion"));
+    assertEquals("2.10", backup.get("schemaVersion"));
     admin.restoreBackup(backup);
     assertEquals(
       "published",
@@ -687,5 +691,27 @@ class QaIntegrationTest {
         r
       )
     );
+  }
+
+  @Test
+  void backupRoundtripPreservesCourseDeletionAndPausesPendingCleanup() {
+    login("qa-admin", "admin");
+    new TransactionTemplate(tx).executeWithoutResult(status -> {
+      String asset = UUID.randomUUID().toString(), cleanup = UUID.randomUUID().toString();
+      db.update("INSERT INTO gcw_files(owner_user_id,kind,original_name,content_type,size_bytes,storage_path,access_key,visibility,deleted_at) VALUES('admin:qa-admin','video','restore-fixture.mp4','video/mp4',10,'blobs/restore-fixture.mp4',?,'course',NOW(3))", UUID.randomUUID().toString());
+      long file = db.queryForObject("SELECT MAX(id) FROM gcw_files", Long.class);
+      db.update("INSERT INTO gcw_media_assets(id,owner_id,file_id,status,original_name,duration_seconds,width,height,video_codec) VALUES(?,'admin:qa-admin',?,'DELETING','restore-fixture.mp4',1,320,240,'h264')", asset, file);
+      db.update("INSERT INTO gcw_courses(year,month,title,source_type,media_asset_id,published,deleted_at,deleted_by) VALUES(2026,12,'Deleted restore fixture','UPLOAD',?,0,NOW(3),'admin:qa-admin')", asset);
+      long course = db.queryForObject("SELECT MAX(id) FROM gcw_courses", Long.class);
+      db.update("INSERT INTO gcw_media_deletions(id,resource_type,resource_id,environment,requested_by) VALUES(?,'UPLOAD',?,'test','admin:qa-admin')", cleanup, asset);
+      var backup = admin.exportBackup();
+      admin.restoreBackup(backup);
+      assertNotNull(db.queryForObject("SELECT deleted_at FROM gcw_courses WHERE id=?", Object.class, course));
+      assertNotNull(db.queryForObject("SELECT deleted_at FROM gcw_files WHERE id=?", Object.class, file));
+      assertEquals("DELETING", db.queryForObject("SELECT status FROM gcw_media_assets WHERE id=?", String.class, asset));
+      assertEquals("PAUSED", db.queryForObject("SELECT state FROM gcw_media_deletions WHERE id=?", String.class, cleanup));
+      assertEquals(0, db.queryForObject("SELECT COUNT(*) FROM gcw_courses WHERE id=? AND deleted_at IS NULL", Integer.class, course));
+      status.setRollbackOnly();
+    });
   }
 }

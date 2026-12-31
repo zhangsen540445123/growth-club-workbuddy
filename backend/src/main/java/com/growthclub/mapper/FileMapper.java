@@ -13,11 +13,11 @@ public interface FileMapper {
   @Insert("INSERT INTO gcw_files(owner_user_id,kind,original_name,content_type,size_bytes,storage_path,access_key,visibility,blob_id) VALUES(#{ownerUserId},#{kind},#{originalName},#{contentType},#{sizeBytes},#{storagePath},#{accessKey},#{visibility},#{blobId})")
   @Options(useGeneratedKeys=true, keyProperty="id")
   int insert(Map<String,Object> row);
-  @Select("SELECT " + COLUMNS + " FROM gcw_files f LEFT JOIN gcw_file_blobs b ON b.id=f.blob_id WHERE f.access_key=#{accessKey}")
+  @Select("SELECT " + COLUMNS + " FROM gcw_files f LEFT JOIN gcw_file_blobs b ON b.id=f.blob_id WHERE f.access_key=#{accessKey} AND f.deleted_at IS NULL")
   Map<String,Object> findByAccessKey(@Param("accessKey") String accessKey);
-  @Select("SELECT " + COLUMNS + " FROM gcw_files f LEFT JOIN gcw_file_blobs b ON b.id=f.blob_id WHERE f.id=#{id}")
+  @Select("SELECT " + COLUMNS + " FROM gcw_files f LEFT JOIN gcw_file_blobs b ON b.id=f.blob_id WHERE f.id=#{id} AND f.deleted_at IS NULL")
   Map<String,Object> findById(@Param("id") long id);
-  @Select("SELECT " + COLUMNS + " FROM gcw_files f LEFT JOIN gcw_file_blobs b ON b.id=f.blob_id WHERE f.storage_path=#{path} LIMIT 1")
+  @Select("SELECT " + COLUMNS + " FROM gcw_files f LEFT JOIN gcw_file_blobs b ON b.id=f.blob_id WHERE f.storage_path=#{path} AND f.deleted_at IS NULL LIMIT 1")
   Map<String,Object> findByPath(@Param("path") String path);
   @Delete("DELETE FROM gcw_files WHERE id=#{id}")
   int delete(@Param("id") long id);

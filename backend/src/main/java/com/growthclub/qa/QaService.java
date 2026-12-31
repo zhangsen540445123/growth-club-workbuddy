@@ -46,6 +46,7 @@ public class QaService {
   }
 
   private void lockChanges() {
+    if(db.queryForObject("SELECT paused FROM gcw_media_control WHERE id=1 FOR UPDATE",Integer.class)!=0)throw new ApiException(503,"media_maintenance","数据恢复期间暂停修改。");
     db.queryForList("SELECT id FROM gcw_qa_control WHERE id=1 FOR UPDATE");
   }
 

@@ -31,7 +31,6 @@ public class VodController {
   @PostMapping("/imports/{id}/retry-transcript") public ApiResponse<?> transcriptRetry(@PathVariable String id){return ApiResponse.success(service.retryTranscript(id));}
   @GetMapping("/assets") public ApiResponse<?> assets(@RequestParam(defaultValue="1")int page,@RequestParam(defaultValue="false")boolean ready){return ApiResponse.success(service.assets(page,ready));}
   @PostMapping("/assets/{id}/playback") public ApiResponse<?> preview(@PathVariable String id){return ApiResponse.success(service.playback(id,true,true,false));}
-  @DeleteMapping("/assets/{id}") public ApiResponse<?> delete(@PathVariable String id){return ApiResponse.success(service.remove(id));}
   @GetMapping("/assets/{id}/transcript") public ResponseEntity<String> transcript(@PathVariable String id,@RequestParam(defaultValue="false")boolean download){
     return ResponseEntity.ok().contentType(new MediaType("text","plain",java.nio.charset.StandardCharsets.UTF_8))
         .header(HttpHeaders.CACHE_CONTROL,"private, no-store").header("X-Content-Type-Options","nosniff")

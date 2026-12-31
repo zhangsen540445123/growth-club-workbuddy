@@ -36,6 +36,22 @@ test('unavailable course blocks playback and download without network calls',asy
   assert.equal(f.plays.length,0);assert.equal(f.page.data.videoShow,false);assert.equal(f.timers.size,0);
 });
 
+test('unassociated course never requests playback, download or renewal',async()=>{
+  for(const course of [{id:7,sourceType:'NONE'},{id:7,hasVideo:false,sourceType:'EXTERNAL'},{}]){
+    const f=pageFixture();f.page.data.course=course;
+    f.page.playVideo();f.page.downloadVideo();await f.page.refreshVideoAddress(false);await f.flush();
+    assert.equal(f.plays.length,0);assert.equal(f.page.data.videoShow,false);assert.equal(f.timers.size,0);
+  }
+});
+
+test('removing the course or its video closes an active player and clears timers',async()=>{
+  const f=pageFixture();f.page.updatePosts=()=>{};f.page.data.doneMap={};
+  f.page.playVideo();await f.flush();assert.equal(f.page.data.videoShow,true);
+  f.page.applyState({config:{courses:[{id:7,sourceType:'NONE',hasVideo:false}]},posts:[]});
+  assert.equal(f.page.data.videoShow,false);assert.equal(f.timers.size,0);
+  f.page.applyState({config:{courses:[]},posts:[]});assert.equal(f.page.data.videoUrl,'');
+});
+
 test('stable unavailable error on opening keeps course and stops retries',async()=>{
   const f=pageFixture();f.setResponse(()=>{throw Object.assign(new Error('视频暂不可用'),{code:'vod_video_unavailable',status:410});});
   f.page.playVideo();await f.flush();assert.equal(f.page.data.course.id,7);assert.equal(f.page.data.course.videoAvailable,false);

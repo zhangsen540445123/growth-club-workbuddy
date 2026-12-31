@@ -47,14 +47,14 @@ public class MemberExperienceService {
   }
   public Map<String,Object> continueLearning(){
     member.requireActiveMember();
-    var rows=jdbc.queryForList("SELECT c.id,c.title,c.month,c.year,v.last_position AS position,v.watched_seconds AS watchedSeconds,v.last_viewed_at AS lastViewedAt FROM gcw_course_views v JOIN gcw_courses c ON c.id=v.course_id AND c.published=1 WHERE v.user_id=? AND v.completed=0 AND v.last_position>0 ORDER BY v.last_viewed_at DESC,c.id DESC LIMIT 1",member.currentUserId());
+    var rows=jdbc.queryForList("SELECT c.id,c.title,c.month,c.year,v.last_position AS position,v.watched_seconds AS watchedSeconds,v.last_viewed_at AS lastViewedAt FROM gcw_course_views v JOIN gcw_courses c ON c.id=v.course_id AND c.published=1 AND c.deleted_at IS NULL WHERE v.user_id=? AND v.completed=0 AND v.last_position>0 ORDER BY v.last_viewed_at DESC,c.id DESC LIMIT 1",member.currentUserId());
     Map<String,Object> course=rows.isEmpty()?null:Maps.jsonMap(rows.getFirst());
     return Maps.map("ok",true,"course",course);
   }
   public Map<String,Object> courseStats(){member.requireActiveMember();return courseStats(continueLearning());}
   private Map<String,Object> courseStats(Map<String,Object> next){
     String uid=member.currentUserId();
-    var courses=jdbc.queryForList("SELECT c.id,c.title,c.month,c.year,c.sort_order AS sortOrder,(SELECT COUNT(*) FROM gcw_assignment_templates t WHERE t.course_id=c.id AND t.active=1) AS tasks,(SELECT COUNT(*) FROM gcw_posts p WHERE p.course_id=c.id AND p.kind='assignment' AND p.user_id=?) AS doneTasks,EXISTS(SELECT 1 FROM gcw_learning_progress l WHERE l.course_id=c.id AND l.user_id=?) AS learned,COALESCE(v.completed,0) AS videoCompleted,COALESCE(v.last_position,0) AS position FROM gcw_courses c LEFT JOIN gcw_course_views v ON v.course_id=c.id AND v.user_id=? WHERE c.published=1 ORDER BY c.sort_order,c.id",uid,uid,uid);
+    var courses=jdbc.queryForList("SELECT c.id,c.title,c.month,c.year,c.sort_order AS sortOrder,(SELECT COUNT(*) FROM gcw_assignment_templates t WHERE t.course_id=c.id AND t.active=1) AS tasks,(SELECT COUNT(*) FROM gcw_posts p WHERE p.course_id=c.id AND p.kind='assignment' AND p.user_id=?) AS doneTasks,EXISTS(SELECT 1 FROM gcw_learning_progress l WHERE l.course_id=c.id AND l.user_id=?) AS learned,COALESCE(v.completed,0) AS videoCompleted,COALESCE(v.last_position,0) AS position FROM gcw_courses c LEFT JOIN gcw_course_views v ON v.course_id=c.id AND v.user_id=? WHERE c.published=1 AND c.deleted_at IS NULL ORDER BY c.sort_order,c.id",uid,uid,uid);
     long learned=0,tasks=0,done=0;
     for(var c:courses){
       boolean manual=Maps.flag(c.get("learned")),video=Maps.flag(c.get("videoCompleted"));

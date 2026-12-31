@@ -155,7 +155,7 @@ public class MemberService {
     out.put("monthTitle",m==null||!Maps.flag(m.get("published"))?"本月学习主题待发布":Maps.text(m.get("title")));
     out.put("monthEyebrow","学习主题"); out.put("monthDescription",m==null?"":Maps.text(m.get("description")));
     List<Map<String,Object>> courses=new ArrayList<>();
-    for (Map<String,Object> c: mapper.listPublishedCourses()) { Map<String,Object> x=Maps.camelMap(c); x.put("url","UPLOAD".equals(x.get("sourceType"))?"":x.get("videoUrl")); x.put("videoAvailable",Maps.flag(x.get("videoAvailable"))); courses.add(x); }
+    for (Map<String,Object> c: mapper.listPublishedCourses()) { Map<String,Object> x=Maps.camelMap(c); x.put("url","UPLOAD".equals(x.get("sourceType"))?"":x.get("videoUrl")); x.put("hasVideo",com.growthclub.media.CourseMedia.hasVideo(x));x.put("videoAvailable",com.growthclub.media.CourseMedia.hasVideo(x)&&Maps.flag(x.get("videoAvailable"))); courses.add(x); }
     out.put("courses",courses);
     Map<String,Object> months=new LinkedHashMap<>();
     for (Map<String,Object> t: mapper.listMonthThemes(year)) if (Maps.flag(t.get("published"))) months.put(String.valueOf(t.get("month")),t.get("title"));
@@ -215,7 +215,14 @@ public class MemberService {
       x.put("feedback",p.get("feedback")); x.put("feedbackName",Maps.text(p.get("feedback")).isBlank()?null:Maps.keep(mapper.findFeedbackAuthorName(Maps.text(p.get("feedbackBy"))),"成长会团队"));
       x.put("feedbackAt",Maps.dateValue(p.get("feedbackAt"))); x.put("feedbackBy",p.get("feedbackBy")); x.put("kind",p.get("kind")); x.put("owner",p.get("userId")); out.add(x);
     }
-    return out;
+    enrichCourseHistory(out);return out;
+  }
+  public void enrichCourseHistory(List<Map<String,Object>> posts){
+    if(qaJdbc==null)return;
+    var ids=posts.stream().map(p->p.get("task")).filter(Objects::nonNull).distinct().toList();
+    if(ids.isEmpty())return;
+    var courses=qaJdbc.queryForList("SELECT id,title FROM gcw_courses WHERE deleted_at IS NOT NULL AND id IN ("+String.join(",",Collections.nCopies(ids.size(),"?"))+")",ids.toArray());
+    for(var post:posts)for(var c:courses)if(Maps.text(post.get("task")).equals(Maps.text(c.get("id")))){post.put("courseDeleted",true);post.put("courseTitle",c.get("title"));break;}
   }
   public Map<String,Object> searchPosts(String query,int limit) {
     requireActiveMember();

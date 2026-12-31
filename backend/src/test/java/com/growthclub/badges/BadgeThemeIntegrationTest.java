@@ -200,10 +200,12 @@ class BadgeThemeIntegrationTest {
     }
   }
   @Test void newAndOldBackupRestoreKeepsFileMetadata()throws Exception {
-    var d=draft();String id=id(d);upload(id,"backup-image-01",1,"第一步.png",BadgeArtworkTest.png(256,256,true,true),false);var backup=admin.exportBackup();assertEquals("2.8",backup.get("schemaVersion"));
+    var d=draft();String id=id(d);upload(id,"backup-image-01",1,"第一步.png",BadgeArtworkTest.png(256,256,true,true),false);var backup=admin.exportBackup();assertEquals("2.10",backup.get("schemaVersion"));
     admin.restoreBackup(backup);assertEquals(1,list(themes.detail(id).get("images")).size());
     backup=admin.exportBackup();backup.put("schemaVersion","2.4");var tables=map(backup.get("tables"));tables.keySet().removeIf(k->k.startsWith("gcw_qa_"));tables.remove("gcw_appearance_themes");tables.remove("gcw_appearance_images");for(String t:List.of("gcw_badge_themes","gcw_badge_theme_images","gcw_badge_theme_slots","gcw_badge_theme_imports"))tables.remove(t);
     tables.keySet().removeIf(k->k.startsWith("gcw_public_"));
+    tables.keySet().removeIf(k->k.startsWith("gcw_vod_")||k.equals("gcw_video_imports")||k.equals("gcw_media_deletions"));
+    for(String table:List.of("gcw_public_content_images","gcw_public_images","gcw_public_contents"))jdbc.update("DELETE FROM "+table);
     admin.restoreBackup(backup);assertEquals("builtin",map(themes.list().get("active")).get("themeId"));assertEquals(9,list(themes.memberProjection().get("badgeCatalog")).size());
   }
 }

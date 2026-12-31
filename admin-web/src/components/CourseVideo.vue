@@ -2,6 +2,7 @@
   <fieldset class="video-source">
     <legend>{{ label }}</legend>
     <div v-if="!previewOnly" class="source-options" role="radiogroup" aria-label="视频来源">
+      <label v-if="endpoint === '/admin/media'"><input v-model="source" type="radio" value="NONE" /> 暂不关联</label>
       <label><input v-model="source" type="radio" value="EXTERNAL" /> 视频链接</label>
       <label><input v-model="source" type="radio" value="UPLOAD" /> 上传视频</label>
       <label v-if="endpoint === '/admin/media'"><input v-model="source" type="radio" value="VOD" /> VOD 视频</label>
@@ -18,7 +19,7 @@
       <p v-if="selectedUnavailable" role="status" class="upload-error">{{ initialUnavailableReason || '当前视频暂不可用，请选择已就绪的视频替换。' }}</p>
       <label class="download-setting"><input v-model="vodDownloadAllowed" type="checkbox" />允许会员下载此课程视频</label>
     </template>
-    <template v-else>
+    <template v-else-if="source === 'UPLOAD'">
       <label for="course-video-file">MP4 文件</label>
       <input id="course-video-file" type="file" accept="video/mp4,.mp4" :disabled="hashing || running" @change="selectFile" />
       <p v-if="hashing" role="status">正在校验文件 {{ Math.round(hashProgress * 100) }}%</p>
@@ -47,6 +48,7 @@
         </select>
         <button v-if="assetId" type="button" title="预览所选视频" aria-label="预览所选视频" @click="previewAsset(assetId)"><Eye :size="18" /></button>
         <button type="button" title="刷新视频和任务" aria-label="刷新视频和任务" @click="load"><RefreshCw :size="18" /></button>
+        <button v-if="assetId && endpoint === '/admin/media'" type="button" title="删除所选服务器视频" aria-label="删除所选服务器视频" @click="deleting = assetId"><Trash2 :size="18" /></button>
       </div>
     </template>
     <p v-if="error" role="alert" class="upload-error">{{ error }}</p>
@@ -55,11 +57,13 @@
       <video ref="previewVideo" :src="previewUrl" controls preload="metadata" @loadedmetadata="restorePreview" @error="previewError" />
     </div>
   </fieldset>
+  <ContentDeleteDialog v-if="deleting" :endpoint="'/admin/media/assets/'+deleting" @close="deleting=''" @deleted="deletedAsset"/>
 </template>
 
 <script setup>
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue';
-import { Eye, Pause, Play, RefreshCw, X } from '@lucide/vue';
+import { Eye, Pause, Play, RefreshCw, Trash2, X } from '@lucide/vue';
+import ContentDeleteDialog from './ContentDeleteDialog.vue';
 import api from '../api';
 import { auth } from '../auth';
 import { hashFile, UploadRunner } from '../media/uploads';
@@ -74,6 +78,8 @@ const initialUnavailableReason = props.modelValue.videoUnavailableReason || '';
 const vodLoaded = ref(false);
 const selectedUnavailable = computed(() => !!vodAssetId.value && vodLoaded.value && !vodAssets.value.some(a => a.id === vodAssetId.value));
 const assets = ref([]), tasks = ref([]), session = ref(null), selectedFile = ref(null);
+const deleting=ref('');
+function deletedAsset(){if(session.value?.assetId===deleting.value){session.value=null;remember('');}deleting.value='';assetId.value='';closePreview();load();}
 const hashing = ref(false), hashProgress = ref(0), running = ref(false), paused = ref(false), error = ref(''), previewUrl = ref('');
 const labels = { UPLOADING: '待上传', QUEUED: '等待处理', PROCESSING: '正在合并校验', READY: '已就绪', FAILED: '处理失败', CANCELLED: '已取消', EXPIRED: '已过期', INVALIDATED: '任务已作废' };
 const previewVideo = ref(null);

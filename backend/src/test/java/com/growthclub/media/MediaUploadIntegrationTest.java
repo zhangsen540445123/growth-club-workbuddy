@@ -51,6 +51,7 @@ class MediaUploadIntegrationTest {
     jobs=new MediaJobs(jdbc,props,uploads,locations,mutex,blobs,files,probe,manager);
   }
   static void clean(){
+    jdbc.update("DELETE FROM gcw_media_deletions");jdbc.update("UPDATE gcw_courses SET deleted_at=NULL,deleted_by=NULL");
     jdbc.update("UPDATE gcw_courses SET media_asset_id=NULL,source_type='EXTERNAL'");
     for(String table:List.of("gcw_media_grants","gcw_media_writes","gcw_media_parts","gcw_media_uploads","gcw_media_variants","gcw_media_assets","gcw_files","gcw_file_blobs"))jdbc.update("DELETE FROM "+table);
     jdbc.update("UPDATE gcw_media_control SET paused=0 WHERE id=1");
@@ -62,6 +63,64 @@ class MediaUploadIntegrationTest {
   void part(String owner,String id,int index,byte[] bytes){uploads.put(owner,id,index,bytes.length,hash(bytes),new ByteArrayInputStream(bytes));}
   String ready(String owner,byte[] bytes){String id=create(owner,bytes);for(int i=0;i<(bytes.length+7)/8;i++)part(owner,id,i,Arrays.copyOfRange(bytes,i*8,Math.min(bytes.length,(i+1)*8)));uploads.complete(owner,id);jobs.processNext();assertEquals("READY",uploads.get(owner,id).get("state"));return Maps.text(uploads.get(owner,id).get("assetId"));}
   int count(String table){return jdbc.queryForObject("SELECT COUNT(*) FROM "+table,Integer.class);}
+  ContentDeletionService deletion(){
+    var actor=new AuthPrincipal("1","admin","admin","Admin");SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(actor,null,List.of()));
+    var p=new com.growthclub.vod.VodProperties(false,"test","cn-shanghai","app-1000000","","","123","aacb547346d615b26f9f9aecaba4e4e0","oss",600,"","",1000000,7,false);
+    return new ContentDeletionService(jdbc,uploads,mutex,locations,p,new com.growthclub.vod.VodEnvironment(jdbc,p),mock(com.growthclub.vod.VodCloud.class),mock(MemberService.class),mock(com.growthclub.service.AuditService.class),manager);
+  }
+  long course(String a){jdbc.update("INSERT INTO gcw_courses(year,month,title,source_type,media_asset_id,published) VALUES(2026,12,'Local deletion','UPLOAD',?,1)",a);return jdbc.queryForObject("SELECT MAX(id) FROM gcw_courses",Long.class);}
+  void deleteCourse(ContentDeletionService service,long c){var p=service.preview("course",String.valueOf(c));service.delete("course",String.valueOf(c),Maps.text(p.get("version")));}
+  Path assetPath(String a){var b=jdbc.queryForMap("SELECT b.storage_path,b.storage_location_id FROM gcw_media_assets a JOIN gcw_files f ON f.id=a.file_id JOIN gcw_file_blobs b ON b.id=f.blob_id WHERE a.id=?",a);return locations.local(Maps.text(b.get("storage_location_id"))).resolve(Maps.text(b.get("storage_path")));}
+  @Test void deletingLastLocalCourseCleansFileButSharedBlobSurvivesOtherAsset(){
+    String a=ready("admin:1","same-video".getBytes()),b=ready("admin:1","same-video".getBytes());Path file=assetPath(a);long ca=course(a),cb=course(b);
+    try(var d=deletion()){deleteCourse(d,ca);d.runOnce();assertTrue(Files.exists(file));assertEquals("DELETED",jdbc.queryForObject("SELECT status FROM gcw_media_assets WHERE id=?",String.class,a));deleteCourse(d,cb);d.runOnce();assertFalse(Files.exists(file));}
+  }
+  @Test void localVideoUsedByAnotherCourseIsPreserved(){
+    String a=ready("admin:1","shared-course-video".getBytes());long ca=course(a);course(a);
+    try(var d=deletion()){deleteCourse(d,ca);d.runOnce();assertTrue(Files.exists(assetPath(a)));assertEquals(0,count("gcw_media_deletions"));}
+  }
+  @Test void detachedLocalResourceCanBeDeletedButOtherOwnersCannotBeTargeted(){
+    String a=ready("admin:1","detached-video".getBytes()),other=ready("admin:other","other-owner-video".getBytes());Path file=assetPath(a);
+    try(var d=deletion()){
+      assertThrows(ApiException.class,()->d.preview("localAsset",other));
+      long c=course(a);assertEquals(false,d.preview("localAsset",a).get("canDelete"));
+      jdbc.update("UPDATE gcw_courses SET source_type='NONE',media_asset_id=NULL WHERE id=?",c);
+      var p=d.preview("localAsset",a);assertEquals("UPLOAD",p.get("sourceType"));assertEquals(true,p.get("canDelete"));
+      d.delete("localAsset",a,Maps.text(p.get("version")));d.runOnce();assertFalse(Files.exists(file));
+      assertEquals("CANCELLED",jdbc.queryForObject("SELECT state FROM gcw_media_uploads WHERE asset_id=?",String.class,a));
+      assertEquals("DELETED",jdbc.queryForObject("SELECT status FROM gcw_media_assets WHERE id=?",String.class,a));
+    }
+  }
+  @Test void qaReplayDraftIsAReferenceAndKeepsTheVideo(){
+    String a=ready("admin:1","qa-shared-video".getBytes());long c=course(a);
+    int issue=jdbc.queryForObject("SELECT COALESCE(MAX(issue),0)+1 FROM gcw_qa_rounds WHERE year=2091",Integer.class);
+    jdbc.update("INSERT INTO gcw_qa_rounds(year,issue,title,opens_at,closes_at,created_by) VALUES(2091,?,'Deletion fixture',NOW(),NOW()+INTERVAL 1 HOUR,'fixture')",issue);
+    long round=jdbc.queryForObject("SELECT id FROM gcw_qa_rounds WHERE year=2091 AND issue=?",Long.class,issue);
+    try{
+      jdbc.update("INSERT INTO gcw_qa_materials(round_id,kind,payload,state,created_by) VALUES(?,'replay',JSON_OBJECT('sourceType','UPLOAD','mediaAssetId',?),'draft','fixture')",round,a);
+      try(var d=deletion()){
+        var p=d.preview("course",String.valueOf(c));assertEquals("KEEP_VIDEO",p.get("outcome"));assertEquals(1L,p.get("otherReferences"));
+        deleteCourse(d,c);d.runOnce();assertTrue(Files.exists(assetPath(a)));assertEquals(0,count("gcw_media_deletions"));
+      }
+    }finally{jdbc.update("DELETE FROM gcw_qa_materials WHERE round_id=?",round);jdbc.update("DELETE FROM gcw_qa_rounds WHERE id=?",round);}
+  }
+  @Test void otherFileReferenceKeepsSharedBlobAndDeletedFileKeyIsRevoked(){
+    String a=ready("admin:1","other-file-ref".getBytes());Path file=assetPath(a);long c=course(a);
+    long fid=jdbc.queryForObject("SELECT file_id FROM gcw_media_assets WHERE id=?",Long.class,a);
+    String oldKey=jdbc.queryForObject("SELECT access_key FROM gcw_files WHERE id=?",String.class,fid);
+    jdbc.update("INSERT INTO gcw_files(owner_user_id,kind,original_name,content_type,size_bytes,storage_path,access_key,visibility,blob_id) SELECT owner_user_id,kind,original_name,content_type,size_bytes,storage_path,UUID(),visibility,blob_id FROM gcw_files WHERE id=?",fid);
+    try(var d=deletion()){deleteCourse(d,c);d.runOnce();assertTrue(Files.exists(file));assertNull(files.findByAccessKey(oldKey));assertEquals("DELETED",jdbc.queryForObject("SELECT status FROM gcw_media_assets WHERE id=?",String.class,a));}
+  }
+  @Test void wrongVolumePausesFileDeletionAndRetryFinishesAfterStorageReturns()throws Exception{
+    String a=ready("admin:1","volume-protection".getBytes());Path file=assetPath(a);long c=course(a);
+    try(var d=deletion()){
+      deleteCourse(d,c);Files.writeString(locations.local("local-media").root().resolve(".volume-id"),"wrong-volume");
+      d.runOnce();assertTrue(Files.exists(file));assertEquals("RETRY",jdbc.queryForObject("SELECT state FROM gcw_media_deletions",String.class));
+      Files.writeString(locations.local("local-media").root().resolve(".volume-id"),"test-volume");
+      d.retry(jdbc.queryForObject("SELECT id FROM gcw_media_deletions",String.class));d.runOnce();assertFalse(Files.exists(file));
+      assertEquals("DONE",jdbc.queryForObject("SELECT state FROM gcw_media_deletions",String.class));
+    }
+  }
   @Test void longResourceNamesHaveIndependentLocks(){
     String prefix="long-resource:"+"x".repeat(55);
     try(var first=mutex.acquire(prefix+"a",0);var second=mutex.acquire(prefix+"b",0)){

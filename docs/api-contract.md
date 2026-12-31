@@ -27,6 +27,7 @@
 
 - 状态与统计：`GET /admin/state`、`GET /admin/stats`、`GET /admin/course-stats`、`GET /admin/posts`。
 - 课程与主题：`POST /admin/courses`、`POST /admin/courses/{id}/publish`、`POST /admin/month-themes`、`POST /admin/templates`、`POST /admin/review-questions`、`DELETE /admin/review-questions/{id}`。
+- 课程支持 `sourceType=NONE`；课程、导入任务与视频资源的删除预检、版本确认和异步清理接口见[课程视频与联动删除](course-deletion.md)。
 - 标签与配置：`POST/DELETE /admin/tags`、`POST /admin/config`。
 - 会员与邀请：`POST /admin/invites`、`DELETE /admin/invites/{id}`、`POST /admin/members/import`、`POST /admin/members`、`POST /admin/members/role`。
 - 内容审核：`POST /admin/posts/{id}`（精选/置顶/隐藏/编辑）、`POST /admin/posts/{id}/feedback`、`POST /admin/team-posts`。

@@ -21,7 +21,7 @@ Component({
       const key=String(selfId||'')+':'+String(p.id||'');
       const c=(courses||[]).find(function(c){return String(c.id)===String(p.task);});
       const src=mediaUrl(p.image_path,p.image||p.imageUrl);
-      const patch={long:isLong(p.body),image:src,canEdit:!!selfId&&(String(p.owner)===String(selfId)||own)&&p.kind!=='official',author:author,avatar:mediaUrl(p.ownerAvatar,p.ownerAvatarUrl),avatarText:String(author||'会').slice(-1),dateText:date,courseTitle:c&&c.title||p.title||''};
+      const patch={long:isLong(p.body),image:src,canEdit:!!selfId&&(String(p.owner)===String(selfId)||own)&&p.kind!=='official',author:author,avatar:mediaUrl(p.ownerAvatar,p.ownerAvatarUrl),avatarText:String(author||'会').slice(-1),dateText:date,courseTitle:c&&c.title||p.courseTitle||p.title||''};
       const incoming=replyDraft(draft),draftKey=JSON.stringify(incoming);
       const owner=String(selfId||''),ownerChanged=this.replyOwner!==undefined&&this.replyOwner!==owner;
       this.replyOwner=owner;

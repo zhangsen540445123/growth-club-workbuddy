@@ -16,6 +16,7 @@ import java.util.*;
 
 @Service
 public class VodService {
+  @org.springframework.beans.factory.annotation.Autowired private com.growthclub.media.ContentDeletionService deletions;
   private final JdbcTemplate jdbc;
   private final VodProperties props;
   private final VodEnvironment environment;
@@ -120,12 +121,12 @@ public class VodService {
     if(rows.isEmpty())throw VodErrors.missing();return rows.getFirst();
   }
   Map<String,Object> job(String id){
-    environment.check();var rows=jdbc.queryForList("SELECT i.*,a.name,a.source_type,a.state AS asset_state,a.video_id,a.meeting_record_id,a.record_file_id,a.category_id,a.template_group_id,a.app_id,u.owner_id AS upload_owner,u.state AS local_upload_state,u.cleanup_state AS local_cleanup_state,u.stored_bytes AS received_bytes FROM gcw_video_imports i JOIN gcw_vod_assets a ON a.id=i.asset_id LEFT JOIN gcw_media_uploads u ON u.id=i.local_upload_id WHERE i.id=? AND i.environment=? AND a.environment=? AND a.app_id=?",id(id),props.environment(),props.environment(),props.appId());
+    environment.check();var rows=jdbc.queryForList("SELECT i.*,a.name,a.source_type,a.state AS asset_state,a.video_id,a.meeting_record_id,a.record_file_id,a.category_id,a.template_group_id,a.app_id,i.hidden_at,d.id AS cleanup_id,d.state AS cleanup_state,d.error_message AS cleanup_error,u.owner_id AS upload_owner,u.state AS local_upload_state,u.cleanup_state AS local_cleanup_state,u.stored_bytes AS received_bytes FROM gcw_video_imports i JOIN gcw_vod_assets a ON a.id=i.asset_id LEFT JOIN gcw_media_uploads u ON u.id=i.local_upload_id LEFT JOIN gcw_media_deletions d ON d.resource_type='VOD' AND d.resource_id=a.id WHERE i.id=? AND i.environment=? AND a.environment=? AND a.app_id=?",id(id),props.environment(),props.environment(),props.appId());
     if(rows.isEmpty())throw VodErrors.missing();return rows.getFirst();
   }
   private Map<String,Object> publicTask(Map<String,Object> row){
     var value=new LinkedHashMap<String,Object>();
-    for(String key:List.of("id","asset_id","asset_state","name","source_type","state","resume_state","version","local_upload_id","local_upload_state","received_bytes","expected_bytes","downloaded_bytes","uploaded_bytes","retry_count","error_code","error_message","transcript_state","transcript_error","ready_at","cleaned_at","created_at","updated_at"))value.put(Maps.camelKey(key),Maps.dateValue(row.get(key)));
+    for(String key:List.of("id","asset_id","asset_state","name","source_type","state","resume_state","version","local_upload_id","local_upload_state","received_bytes","expected_bytes","downloaded_bytes","uploaded_bytes","retry_count","error_code","error_message","transcript_state","transcript_error","ready_at","cleaned_at","created_at","updated_at","cleanup_id","cleanup_state","cleanup_error"))value.put(Maps.camelKey(key),Maps.dateValue(row.get(key)));
     value.put("canUpload",localOwner().equals(row.get("upload_owner"))&&"UPLOADING".equals(row.get("local_upload_state")));
     boolean local="LOCAL_UPLOAD".equals(row.get("source_type"));
     boolean localInvalid=Set.of("CANCELLED","EXPIRED","INVALIDATED").contains(Maps.text(row.get("local_upload_state")))
@@ -133,20 +134,20 @@ public class VodService {
     value.put("canResume",!local||!localInvalid);
     return value;
   }
-  public Map<String,Object> task(String id){admin();return publicTask(job(id));}
+  public Map<String,Object> task(String id){admin();var j=job(id);if(j.get("hidden_at")!=null)throw VodErrors.missing();return publicTask(j);}
   public Map<String,Object> tasks(int page){
-    admin();int p=Math.max(1,page);var rows=jdbc.queryForList("SELECT i.*,a.name,a.source_type,a.state AS asset_state,u.owner_id AS upload_owner,u.state AS local_upload_state,u.cleanup_state AS local_cleanup_state,u.stored_bytes AS received_bytes FROM gcw_video_imports i JOIN gcw_vod_assets a ON a.id=i.asset_id LEFT JOIN gcw_media_uploads u ON u.id=i.local_upload_id WHERE i.environment=? AND a.environment=? ORDER BY i.created_at DESC LIMIT 20 OFFSET ?",props.environment(),props.environment(),(p-1)*20);
-    return Maps.map("items",rows.stream().map(this::publicTask).toList(),"page",p,"total",jdbc.queryForObject("SELECT COUNT(*) FROM gcw_video_imports WHERE environment=?",Long.class,props.environment()));
+    admin();int p=Math.max(1,page);var rows=jdbc.queryForList("SELECT i.*,a.name,a.source_type,a.state AS asset_state,d.id AS cleanup_id,d.state AS cleanup_state,d.error_message AS cleanup_error,u.owner_id AS upload_owner,u.state AS local_upload_state,u.cleanup_state AS local_cleanup_state,u.stored_bytes AS received_bytes FROM gcw_video_imports i JOIN gcw_vod_assets a ON a.id=i.asset_id LEFT JOIN gcw_media_uploads u ON u.id=i.local_upload_id LEFT JOIN gcw_media_deletions d ON d.resource_type='VOD' AND d.resource_id=a.id WHERE i.hidden_at IS NULL AND i.environment=? AND a.environment=? ORDER BY i.created_at DESC LIMIT 20 OFFSET ?",props.environment(),props.environment(),(p-1)*20);
+    return Maps.map("items",rows.stream().map(this::publicTask).toList(),"page",p,"total",jdbc.queryForObject("SELECT COUNT(*) FROM gcw_video_imports WHERE hidden_at IS NULL AND environment=?",Long.class,props.environment()));
   }
   public Map<String,Object> assets(int page,boolean ready){
     admin();int p=Math.max(1,page);String condition=ready?" AND a.state='READY'":" AND a.state<>'DELETED'";
-    var rows=jdbc.queryForList("SELECT a.id,a.name,a.source_type AS sourceType,a.state,a.unavailable_reason AS unavailableReason,a.cloud_checked_at AS cloudCheckedAt,a.duration_seconds AS duration,a.width,a.height,a.size_bytes AS size,a.created_at AS createdAt,i.transcript_state AS transcriptState,(SELECT COUNT(*) FROM gcw_courses c WHERE c.vod_asset_id=a.id) AS courseCount FROM gcw_vod_assets a JOIN gcw_video_imports i ON i.asset_id=a.id WHERE a.environment=? AND a.app_id=?"+condition+" ORDER BY a.created_at DESC LIMIT 20 OFFSET ?",props.environment(),props.appId(),(p-1)*20);
+    var rows=jdbc.queryForList("SELECT a.id,a.name,a.source_type AS sourceType,a.state,a.unavailable_reason AS unavailableReason,a.cloud_checked_at AS cloudCheckedAt,a.duration_seconds AS duration,a.width,a.height,a.size_bytes AS size,a.created_at AS createdAt,d.id AS cleanupId,d.state AS cleanupState,d.error_message AS cleanupError,i.transcript_state AS transcriptState,(SELECT COUNT(*) FROM gcw_courses c WHERE c.vod_asset_id=a.id AND c.deleted_at IS NULL) AS courseCount FROM gcw_vod_assets a JOIN gcw_video_imports i ON i.asset_id=a.id LEFT JOIN gcw_media_deletions d ON d.resource_type='VOD' AND d.resource_id=a.id WHERE a.environment=? AND a.app_id=?"+condition+" ORDER BY a.created_at DESC LIMIT 20 OFFSET ?",props.environment(),props.appId(),(p-1)*20);
     return Maps.map("items",Maps.jsonList(rows),"page",p,"total",jdbc.queryForObject("SELECT COUNT(*) FROM gcw_vod_assets a WHERE a.environment=? AND a.app_id=?"+condition,Long.class,props.environment(),props.appId()));
   }
   public Map<String,Object> action(String id,String action,int version){
     admin();var result=tx.execute(status->{
       uploads.lockControl();var job=job(id);String state=Maps.text(job.get("state"));
-      if(Set.of("CLOUD_DELETED","DELETED","DELETING").contains(job.get("asset_state")))throw VodErrors.conflict("云端视频已删除或正在删除，请重新导入并替换视频。");
+      if(job.get("hidden_at")!=null||Set.of("CLOUD_DELETED","DELETED","DELETING").contains(job.get("asset_state")))throw VodErrors.conflict("任务已移除，或视频已删除、正在删除，请刷新列表。");
       if(Maps.integer(job.get("version"),0)!=version)throw VodErrors.conflict("任务状态已更新，请刷新后操作。");
       String next;
       switch(action){
@@ -170,6 +171,7 @@ public class VodService {
   }
   public Map<String,Object> retryTranscript(String id){
     admin();var job=job(id);
+    if(job.get("hidden_at")!=null||Set.of("DELETING","DELETED","CLOUD_DELETED").contains(job.get("asset_state")))throw VodErrors.conflict("任务已移除或视频正在删除，不能重新获取资料。");
     if("LOCAL_UPLOAD".equals(job.get("source_type")))throw VodErrors.invalid("本地上传视频不包含腾讯会议 TXT 资料。");
     if(!Set.of("READY","FAILED").contains(Maps.text(job.get("state"))))throw VodErrors.conflict("请等待视频任务完成后重试资料。");
     jdbc.update("UPDATE gcw_video_imports SET transcript_state='PENDING',transcript_error=NULL,next_attempt_at=NOW(3),version=version+1 WHERE id=? AND environment=?",id,props.environment());
@@ -203,23 +205,7 @@ public class VodService {
     try{return Files.readString(disk.resolve("internal/vod/"+props.environment()+"/"+assetId+".txt"),StandardCharsets.UTF_8);}catch(IOException e){throw VodErrors.unavailable("vod_transcript_missing","内部 TXT 资料暂不可用。");}
   }
   public Map<String,Object> remove(String assetId){
-    admin();var a=tx.execute(status->{
-      uploads.lockControl();var row=asset(assetId,true);
-      if(jdbc.queryForObject("SELECT COUNT(*) FROM gcw_courses WHERE vod_asset_id=?",Long.class,assetId)>0)throw VodErrors.conflict("该视频仍有关联课程，请先解除关联。");
-      if(jdbc.queryForObject("SELECT COUNT(*) FROM gcw_video_imports WHERE asset_id=? AND lease_until>NOW(3)",Long.class,assetId)>0)throw VodErrors.conflict("后台传输正在结束，请稍后刷新再删除。");
-      if(!Set.of("READY","DELETING","FAILED","CANCELLED","CLOUD_DELETED","UNAVAILABLE").contains(Maps.text(row.get("state"))))throw VodErrors.conflict("请先取消导入任务，再删除资源。");
-      if("CLOUD_DELETED".equals(row.get("state"))){
-        jdbc.update("UPDATE gcw_vod_assets SET state='DELETED',updated_at=NOW(3) WHERE id=?",assetId);
-        jdbc.update("UPDATE gcw_video_imports SET state='CANCELLED',version=version+1,lease_token=NULL,lease_until=NULL WHERE asset_id=?",assetId);
-        return row;
-      }
-      jdbc.update("UPDATE gcw_vod_assets SET state='DELETING',updated_at=NOW(3) WHERE id=?",assetId);return row;
-    });
-    if("CLOUD_DELETED".equals(a.get("state"))){audit("vod_delete",assetId);return Maps.map("ok",true);}
-    String cloudId=Maps.text(a.get("video_id"));
-    var info=cloud.info(cloudId,Maps.text(a.get("reference_id")));
-    if(!info.isMissingNode()&&!info.isEmpty()){verifyCloud(a,info);cloud.delete(info.path("VideoId").asText());}
-    tx.executeWithoutResult(status->{uploads.lockControl();environment.check();jdbc.update("UPDATE gcw_vod_assets SET state='DELETED',updated_at=NOW(3) WHERE id=? AND environment=?",assetId,props.environment());jdbc.update("UPDATE gcw_video_imports SET state='CANCELLED',version=version+1,lease_token=NULL,lease_until=NULL WHERE asset_id=?",assetId);});
-    audit("vod_delete",assetId);return Maps.map("ok",true);
+    var preview=deletions.preview("asset",assetId);
+    return deletions.delete("asset",assetId,Maps.text(preview.get("version")));
   }
 }

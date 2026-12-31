@@ -48,8 +48,21 @@ public class CourseMedia {
     if(resolved.assetId()!=null){var row=asset(resolved.assetId());if(!canEdit(row,SecurityUtils.current()))throw ApiException.forbidden("forbidden","不能使用其他账号尚未关联课程的资源。");}
   }
   public void validate(String source,String url,String asset,String vodAsset,boolean published){
+    if("NONE".equals(source)){
+      if(!Maps.text(url).isBlank()||!Maps.text(asset).isBlank()||!Maps.text(vodAsset).isBlank())throw MediaUploads.invalid("暂不关联视频时不能同时指定视频资源。");
+      return;
+    }
     if("VOD".equals(source)){vod.validateCourse(vodAsset);return;}
     validate(source,url,asset,published);
+  }
+  public void lockChanges(){uploads.lockControl();}
+  public static boolean hasVideo(Map<String,Object> course){
+    return switch(Maps.text(course.get("sourceType"))){
+      case "VOD"->!Maps.text(course.get("vodAssetId")).isBlank();
+      case "UPLOAD"->!Maps.text(course.get("mediaAssetId")).isBlank();
+      case "EXTERNAL"->!Maps.text(course.get("videoUrl")).isBlank()||!Maps.text(course.get("url")).isBlank();
+      default->false;
+    };
   }
   private CourseSourceResolver.Source resolve(String type,String url,String asset,boolean published){
     return sources.stream().filter(source->source.sourceType().equals(type)).findFirst().orElseThrow(()->MediaUploads.invalid("视频来源无效。")).resolve(url,asset,published);
@@ -64,7 +77,7 @@ public class CourseMedia {
   }
   private boolean manage(AuthPrincipal actor){return "admin".equals(actor.role())||(CurrentIdentityResolver.staff(actor.role())&&mapper.listEnabledPermissions(actor.role()).contains("manage_courses"));}
   private boolean canEdit(Map<String,Object> asset,AuthPrincipal actor){
-    return manage(actor)&&(owner(actor).equals(asset.get("owner_id"))||jdbc.queryForObject("SELECT COUNT(*) FROM gcw_courses WHERE media_asset_id=?",Long.class,asset.get("id"))>0);
+    return manage(actor)&&(owner(actor).equals(asset.get("owner_id"))||jdbc.queryForObject("SELECT COUNT(*) FROM gcw_courses WHERE media_asset_id=? AND deleted_at IS NULL",Long.class,asset.get("id"))>0);
   }
   public Map<String,Object> preview(String assetId,boolean download){
     member.requirePermission("manage_courses");uploads.available();var row=asset(assetId);
@@ -73,8 +86,9 @@ public class CourseMedia {
   }
   public Map<String,Object> playback(long courseId,boolean download){
     member.requireActiveMember();uploads.available();
-    var courses=jdbc.queryForList("SELECT source_type,media_asset_id,video_url,vod_asset_id,vod_download_allowed FROM gcw_courses WHERE id=? AND published=1",courseId);
+    var courses=jdbc.queryForList("SELECT source_type,media_asset_id,video_url,vod_asset_id,vod_download_allowed FROM gcw_courses WHERE id=? AND published=1 AND deleted_at IS NULL",courseId);
     if(courses.isEmpty())throw ApiException.notFound("course_unpublished","课程尚未发布。");var course=courses.getFirst();
+    if(!hasVideo(Maps.camelMap(course)))throw ApiException.notFound("course_video_not_configured","课程视频待补充。");
     if("VOD".equals(course.get("source_type")))return vod.playback(Maps.text(course.get("vod_asset_id")),false,Maps.flag(course.get("vod_download_allowed")),download);
     var resolved=resolve(Maps.text(course.get("source_type")),Maps.text(course.get("video_url")),Maps.text(course.get("media_asset_id")),true);
     if(resolved.externalUrl()!=null)return descriptor(resolved.externalUrl(),null,Maps.text(course.get("source_type")));
@@ -99,7 +113,7 @@ public class CourseMedia {
     var asset=asset(Maps.text(grant.get("asset_id")));
     if("qa".equals(grant.get("business_type"))){qaMedia.validate(grant,actor);}
     else if(grant.get("course_id")!=null){
-      if(!actor.isMemberAccount()||jdbc.queryForObject("SELECT COUNT(*) FROM gcw_courses WHERE id=? AND published=1 AND source_type='UPLOAD' AND media_asset_id=?",Integer.class,grant.get("course_id"),asset.get("id"))!=1)throw ApiException.forbidden("media_access_revoked","课程已下架或视频已更换。");
+      if(!actor.isMemberAccount()||jdbc.queryForObject("SELECT COUNT(*) FROM gcw_courses WHERE id=? AND published=1 AND deleted_at IS NULL AND source_type='UPLOAD' AND media_asset_id=?",Integer.class,grant.get("course_id"),asset.get("id"))!=1)throw ApiException.forbidden("media_access_revoked","课程已下架、删除或视频已更换。");
     }else if(!canEdit(asset,actor))throw ApiException.forbidden("media_access_revoked","当前账号无权预览此视频。");
     var provider=locations.get(Maps.text(asset.get("storage_location_id")));String key=Maps.text(asset.get("object_key"));
     if(!provider.readable(key))throw ApiException.notFound("media_missing","视频文件暂不可用。");

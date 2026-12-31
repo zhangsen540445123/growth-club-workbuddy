@@ -19,7 +19,7 @@
 <view class="ui-h2">{{course.title}}</view>
 </view>
 <view class="card">
-<view class="lessonvideo">
+<view wx:if="{{course.hasVideo!==false&&course.sourceType!=='NONE'}}" class="lessonvideo">
 <view wx:if="{{course.sourceType==='VOD'&&course.videoAvailable===false}}" class="video-unavailable" role="status">
 <ui-icon name="book" tone="white"/>
 <text>视频暂不可用</text>
@@ -29,6 +29,7 @@
 <view>{{course.url||course.mediaAssetId||course.vodAssetId?'观看课程':'课程视频待配置'}}</view>
 </button>
 </view>
+<view wx:else class="ui-small muted course-video-pending">视频待补充</view>
 <view class="ui-p lesson-description">{{course.description}}</view>
 <button class="ui-button secondary learned-toggle" bindtap="toggleDone">{{done?'✓ 已学 · 撤销':'标记已学'}}</button>
 <view class="lesson-divider">

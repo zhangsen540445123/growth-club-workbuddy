@@ -47,6 +47,7 @@ public class MediaRestoreGuard {
     catch(ApiException ignored){}
   }
   public void invalidateRestoredSessions(){
+    jdbc.update("UPDATE gcw_media_deletions SET state='PAUSED',error_message='备份恢复后视频清理已暂停，请核对数据后重新确认删除。' WHERE state<>'DONE'");
     jdbc.update("DELETE FROM gcw_media_grants");jdbc.update("DELETE FROM gcw_media_writes");
     jdbc.update("UPDATE gcw_media_uploads SET state='INVALIDATED',reserved_bytes=0,lease_token=NULL,lease_until=NULL,cleanup_state='PENDING',cleanup_token=NULL,cleanup_until=NULL,error_code='backup_restored',error_message='备份恢复后原活动任务已作废，请重新上传。' WHERE state IN ('UPLOADING','QUEUED','PROCESSING')");
     jdbc.update("UPDATE gcw_video_imports SET resume_state=state,state='PAUSED',lease_token=NULL,lease_until=NULL,version=version+1,error_code='backup_restored',error_message='备份恢复后任务已暂停，请核对环境与中转文件后继续。' WHERE state IN ('WAITING_UPLOAD','ASSEMBLING','QUEUED','DOWNLOADING','UPLOADING','TRANSCODING')");

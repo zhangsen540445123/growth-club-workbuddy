@@ -32,13 +32,13 @@ public interface MemberMapper {
   @Select("SELECT * FROM gcw_month_themes WHERE year=#{year} AND month=#{month}")
   Map<String,Object> findMonthTheme(@Param("year") int year, @Param("month") int month);
 
-  @Select("SELECT c.id,c.year,c.month,c.title,c.description,c.assignment,c.video_url,c.source_type,c.media_asset_id,c.vod_asset_id,c.vod_download_allowed,c.sort_order,c.published,c.published_at,c.created_at,c.updated_at,CASE WHEN c.source_type<>'VOD' THEN 1 WHEN a.state='READY' THEN 1 ELSE 0 END AS video_available,a.unavailable_reason AS video_unavailable_reason FROM gcw_courses c LEFT JOIN gcw_vod_assets a ON a.id=c.vod_asset_id WHERE c.published=1 ORDER BY c.sort_order,c.id")
+  @Select("SELECT c.id,c.year,c.month,c.title,c.description,c.assignment,c.video_url,c.source_type,c.media_asset_id,c.vod_asset_id,c.vod_download_allowed,c.sort_order,c.published,c.published_at,c.created_at,c.updated_at,CASE WHEN c.source_type<>'VOD' THEN 1 WHEN a.state='READY' THEN 1 ELSE 0 END AS video_available,a.unavailable_reason AS video_unavailable_reason FROM gcw_courses c LEFT JOIN gcw_vod_assets a ON a.id=c.vod_asset_id WHERE c.published=1 AND c.deleted_at IS NULL ORDER BY c.sort_order,c.id")
   List<Map<String,Object>> listPublishedCourses();
-  @Select("SELECT id, year, month, title, description, assignment, video_url, source_type, media_asset_id, vod_asset_id, vod_download_allowed, sort_order, published FROM gcw_courses WHERE id=#{id}")
+  @Select("SELECT id, year, month, title, description, assignment, video_url, source_type, media_asset_id, vod_asset_id, vod_download_allowed, sort_order, published FROM gcw_courses WHERE id=#{id} AND deleted_at IS NULL")
   Map<String,Object> findCourse(@Param("id") long id);
-  @Select("SELECT id, course_id, title, prompt, active, sort_order FROM gcw_assignment_templates WHERE active=1 ORDER BY sort_order,id")
+  @Select("SELECT id, course_id, title, prompt, active, sort_order FROM gcw_assignment_templates WHERE active=1 AND (course_id IS NULL OR EXISTS(SELECT 1 FROM gcw_courses c WHERE c.id=course_id AND c.deleted_at IS NULL)) ORDER BY sort_order,id")
   List<Map<String,Object>> listActiveTemplates();
-  @Select("SELECT id, course_id, title, prompt, active, sort_order FROM gcw_assignment_templates ORDER BY sort_order,id")
+  @Select("SELECT id, course_id, title, prompt, active, sort_order FROM gcw_assignment_templates WHERE course_id IS NULL OR EXISTS(SELECT 1 FROM gcw_courses c WHERE c.id=course_id AND c.deleted_at IS NULL) ORDER BY sort_order,id")
   List<Map<String,Object>> listAllTemplates();
   @Select("SELECT id, course_id, title, prompt, active, sort_order FROM gcw_assignment_templates WHERE course_id=#{courseId} AND active=1 ORDER BY sort_order,id")
   List<Map<String,Object>> listTemplatesByCourse(@Param("courseId") long courseId);
@@ -158,13 +158,13 @@ public interface MemberMapper {
   int countPendingInvites();
   @Select("SELECT COUNT(*) FROM gcw_posts WHERE kind='assignment' AND (feedback IS NULL OR feedback='')")
   int countPendingFeedback();
-  @Select("SELECT COUNT(*) FROM gcw_courses WHERE published=0")
+  @Select("SELECT COUNT(*) FROM gcw_courses WHERE published=0 AND deleted_at IS NULL")
   int countDraftCourses();
   @Select("SELECT COUNT(*) FROM gcw_profiles WHERE status='active' AND valid_until IS NOT NULL AND valid_until BETWEEN CURRENT_DATE() AND DATE_ADD(CURRENT_DATE(), INTERVAL 30 DAY)")
   int countExpiringMembers();
-  @Select("SELECT COUNT(*) FROM gcw_courses WHERE published=1")
+  @Select("SELECT COUNT(*) FROM gcw_courses WHERE published=1 AND deleted_at IS NULL")
   int countPublishedCourses();
-  @Select("SELECT COUNT(*) FROM gcw_courses")
+  @Select("SELECT COUNT(*) FROM gcw_courses WHERE deleted_at IS NULL")
   int countCourses();
   @Select("SELECT COUNT(*) FROM gcw_posts WHERE kind='assignment'")
   int countAssignments();
@@ -178,7 +178,7 @@ public interface MemberMapper {
   int countPendingQuestions();
   @Select("SELECT COUNT(*) FROM gcw_questions")
   int countQuestions();
-  @Select("SELECT COUNT(*) FROM gcw_learning_progress")
+  @Select("SELECT COUNT(*) FROM gcw_learning_progress l JOIN gcw_courses c ON c.id=l.course_id WHERE c.deleted_at IS NULL")
   int countCompletions();
   @Select("SELECT COUNT(*) FROM gcw_weekly_reviews")
   int countReviews();
@@ -256,7 +256,7 @@ public interface MemberMapper {
   int insertLearningProgress(@Param("userId") String userId, @Param("courseId") long courseId);
   @Delete("DELETE FROM gcw_learning_progress WHERE user_id=#{userId} AND course_id=#{courseId}")
   int deleteLearningProgress(@Param("userId") String userId, @Param("courseId") long courseId);
-  @Select("SELECT course_id FROM gcw_learning_progress WHERE user_id=#{userId}")
+  @Select("SELECT l.course_id FROM gcw_learning_progress l JOIN gcw_courses c ON c.id=l.course_id WHERE l.user_id=#{userId} AND c.deleted_at IS NULL")
   List<Long> listDoneCourseIds(@Param("userId") String userId);
 
   @Select("SELECT user_id AS userId, week_start AS weekStart, answers, draft, visibility, post_id AS postId, created_at AS createdAt, updated_at AS updatedAt FROM gcw_weekly_reviews WHERE user_id=#{userId}")
@@ -361,7 +361,7 @@ public interface MemberMapper {
   int adminUpdatePost(Map<String,Object> row);
   @Update("UPDATE gcw_posts SET feedback=#{feedback},feedback_by=#{feedbackBy},feedback_at=NOW(3),updated_at=NOW(3) WHERE id=#{id}")
   int setPostFeedback(@Param("id") long id, @Param("feedback") String feedback, @Param("feedbackBy") String feedbackBy);
-  @Select("SELECT c.id,c.year,c.month,c.title,c.published,c.sort_order, (SELECT COUNT(*) FROM gcw_course_views v WHERE v.course_id=c.id) viewUsers, (SELECT COALESCE(SUM(view_count),0) FROM gcw_course_views v WHERE v.course_id=c.id) viewTimes, (SELECT COUNT(*) FROM gcw_learning_progress l WHERE l.course_id=c.id) completions, (SELECT COUNT(*) FROM gcw_course_views v WHERE v.course_id=c.id AND v.completed=1) videoCompletions, (SELECT COUNT(*) FROM gcw_posts p WHERE p.course_id=c.id AND p.kind='assignment') assignments, (SELECT COUNT(*) FROM gcw_posts p WHERE p.course_id=c.id AND p.kind='assignment' AND p.visibility='public') publicAssignments, (SELECT COUNT(*) FROM gcw_posts p WHERE p.course_id=c.id AND p.kind='assignment' AND p.visibility='private') privateAssignments, (SELECT COUNT(*) FROM gcw_posts p WHERE p.course_id=c.id AND p.kind='assignment' AND p.feedback IS NOT NULL AND p.feedback<>'') commentedAssignments, (SELECT COUNT(*) FROM gcw_posts p WHERE p.course_id=c.id AND p.featured=1) featuredAssignments, (SELECT MAX(last_viewed_at) FROM gcw_course_views v WHERE v.course_id=c.id) lastViewedAt FROM gcw_courses c ORDER BY c.year,c.month,c.sort_order,c.id")
+  @Select("SELECT c.id,c.year,c.month,c.title,c.published,c.sort_order, (SELECT COUNT(*) FROM gcw_course_views v WHERE v.course_id=c.id) viewUsers, (SELECT COALESCE(SUM(view_count),0) FROM gcw_course_views v WHERE v.course_id=c.id) viewTimes, (SELECT COUNT(*) FROM gcw_learning_progress l WHERE l.course_id=c.id) completions, (SELECT COUNT(*) FROM gcw_course_views v WHERE v.course_id=c.id AND v.completed=1) videoCompletions, (SELECT COUNT(*) FROM gcw_posts p WHERE p.course_id=c.id AND p.kind='assignment') assignments, (SELECT COUNT(*) FROM gcw_posts p WHERE p.course_id=c.id AND p.kind='assignment' AND p.visibility='public') publicAssignments, (SELECT COUNT(*) FROM gcw_posts p WHERE p.course_id=c.id AND p.kind='assignment' AND p.visibility='private') privateAssignments, (SELECT COUNT(*) FROM gcw_posts p WHERE p.course_id=c.id AND p.kind='assignment' AND p.feedback IS NOT NULL AND p.feedback<>'') commentedAssignments, (SELECT COUNT(*) FROM gcw_posts p WHERE p.course_id=c.id AND p.featured=1) featuredAssignments, (SELECT MAX(last_viewed_at) FROM gcw_course_views v WHERE v.course_id=c.id) lastViewedAt FROM gcw_courses c WHERE c.deleted_at IS NULL ORDER BY c.year,c.month,c.sort_order,c.id")
   List<Map<String,Object>> courseStats();
   @Select("SELECT DATE_FORMAT(DATE_SUB(CURRENT_DATE(), INTERVAL 6 DAY), '%Y-%m-%d') AS day")
   String dailyStart();
@@ -369,9 +369,9 @@ public interface MemberMapper {
   List<Map<String,Object>> courseDaily();
   @Select("SELECT COALESCE(p.display_name,v.user_id) AS name,c.title, v.view_count AS viewCount, COALESCE(v.watched_seconds,0) AS watchedSeconds, v.completed, v.last_viewed_at AS lastViewedAt FROM gcw_course_views v LEFT JOIN gcw_courses c ON c.id=v.course_id LEFT JOIN gcw_profiles p ON p.user_id=v.user_id ORDER BY v.last_viewed_at DESC LIMIT 20")
   List<Map<String,Object>> recentCourseViews();
-  @Select("SELECT c.id,c.year,c.month,c.title,c.published,c.sort_order,(SELECT COUNT(*) FROM gcw_course_views v WHERE v.course_id=c.id AND v.completed=1) videoCompletions,(SELECT COUNT(*) FROM gcw_posts p WHERE p.course_id=c.id AND p.kind='assignment') assignments FROM gcw_courses c WHERE c.year=#{year} ORDER BY c.month,c.sort_order,c.id")
+  @Select("SELECT c.id,c.year,c.month,c.title,c.published,c.sort_order,(SELECT COUNT(*) FROM gcw_course_views v WHERE v.course_id=c.id AND v.completed=1) videoCompletions,(SELECT COUNT(*) FROM gcw_posts p WHERE p.course_id=c.id AND p.kind='assignment') assignments FROM gcw_courses c WHERE c.deleted_at IS NULL AND c.year=#{year} ORDER BY c.month,c.sort_order,c.id")
   List<Map<String,Object>> courseStatsByYear(@Param("year") int year);
-  @Update("UPDATE gcw_courses SET year=#{year},month=#{month},title=#{title},description=#{description},assignment=#{assignment},video_url=#{videoUrl},source_type=#{sourceType},media_asset_id=#{mediaAssetId},vod_asset_id=#{vodAssetId},vod_download_allowed=#{vodDownloadAllowed},sort_order=#{sortOrder},published=#{published},published_at=CASE WHEN #{published}=1 AND published_at IS NULL THEN NOW(3) ELSE published_at END,updated_at=NOW(3) WHERE id=#{id}")
+  @Update("UPDATE gcw_courses SET year=#{year},month=#{month},title=#{title},description=#{description},assignment=#{assignment},video_url=#{videoUrl},source_type=#{sourceType},media_asset_id=#{mediaAssetId},vod_asset_id=#{vodAssetId},vod_download_allowed=#{vodDownloadAllowed},sort_order=#{sortOrder},published=#{published},published_at=CASE WHEN #{published}=1 AND published_at IS NULL THEN NOW(3) ELSE published_at END,updated_at=NOW(3) WHERE id=#{id} AND deleted_at IS NULL")
   int updateCourse(Map<String,Object> row);
   @Insert("INSERT INTO gcw_courses(year,month,title,description,assignment,video_url,source_type,media_asset_id,vod_asset_id,vod_download_allowed,sort_order,published,published_at,created_by) VALUES(#{year},#{month},#{title},#{description},#{assignment},#{videoUrl},#{sourceType},#{mediaAssetId},#{vodAssetId},#{vodDownloadAllowed},#{sortOrder},#{published},CASE WHEN #{published}=1 THEN NOW(3) ELSE NULL END,#{createdBy})")
   @Options(useGeneratedKeys=true,keyProperty="id")

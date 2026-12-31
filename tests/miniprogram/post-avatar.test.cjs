@@ -49,6 +49,15 @@ test('old responses without avatar fields still produce a readable initial',()=>
   assert.equal(instance.data.avatar,'');assert.equal(instance.data.avatarText,'员');
 });
 
+test('historical assignment keeps its deleted course title',()=>{
+  const {instance,update}=card();
+  update({id:18,kind:'assignment',task:44,courseDeleted:true,courseTitle:'原课程名称'});
+  assert.equal(instance.data.courseTitle,'原课程名称');
+  const template=fs.readFileSync(path.join(__dirname,'../../miniprogram/components/post-card/index.wxml'),'utf8');
+  assert.match(template,/wx:if="{{post\.courseDeleted}}"/);
+  assert.match(template,/课程已删除/);
+});
+
 test('shared avatar falls back on image errors and retries when its URL changes',()=>{
   let definition;
   vm.runInNewContext(fs.readFileSync(path.join(__dirname,'../../miniprogram/components/member-avatar/index.js'),'utf8'),{Component(value){definition=value;},require(name){return name.endsWith('/member-image')?{protectedUrl:()=>''}:{};}});

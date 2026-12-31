@@ -30,6 +30,7 @@ class VodIntegrationTest {
   String cloudState;String cloudId="0123456789abcdef0123456789abcdef";
   VodAvailability availability;
   MediaUploads uploads;MediaJobs mediaJobs;MediaProperties media;MediaProbe probe;
+  ContentDeletionService deletions;
   static VodProperties properties(String env){return new VodProperties(true,env,"cn-shanghai","app-1000000","key","secret","123","aacb547346d615b26f9f9aecaba4e4e0","oss",600,"https://example.test/api/vod/callback","ExampleKey123",21474836480L,7,false);}
   @BeforeAll static void database(){
     String url=System.getenv("GCW_VOD_TEST_DB_URL");
@@ -37,6 +38,7 @@ class VodIntegrationTest {
     var data=new DriverManagerDataSource(url,"gcw_test","gcw_test_only");jdbc=new JdbcTemplate(data);manager=new DataSourceTransactionManager(data);Flyway.configure().dataSource(data).load().migrate();
   }
   @BeforeEach void setup()throws Exception{
+    jdbc.update("DELETE FROM gcw_media_deletions");jdbc.update("UPDATE gcw_courses SET deleted_at=NULL,deleted_by=NULL");
     jdbc.update("UPDATE gcw_courses SET vod_asset_id=NULL,source_type='EXTERNAL'");
     for(String table:List.of("gcw_vod_events","gcw_vod_parts","gcw_video_imports","gcw_vod_assets","gcw_vod_environment"))jdbc.update("DELETE FROM "+table);
     jdbc.update("DELETE FROM gcw_media_writes");jdbc.update("DELETE FROM gcw_media_parts");jdbc.update("DELETE FROM gcw_media_uploads");
@@ -68,11 +70,16 @@ class VodIntegrationTest {
     when(cloud.playback(anyString())).thenReturn(List.of(new VodCloud.Variant("https://vod.example/test.mp4?Signature=abc&Expires=9999999999","mp4","LD",960,540,500),new VodCloud.Variant("https://vod.example/test.m3u8?Signature=abc&Expires=9999999999","m3u8","LD",960,540,500)));
     availability=new VodAvailability(jdbc,props,environment,cloud,download,mutex,manager);
     service=new VodService(jdbc,props,environment,meeting,cloud,download,media,uploads,locations,member,mock(com.growthclub.service.AuditService.class),manager,availability);
+    deletions=new ContentDeletionService(jdbc,uploads,mutex,locations,props,environment,cloud,member,mock(com.growthclub.service.AuditService.class),manager);
+    org.springframework.test.util.ReflectionTestUtils.setField(service,"deletions",deletions);
+    doAnswer(inv->{cloudState=null;return null;}).when(cloud).delete(anyString());
     worker=new VodWorker(jdbc,props,environment,service,meeting,cloud,download,locations,uploads,probe,mutex,manager);
     login();
   }
   static void login(){var actor=new AuthPrincipal("1","admin","admin","Admin");SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(actor,null,List.of()));}
-  @AfterEach void close(){worker.close();availability.close();SecurityContextHolder.clearContext();}
+  @AfterEach void close(){worker.close();availability.close();deletions.close();SecurityContextHolder.clearContext();}
+  void cleanVideos(){for(int n=0;n<3;n++){jdbc.update("UPDATE gcw_media_deletions SET next_attempt_at=NOW(3)");deletions.runOnce();}}
+  Map<String,Object> delete(String kind,String id){return deletions.delete(kind,id,Maps.text(deletions.preview(kind,id).get("version")));}
   String create(){return Maps.text(service.create("meeting1","file1").get("id"));}
   void step(){jdbc.update("UPDATE gcw_video_imports SET next_attempt_at=NOW(3)");worker.runOnce();}
   String ready(){String id=create();for(int i=0;i<4;i++)step();assertEquals("READY",service.task(id).get("state"));return id;}
@@ -81,6 +88,106 @@ class VodIntegrationTest {
   Map<String,Object> local(){return service.createLocal(Maps.map("name","本地课程.mp4","size",16,"sha256",hash(new byte[16]),"requestKey","local-upload-request-123"));}
   Map<String,Object> received(){var u=local();service.localPart(Maps.text(u.get("id")),0,16,hash(new byte[16]),new java.io.ByteArrayInputStream(new byte[16]));return u;}
   String localReady(){var u=received();String id=Maps.text(u.get("importId"));service.completeLocal(Maps.text(u.get("id")));mediaJobs.processNext();step();step();assertEquals("READY",service.task(id).get("state"));return id;}
+  long course(String asset,String name){jdbc.update("INSERT INTO gcw_courses(year,month,title,source_type,vod_asset_id,published) VALUES(2026,12,?,'VOD',?,1)",name,asset);return jdbc.queryForObject("SELECT MAX(id) FROM gcw_courses",Long.class);}
+  @Test void deletingTaskPreservesReferencedVideoAndPlayback(){
+    String id=ready(),a=asset(id);course(a,"Keep video");clearInvocations(cloud);delete("task",id);
+    assertEquals(0,((List<?>)service.tasks(1).get("items")).size());assertThrows(ApiException.class,()->service.task(id));
+    assertEquals("READY",assetState(a));assertNotNull(service.playback(a,false,false,false));verify(cloud,never()).delete(anyString());
+    assertEquals(1,((List<?>)service.assets(1,true).get("items")).size());assertEquals("内部逐字稿",service.transcript(a));
+    assertThrows(ApiException.class,()->service.retryTranscript(id));
+  }
+  @Test void lastCourseDeletionCleansVideoAndHiddenTaskButPreservesTxt()throws Exception{
+    String id=ready(),a=asset(id);long first=course(a,"First"),second=course(a,"Second");
+    assertEquals("KEEP_VIDEO",delete("course",String.valueOf(first)).get("outcome"));assertEquals("READY",assetState(a));
+    delete("task",id);assertEquals("DELETE_VIDEO",delete("course",String.valueOf(second)).get("outcome"));assertEquals("DELETING",assetState(a));
+    assertThrows(ApiException.class,()->service.validateCourse(a));assertThrows(ApiException.class,()->service.playback(a,false,false,false));cleanVideos();
+    assertEquals("DELETED",assetState(a));assertEquals("内部逐字稿",service.transcript(a));assertFalse(Files.exists(root.resolve("staging/vod/test/"+id+".mp4")));
+    assertEquals(0,((List<?>)service.tasks(1).get("items")).size());assertEquals(0,((List<?>)service.assets(1,false).get("items")).size());
+    assertTrue(deletions.cleanupList().stream().anyMatch(row->a.equals(row.get("resourceId"))&&"READY".equals(row.get("transcriptState"))));
+  }
+  @Test void deletingUnreferencedTaskRevokesWritesAndCleansEveryImportStage(){
+    for(String state:List.of("QUEUED","DOWNLOADING","UPLOADING","TRANSCODING","PAUSED","FAILED","CANCELLED","READY")){
+      jdbc.update("UPDATE gcw_vod_assets SET state='DELETED'");cloudState=null;String id=create();jdbc.update("UPDATE gcw_video_imports SET state=? WHERE id=?",state,id);
+      String a=asset(id);delete("task",id);assertEquals("DELETING",assetState(a));assertThrows(ApiException.class,()->service.action(id,"resume",0));cleanVideos();assertEquals("DELETED",assetState(a));
+    }
+  }
+  @Test void localWaitingAndAssemblingTasksCanBeDeletedWithoutMeetingOrCloudCreate(){
+    for(boolean assembling:List.of(false,true)){
+      var u=received();String id=Maps.text(u.get("importId")),a=asset(id);if(assembling)service.completeLocal(Maps.text(u.get("id")));
+      delete("task",id);assertThrows(ApiException.class,()->service.localPart(Maps.text(u.get("id")),0,16,hash(new byte[16]),new java.io.ByteArrayInputStream(new byte[16])));cleanVideos();assertEquals("DELETED",assetState(a));
+      jdbc.update("DELETE FROM gcw_media_deletions");jdbc.update("UPDATE gcw_media_uploads SET request_key=UUID() WHERE id=?",u.get("id"));
+    }
+    verifyNoInteractions(meeting);verify(cloud,never()).create(anyString(),anyString(),anyLong());
+  }
+  @Test void changedReferencesRequireNewConfirmationAndAssetDeletionRejectsSharing(){
+    String id=ready(),a=asset(id);var p=deletions.preview("task",id);course(a,"Concurrent association");
+    assertEquals("delete_preview_changed",assertThrows(ApiException.class,()->deletions.delete("task",id,Maps.text(p.get("version")))).getErrorCode());
+    assertEquals(false,deletions.preview("asset",a).get("canDelete"));assertThrows(ApiException.class,()->delete("asset",a));assertEquals("READY",assetState(a));
+  }
+  @Test void concurrentAssociationCommitsBeforeDeletionRechecksPreview()throws Exception{
+    String id=ready(),a=asset(id);var p=deletions.preview("task",id);
+    var entered=new CountDownLatch(1);var release=new CountDownLatch(1);
+    try(var pool=Executors.newFixedThreadPool(2)){
+      var associate=pool.submit(()->new org.springframework.transaction.support.TransactionTemplate(manager).executeWithoutResult(status->{
+        uploads.lockControl();service.validateCourse(a);entered.countDown();
+        try{assertTrue(release.await(5,TimeUnit.SECONDS));}catch(InterruptedException e){throw new RuntimeException(e);}
+        course(a,"Concurrent committed course");
+      }));
+      assertTrue(entered.await(5,TimeUnit.SECONDS));
+      var remove=pool.submit(()->{login();try{return assertThrows(ApiException.class,()->deletions.delete("task",id,Maps.text(p.get("version")))).getErrorCode();}finally{SecurityContextHolder.clearContext();}});
+      release.countDown();associate.get(10,TimeUnit.SECONDS);
+      assertEquals("delete_preview_changed",remove.get(10,TimeUnit.SECONDS));assertEquals("READY",assetState(a));
+      assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM gcw_media_deletions",Integer.class));
+    }finally{release.countDown();}
+  }
+  @Test void deletionWaitsForInFlightCloudCreationAndCleansTheLateVideo()throws Exception{
+    String id=create(),a=asset(id);step();step();
+    var entered=new CountDownLatch(1);var release=new CountDownLatch(1);
+    doAnswer(inv->{
+      entered.countDown();assertTrue(release.await(10,TimeUnit.SECONDS));cloudState="Uploading";return new VodCloud.Ticket(cloudId,"","","","","","");
+    }).when(cloud).create(anyString(),anyString(),anyLong());
+    try(var pool=Executors.newSingleThreadExecutor()){
+      var importing=pool.submit(this::step);assertTrue(entered.await(5,TimeUnit.SECONDS));
+      var p=deletions.preview("task",id);deletions.delete("task",id,Maps.text(p.get("version")));
+      assertDoesNotThrow(()->deletions.delete("task",id,Maps.text(p.get("version"))));
+      deletions.runOnce();assertEquals("PENDING",jdbc.queryForObject("SELECT state FROM gcw_media_deletions",String.class));
+      verify(cloud,never()).delete(anyString());release.countDown();importing.get(10,TimeUnit.SECONDS);
+      cleanVideos();assertEquals("DELETED",assetState(a));verify(cloud).delete(cloudId);
+    }finally{release.countDown();}
+  }
+  @Test void cleanupRestartKeepsCloudConfirmationAndDoesNotDeleteAgain()throws Exception{
+    String id=ready(),a=asset(id);delete("task",id);deletions.runOnce();
+    Files.writeString(root.resolve(".volume-id"),"wrong-volume");cleanVideos();
+    assertEquals(1,jdbc.queryForObject("SELECT cloud_deleted FROM gcw_media_deletions",Integer.class));
+    clearInvocations(cloud);Files.writeString(root.resolve(".volume-id"),"vod-tests");deletions.close();
+    deletions=new ContentDeletionService(jdbc,uploads,new DatabaseMutex(manager.getDataSource()),locations,props,environment,cloud,member,mock(com.growthclub.service.AuditService.class),manager);
+    cleanVideos();assertEquals("DELETED",assetState(a));verifyNoInteractions(cloud);
+  }
+  @Test void restoredCleanupCannotTargetReadyOrOtherEnvironmentResources(){
+    String id=ready(),a=asset(id);delete("task",id);
+    jdbc.update("UPDATE gcw_vod_assets SET state='READY' WHERE id=?",a);assertThrows(ApiException.class,deletions::validateRestored);
+    assertThrows(ApiException.class,()->deletions.retry(jdbc.queryForObject("SELECT id FROM gcw_media_deletions",String.class)));
+    jdbc.update("UPDATE gcw_vod_assets SET state='DELETING' WHERE id=?",a);jdbc.update("UPDATE gcw_media_deletions SET environment='prod'");
+    assertThrows(ApiException.class,deletions::validateRestored);clearInvocations(cloud);cleanVideos();verifyNoInteractions(cloud);
+  }
+  @Test void cloudFailureIsDurableRetryableAndNeverLeakesProviderMessage(){
+    String id=ready(),a=asset(id);doThrow(new RuntimeException("secret signed URL")).when(cloud).delete(anyString());delete("task",id);cleanVideos();
+    var d=jdbc.queryForMap("SELECT * FROM gcw_media_deletions");assertEquals("RETRY",d.get("state"));assertFalse(Maps.text(d.get("error_message")).contains("secret"));assertEquals("DELETING",assetState(a));
+    doAnswer(inv->{cloudState=null;return null;}).when(cloud).delete(anyString());deletions.retry(Maps.text(d.get("id")));cleanVideos();assertEquals("DELETED",assetState(a));
+  }
+  @Test void transactionFailureRollsBackCourseAndQueuedCleanup(){
+    String id=ready(),a=asset(id);long c=course(a,"Rollback");var audit=(com.growthclub.service.AuditService)org.springframework.test.util.ReflectionTestUtils.getField(deletions,"audit");
+    doThrow(new RuntimeException("audit failure")).when(audit).log(anyString(),anyString(),anyString(),anyString(),anyString(),any());
+    assertThrows(RuntimeException.class,()->delete("course",String.valueOf(c)));assertNull(jdbc.queryForObject("SELECT deleted_at FROM gcw_courses WHERE id=?",java.sql.Timestamp.class,c));assertEquals("READY",assetState(a));assertEquals(0,jdbc.queryForObject("SELECT COUNT(*) FROM gcw_media_deletions",Integer.class));
+  }
+  @Test void deletedTaskCannotBeRevivedByLateNotifications(){
+    String id=ready(),a=asset(id);delete("task",id);receive(notification("TranscodeComplete","success"));cleanVideos();receive(notification("FileUploadComplete","success"));step();assertEquals("DELETED",assetState(a));assertEquals(0,((List<?>)service.tasks(1).get("items")).size());
+  }
+  @Test void restorationPausesCleanupUntilExplicitRecheck(){
+    String id=ready(),a=asset(id);delete("task",id);deletions.validateRestored();
+    var guard=new MediaRestoreGuard(jdbc,new DatabaseMutex(manager.getDataSource()),manager);guard.invalidateRestoredSessions();cleanVideos();assertEquals("DELETING",assetState(a));assertEquals("PAUSED",jdbc.queryForObject("SELECT state FROM gcw_media_deletions",String.class));
+    assertThrows(ApiException.class,()->deletions.retry(jdbc.queryForObject("SELECT id FROM gcw_media_deletions",String.class)));environment.initialize();deletions.retry(jdbc.queryForObject("SELECT id FROM gcw_media_deletions",String.class));cleanVideos();assertEquals("DELETED",assetState(a));
+  }
   @Test void localUploadAutomaticallyHandsOffWithoutMeetingOrPermanentLocalAsset()throws Exception{
     int files=jdbc.queryForObject("SELECT COUNT(*) FROM gcw_files",Integer.class);
     String id=localReady();var task=service.task(id);
@@ -213,7 +320,7 @@ class VodIntegrationTest {
   }
   @Test void cloudOwnershipMismatchPreventsPlaybackAndDeletion(){
     String id=ready(),asset=asset(id);when(cloud.info(any(),any())).thenReturn(JSON.valueToTree(Map.of("AppId","app-else","ReferenceId","foreign","CateId",123,"Status","Normal")));
-    assertThrows(ApiException.class,()->service.playback(asset,false,false,false));assertThrows(ApiException.class,()->service.remove(asset));verify(cloud,never()).delete(anyString());
+    assertThrows(ApiException.class,()->service.playback(asset,false,false,false));service.remove(asset);cleanVideos();assertEquals("DELETING",assetState(asset));verify(cloud,never()).delete(anyString());
   }
   @Test void referencedAssetCannotBeDeletedOrNonReadyAssetAttached(){
     String id=create(),asset=asset(id);assertThrows(ApiException.class,()->service.validateCourse(asset));for(int i=0;i<4;i++)step();
@@ -244,14 +351,14 @@ class VodIntegrationTest {
     assertEquals("READY",jdbc.queryForObject("SELECT state FROM gcw_vod_assets WHERE id=?",String.class,asset(id)));
   }
   @Test void deletedRecordingCanBeImportedAgain(){
-    String id=ready();service.remove(asset(id));cloudState=null;String next=create();assertNotEquals(id,next);
+    String id=ready();service.remove(asset(id));cleanVideos();cloudState=null;String next=create();assertNotEquals(id,next);
     assertEquals(2,jdbc.queryForObject("SELECT COUNT(*) FROM gcw_vod_assets",Integer.class));
     assertEquals(next,create());
   }
   @Test void activeTransferMustFinishBeforeDeletion(){
     String id=create();jdbc.update("UPDATE gcw_video_imports SET lease_token='active',lease_until=TIMESTAMPADD(SECOND,90,NOW(3)) WHERE id=?",id);
     service.action(id,"cancel",Maps.integer(service.task(id).get("version"),0));
-    assertThrows(ApiException.class,()->service.remove(asset(id)));verify(cloud,never()).delete(anyString());
+    assertDoesNotThrow(()->service.remove(asset(id)));assertEquals("DELETING",service.task(id).get("state"));verify(cloud,never()).delete(anyString());
   }
   @Test void modifiedLocalSourceIsNotUploaded()throws Exception{
     String id=create();step();step();Path source=root.resolve("staging/vod/test/"+id+".mp4");Files.write(source,new byte[]{1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0});step();
@@ -387,7 +494,7 @@ class VodIntegrationTest {
     receive(deletion("all","success").replace(cloudId,oldVideo));receive(notification("TranscodeComplete","success").replace(cloudId,oldVideo));
     assertEquals("CLOUD_DELETED",assetState(oldAsset));assertEquals("IMPORTING",assetState(newAsset));assertEquals("QUEUED",service.task(next).get("state"));
     clearInvocations(cloud);assertDoesNotThrow(()->service.remove(oldAsset));verifyNoInteractions(cloud);
-    assertEquals("DELETED",assetState(oldAsset));assertEquals("IMPORTING",assetState(newAsset));
+    cleanVideos();assertEquals("DELETED",assetState(oldAsset));assertEquals("IMPORTING",assetState(newAsset));
   }
   @Test void verificationResultCannotOverwriteConcurrentDeletion(){
     String id=ready(),a=asset(id);var original=cloud.info(cloudId,null);
