@@ -4,7 +4,7 @@
 // Selected explicitly before committing/building; WeChat package type does not override it.
 const CURRENT_ENV = 'test';
 const ENV_CONFIG = {
-  test: { origin: 'https://growth-club.940819.xyz' },
+  test: { origin: 'https://zgqzczh.com' },
   prod: { origin: 'https://zgqzczh.com' }
 };
 const selected = ENV_CONFIG[CURRENT_ENV];

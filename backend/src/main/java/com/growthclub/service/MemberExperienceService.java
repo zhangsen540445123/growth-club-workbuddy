@@ -54,7 +54,25 @@ public class MemberExperienceService {
   public Map<String,Object> courseStats(){member.requireActiveMember();return courseStats(continueLearning());}
   private Map<String,Object> courseStats(Map<String,Object> next){
     String uid=member.currentUserId();
-    var courses=jdbc.queryForList("SELECT c.id,c.title,c.month,c.year,c.sort_order AS sortOrder,(SELECT COUNT(*) FROM gcw_assignment_templates t WHERE t.course_id=c.id AND t.active=1) AS tasks,(SELECT COUNT(*) FROM gcw_posts p WHERE p.course_id=c.id AND p.kind='assignment' AND p.user_id=?) AS doneTasks,EXISTS(SELECT 1 FROM gcw_learning_progress l WHERE l.course_id=c.id AND l.user_id=?) AS learned,COALESCE(v.completed,0) AS videoCompleted,COALESCE(v.last_position,0) AS position FROM gcw_courses c LEFT JOIN gcw_course_views v ON v.course_id=c.id AND v.user_id=? WHERE c.published=1 AND c.deleted_at IS NULL ORDER BY c.sort_order,c.id",uid,uid,uid);
+    var courses=jdbc.queryForList("""
+      SELECT c.id,c.title,c.month,c.year,c.sort_order AS sortOrder,
+        (SELECT COUNT(*) FROM gcw_assignment_templates t WHERE t.course_id=c.id AND t.active=1) AS tasks,
+        COALESCE(w.assignmentCount,0) AS assignmentCount,
+        COALESCE(w.featuredAssignmentCount,0) AS featuredAssignmentCount,
+        COALESCE(w.doneTasks,0) AS doneTasks,
+        EXISTS(SELECT 1 FROM gcw_learning_progress l WHERE l.course_id=c.id AND l.user_id=?) AS learned,
+        COALESCE(v.completed,0) AS videoCompleted,COALESCE(v.last_position,0) AS position
+      FROM gcw_courses c
+      LEFT JOIN (
+        SELECT p.course_id,
+          SUM(CASE WHEN p.visibility='public' THEN 1 ELSE 0 END) AS assignmentCount,
+          SUM(CASE WHEN p.visibility='public' AND p.featured=1 THEN 1 ELSE 0 END) AS featuredAssignmentCount,
+          SUM(CASE WHEN p.user_id=? THEN 1 ELSE 0 END) AS doneTasks
+        FROM gcw_posts p WHERE p.kind='assignment' AND p.hidden=0 GROUP BY p.course_id
+      ) w ON w.course_id=c.id
+      LEFT JOIN gcw_course_views v ON v.course_id=c.id AND v.user_id=?
+      WHERE c.published=1 AND c.deleted_at IS NULL ORDER BY c.sort_order,c.id
+      """,uid,uid,uid);
     long learned=0,tasks=0,done=0;
     for(var c:courses){
       boolean manual=Maps.flag(c.get("learned")),video=Maps.flag(c.get("videoCompleted"));

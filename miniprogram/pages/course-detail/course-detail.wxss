@@ -1,5 +1,6 @@
 .lesson-description{margin:10px 0}.lesson-divider{border-top:1px solid var(--gcw-legacy-e5e9df, #e5e9df);margin:16px 0}.course-video{width:100%;border-radius:12px;background:var(--gcw-legacy-1b211e, #1b211e)}.playback-note{font-size:12px;margin-top:10px}
 .ui-button.learned-toggle{display:inline-block;margin:0;width:auto}
+.work-count{margin-left:4px;font-size:12px;font-weight:400;font-variant-numeric:tabular-nums}
 
 .course-video-frame{position:relative;display:inline-block;vertical-align:baseline;width:100%;border-radius:12px;background:var(--gcw-legacy-1b211e, #1b211e);overflow:hidden}
 .course-video{position:absolute;left:0;top:0}

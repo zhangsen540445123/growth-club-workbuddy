@@ -18,7 +18,7 @@
 </view>
 <view class="card hero">
 <view class="ui-h2">{{monthTitle}}</view>
-<text class="ui-small">{{monthDone}}/{{courses.length}} 项已学 · {{monthDoneTasks}}/{{monthTasks}} 个打卡</text>
+<text class="ui-small">{{monthDone}}/{{courses.length}} 项已学 · 我已提交 {{monthDoneTasks}} 份打卡</text>
 <view class="bar">
 <view class="bar-fill" style="width:{{monthProgress}}%">
 </view>

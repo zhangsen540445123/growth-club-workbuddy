@@ -39,7 +39,7 @@
 <button class="ui-button primary full" bindtap="submitAssignment">{{myPostId?'查看 / 编辑我的作业':'提交我的作业'}}</button>
 </view>
 <view class="tabs">
-<button wx:for="{{workTabs}}" wx:key="*this" class="ui-button {{workFilter===item?'active':''}}" data-tab="{{item}}" bindtap="changeWorkFilter">{{item}}</button>
+<button wx:for="{{workTabs}}" wx:key="*this" class="ui-button {{workFilter===item?'active':''}}" data-tab="{{item}}" bindtap="changeWorkFilter">{{item}}<text class="work-count">{{workCounts[item]||0}}</text></button>
 </view>
 <post-card id="work-post-{{item.id}}" wx:for="{{visiblePosts}}" wx:key="id" post="{{item}}" self-id="{{userId}}" display-name="{{displayName}}" courses="{{allCourses}}" liked="{{likedMap[item.id]}}" saved="{{savedMap[item.id]}}" draft="{{drafts['reply:'+item.id]||''}}" reset="{{replyReset[item.id]||0}}" bind:action="postAction" bind:replydraft="saveReplyDraft"/>
 <view wx:if="{{!visiblePosts.length}}" class="empty">暂无作业，按自己的节奏开始。</view>

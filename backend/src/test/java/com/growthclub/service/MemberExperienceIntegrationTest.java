@@ -87,6 +87,24 @@ class MemberExperienceIntegrationTest {
     assertTrue(((Number)stats.get("learned")).intValue()>=2);
     assertTrue(courses.stream().noneMatch(c->((Number)((Map<?,?>)c).get("id")).longValue()==draft));assertFalse(row.containsKey("percent"));
   }
+  @Test void assignmentCountsDoNotDependOnTemplatesOrIncludeHiddenAndOtherPrivateWork(){
+    long id=course("experience-no-templates",true),empty=course("experience-empty",true);
+    jdbc.update("UPDATE gcw_courses SET assignment='Write your thoughts' WHERE id=?",id);
+    jdbc.update("INSERT INTO gcw_posts(user_id,course_id,kind,body,visibility,featured,hidden) VALUES(?,?,'assignment','mine','public',0,0),(?,?,'assignment','partner','public',1,0),(?,?,'assignment','private partner','private',1,0),(?,?,'assignment','hidden partner','public',1,1),(?,?,'assignment','legacy private mine','private',0,0),(?,?,'assignment','hidden mine','public',0,1),(?,?,'post','not assignment','public',0,0)",USER,id,OTHER,id,OTHER,id,OTHER,id,USER,id,USER,id,USER,id);
+    var courses=(List<?>)service.courseStats().get("courses");
+    var row=(Map<?,?>)courses.stream().filter(c->((Number)((Map<?,?>)c).get("id")).longValue()==id).findFirst().orElseThrow();
+    assertEquals(0,((Number)row.get("tasks")).intValue());
+    assertEquals(2,((Number)row.get("assignmentCount")).intValue());
+    assertEquals(1,((Number)row.get("featuredAssignmentCount")).intValue());
+    assertEquals(2,((Number)row.get("doneTasks")).intValue());
+    var emptyRow=(Map<?,?>)courses.stream().filter(c->((Number)((Map<?,?>)c).get("id")).longValue()==empty).findFirst().orElseThrow();
+    for(String field:List.of("assignmentCount","featuredAssignmentCount","doneTasks"))assertEquals(0,((Number)emptyRow.get(field)).intValue());
+    jdbc.update("DELETE FROM gcw_posts WHERE course_id=? AND user_id=? AND body='mine'",id,USER);
+    courses=(List<?>)service.courseStats().get("courses");
+    row=(Map<?,?>)courses.stream().filter(c->((Number)((Map<?,?>)c).get("id")).longValue()==id).findFirst().orElseThrow();
+    assertEquals(1,((Number)row.get("assignmentCount")).intValue());
+    assertEquals(1,((Number)row.get("doneTasks")).intValue());
+  }
   @Test void pausedIdentityCannotReadOrWriteExperienceAndInvalidPositionsAreRejected(){
     assertThrows(ApiException.class,()->member.courseProgress(1,Double.NaN,false));assertThrows(ApiException.class,()->member.courseProgress(1,-1,false));
     jdbc.update("UPDATE gcw_profiles SET status='paused' WHERE user_id=?",USER);
