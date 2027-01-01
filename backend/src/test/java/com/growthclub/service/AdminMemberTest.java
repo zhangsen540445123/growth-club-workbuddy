@@ -18,6 +18,14 @@ class AdminMemberTest {
     SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(new AuthPrincipal("1","admin","admin","Admin"),null,List.of()));
   }
   @AfterEach void logout() { SecurityContextHolder.clearContext(); }
+  @Test @SuppressWarnings("unchecked") void importIdentifiesEachSkippedRecordByNamePhoneRowAndReason(){
+    var identity=mock(IdentityMapper.class);when(identity.lockIdentityChanges()).thenReturn(1);
+    when(identity.lockProfileContacts()).thenReturn(List.of(Map.of("userId","existing","contact","13800138000")));when(identity.lockInviteContacts()).thenReturn(List.of());
+    var service=new AdminService(mock(MemberMapper.class),identity,null,mock(MemberService.class),null,mock(AuditService.class),null,mock(JdbcTemplate.class),null);
+    var result=service.importMembers(List.of(Map.of("display_name","Invalid phone","contact","bad"),Map.of("display_name","Existing member","contact","13800138000")),2027);
+    var skipped=(List<Map<String,Object>>)result.get("skipped");assertEquals(2,skipped.size());assertEquals(1,skipped.get(0).get("row"));assertEquals("Invalid phone",skipped.get(0).get("display_name"));assertEquals(2,skipped.get(1).get("row"));assertEquals("Existing member",skipped.get(1).get("display_name"));assertEquals("13800138000",skipped.get(1).get("contact"));assertFalse(skipped.get(1).get("reason").toString().isBlank());
+    verify(identity,never()).insertInvite(anyMap());
+  }
 
   @Test void ignoresBothLegacyDateFieldConventions() {
     for (boolean camel : List.of(true,false)) {

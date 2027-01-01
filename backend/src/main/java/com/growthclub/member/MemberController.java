@@ -62,6 +62,7 @@ public class MemberController {
   @PostMapping("/posts/{id}/bookmark") public ApiResponse<Map<String,Object>> bookmark(@PathVariable long id) { return ApiResponse.success(member.toggleBookmark(id)); }
 
   public record ReviewRequest(String week, List<String> answers, String visibility, boolean draft) {}
+  @GetMapping("/reviews/template") public ApiResponse<List<String>> reviewTemplate() { return ApiResponse.success(member.reviewTemplate()); }
   @PostMapping("/reviews") public ApiResponse<Map<String,Object>> review(@RequestBody ReviewRequest r) { return ApiResponse.success(member.saveReview(r.week(), r.answers(), r.visibility(), r.draft())); }
   public record QuestionRequest(String body, String visibility) {}
   @PostMapping("/questions") public ApiResponse<Map<String,Object>> question(@RequestBody Map<String,Object> r) { return ApiResponse.success(qa.submit(r)); }

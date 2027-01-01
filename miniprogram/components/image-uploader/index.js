@@ -108,9 +108,9 @@ Component({behaviors:[require('../../behaviors/appearance')],
               quality: 70,
               success: function (compressed) { finish(compressed.tempFilePath); },
               fail: function () {
-                if (!that.data.deferred) return finish(path);
+                if (!that.data.deferred || file.size <= 2 * 1024 * 1024) return finish(path);
                 that.setData({ busy: false });
-                toast({ message: '图片压缩失败，请换一张 JPG/PNG' });
+                toast({ message: '当前微信无法压缩这张图片，请选择 2 MB 以内的 JPG/PNG' });
               }
             });
           } else {

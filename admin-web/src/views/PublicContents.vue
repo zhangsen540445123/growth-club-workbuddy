@@ -4,7 +4,8 @@
       <div class="public-tabs" role="tablist" aria-label="公开内容类型">
         <button v-for="t in types" :key="t.key" role="tab" :aria-selected="type===t.key" :class="{active:type===t.key}" @click="changeType(t.key)">{{t.label}}</button>
       </div>
-      <button class="primary" @click="create"><Plus :size="16"/> 新建{{type==='course'?'课程':'答疑'}}</button>
+      <button v-if="type==='qa'" class="primary" @click="create"><Plus :size="16"/> 新建答疑</button>
+      <router-link v-else to="/courses">课程与作业</router-link>
     </div>
     <form class="public-toolbar" @submit.prevent="load(1)"><input v-model="query" class="filter" type="search" placeholder="搜索标题" aria-label="搜索标题" maxlength="100"/><button :disabled="loading"><Search :size="16"/> 查询</button></form>
     <p v-if="error" role="alert" class="notice error">{{error}}</p>
@@ -49,8 +50,8 @@ import {ref,computed,onMounted,onBeforeUnmount,nextTick} from 'vue';
 import {onBeforeRouteLeave} from 'vue-router';
 import {Plus,Search,Pencil,Eye,CircleSlash,ChevronLeft,ChevronRight,X,ImagePlus,Trash2,ArrowUp,ArrowDown,Save,Send,RefreshCw} from '@lucide/vue';
 import api from '../api';
-const types=[{key:'course',label:'公开课程'},{key:'qa',label:'公开答疑'}];
-const type=ref('course'),query=ref(''),items=ref([]),total=ref(0),page=ref(1),hasMore=ref(false),loading=ref(false),busy=ref(false),error=ref(''),editorError=ref(''),form=ref(null),preview=ref(null),previewPublished=ref(false),imageUrls=ref({});
+const types=[{key:'qa',label:'公开答疑'},{key:'course',label:'历史课程图文'}];
+const type=ref('qa'),query=ref(''),items=ref([]),total=ref(0),page=ref(1),hasMore=ref(false),loading=ref(false),busy=ref(false),error=ref(''),editorError=ref(''),form=ref(null),preview=ref(null),previewPublished=ref(false),imageUrls=ref({});
 const editorStatus=ref('');
 const previewDoc=computed(()=>previewPublished.value?preview.value?.publishedSnapshot||{}:preview.value||{});
 let generation=0,blockKey=0,baseline='',active=true,lastFocus;

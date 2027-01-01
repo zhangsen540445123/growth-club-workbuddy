@@ -29,10 +29,14 @@ Component({behaviors:[require('../../behaviors/appearance')],
       }else if(mode==='answer'){
         const d=readDrafts()['answer:'+this.data.questionId]||{};
         this.setData({body:d.body||''});
-      }else if(mode==='review')this.initReview(w||monday());
+      }else if(mode==='review'){this.initReview(w||monday());this.loadTemplate();}
     }
   },
   methods:{
+    loadTemplate:function(){
+      const token=getToken(),turn=this.templateTurn=(this.templateTurn||0)+1;
+      return request('/member/reviews/template').then(items=>{if(turn===this.templateTurn&&token===getToken()&&this.data.show&&this.data.mode==='review'&&Array.isArray(items))this.setData({questions:items});}).catch(()=>{});
+    },
     noop:function(){},
     close:function(){if(!this.data.saving)this.triggerEvent('close');},
     history:function(){if(!this.data.saving)this.triggerEvent('history');},

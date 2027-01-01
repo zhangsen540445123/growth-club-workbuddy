@@ -26,7 +26,7 @@ Component({
     queryInput:function(e){this.setData({query:e.detail.value});},
     search:function(){return this.load(1);},
     more:function(){if(!this.data.loading&&this.data.hasMore)return this.load(this.data.page+1);},
-    open:function(e){wx.navigateTo({url:'/pages/public-detail/public-detail?id='+e.currentTarget.dataset.id});},
+    open:function(e){const d=e.currentTarget.dataset;wx.navigateTo({url:'/pages/public-detail/public-detail?'+(d.courseId?'courseId='+d.courseId:'id='+d.id)});},
     openList:function(e){wx.navigateTo({url:'/pages/public-list/public-list?type='+e.currentTarget.dataset.type});},
     imageError:function(e){const id=Number(e.currentTarget.dataset.id);this.setData({items:this.data.items.map(i=>Number(i.id)===id?Object.assign({},i,{coverUrl:''}):i),sections:this.data.sections.map(s=>Object.assign({},s,{items:s.items.map(i=>Number(i.id)===id?Object.assign({},i,{coverUrl:''}):i)}))});}
   }

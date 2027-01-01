@@ -30,6 +30,12 @@ class LocalStorageIdentityTest {
     when(files.insert(anyMap())).thenAnswer(i->{((Map<String,Object>)i.getArgument(0)).put("id",2L);return 1;});
   }
   @AfterEach void cleanup(){SecurityContextHolder.clearContext();}
+  @Test void desktopUploadPersistsNormalizedImageMetadata(){
+    when(files.lockActiveOwner("operator-member")).thenReturn("operator-member");
+    var result=storage.store("operator-member",new MockMultipartFile("file","键盘上的理想人生.png","application/octet-stream",UploadTypesTest.png()),"private");
+    assertEquals("image/png",result.get("contentType"));assertEquals("image",result.get("kind"));
+    verify(files).insert(argThat(row->"image/png".equals(row.get("contentType"))&&"image".equals(row.get("kind"))));
+  }
   @Test void serviceManagedCollectionStillChecksTheActualMemberActor(){
     when(files.lockActiveOwner("operator-member")).thenReturn("operator-member");
     storage.store("public-content",new MockMultipartFile("file","image.png","image/png",new byte[]{1}),"private");

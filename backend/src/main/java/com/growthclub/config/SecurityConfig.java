@@ -35,6 +35,7 @@ public class SecurityConfig {
         .requestMatchers("/auth/wechat/**", "/admin/auth/login").permitAll()
         .requestMatchers(HttpMethod.POST, "/vod/callback").permitAll()
         .requestMatchers(HttpMethod.GET, "/public/contents", "/public/contents/**").permitAll()
+        .requestMatchers(HttpMethod.GET, "/public/library", "/public/courses/**").permitAll()
         .requestMatchers(HttpMethod.GET, "/media/stream/*").permitAll()
         .requestMatchers(HttpMethod.HEAD, "/media/stream/*").permitAll()
         .requestMatchers(HttpMethod.GET, "/files/public/**").permitAll()

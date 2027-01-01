@@ -23,7 +23,7 @@ public class MembershipService {
   public void rollYear(String userId){
     int year=MembershipLabels.calendarYear();
     Map<String,Object> before=profiles.findProfileByUserId(userId);
-    if(before==null||!"active".equals(before.get("status"))||Maps.integer(before.get("memberYear"),0)==year)return;
+    if(before==null||!"member".equals(before.get("role"))||!"active".equals(before.get("status"))||Maps.integer(before.get("memberYear"),0)==year)return;
     if(profiles.rollMembershipYear(userId,year)>0)
       audit.log(userId,Maps.text(before.get("displayName")),"roll_member_year","gcw_profiles",userId,Maps.map("from",before.get("memberYear"),"to",year,"joined_year",before.get("joinedYear")));
   }

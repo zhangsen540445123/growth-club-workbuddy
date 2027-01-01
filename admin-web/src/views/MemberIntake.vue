@@ -30,7 +30,7 @@
     <template v-else-if="panel==='result'">
       <p>成功添加 <b>{{result.created}}</b> 位用户；跳过 {{result.skipped.length}} 条。</p>
       <div class="table-scroll" tabindex="0" role="region" aria-label="导入结果"><table><tr><th>会员编号</th><th>昵称</th><th>手机号</th><th>年度</th></tr><tr v-for="item in result.items" :key="item.id||item.member_no"><td>{{item.member_no}}</td><td>{{item.display_name}}</td><td>{{item.contact}}</td><td>{{item.member_year||batchYear}}</td></tr></table></div>
-      <p v-if="result.skipped.length" class="muted">跳过：<span v-for="(item,index) in result.skipped" :key="index">{{index?'；':''}}{{item.contact||'空'}}（{{item.reason}}）</span></p>
+      <p v-if="result.skipped.length" class="muted">跳过：<span v-for="(item,index) in result.skipped" :key="index">{{index?'；':''}}第 {{item.row||index+1}} 条 · {{item.display_name||'未填写姓名'}} · {{item.contact||'空手机号'}}（{{item.reason}}）</span></p>
       <div class="row" style="margin-top:16px"><button class="primary" @click="downloadImport">导出名册 CSV</button><button @click="copyImport">复制清单</button></div>
       <p class="muted">名单已导入，本人用登记的手机号完成微信授权登录即自动成为会员。</p>
     </template>
@@ -65,7 +65,7 @@ async function importCsv(){
   try{
     const members=parseMemberCsv(csv.value);if(!members.length)throw new Error('请先粘贴或选择 CSV 内容');if(members.length>200)throw new Error('一次最多导入 200 位会员');
     if(!confirm('将导入 '+members.length+' 位会员信息，确定继续吗？'))return;busy.value=true;
-    const r=await api.post('/admin/members/import',{members,year:batchYear.value});result.value={created:r.created||0,items:r.items||[],skipped:r.skipped||[]};panel.value='result';emit('refresh');
+    const r=await api.post('/admin/members/import',{members,year:batchYear.value});result.value={created:r.created||0,items:r.items||[],skipped:r.skipped||[]};csv.value='';panel.value='result';emit('refresh');
   }catch(e){error.value=e.message;}finally{busy.value=false;}
 }
 const importRows=computed(()=>[['会员编号','昵称','手机号','角色','年度'],...result.value.items.map(item=>[item.member_no,item.display_name,item.contact,roles[item.role]||item.role,item.member_year||batchYear.value])]);

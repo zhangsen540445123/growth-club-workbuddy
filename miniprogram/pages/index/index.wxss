@@ -1,5 +1,5 @@
 .more-posts{width:100%;margin-top:12px}
-.hero-arrow{position:absolute;right:4px;top:9px;width:22px;height:22px;opacity:.75;pointer-events:none}
+.ui-button.hero-arrow{position:absolute;right:0;top:0;width:44px;min-width:44px;height:44px;min-height:44px;padding:0;display:flex;align-items:center;justify-content:center;opacity:.75;background:transparent;border:0}
 
 .tabs{display:block;height:44px;padding:0;overflow:visible}.tabs-inner{display:flex;gap:16px;min-width:100%;white-space:nowrap;padding:0 2px}
 .notice>.ui-button{display:inline-block;vertical-align:baseline;padding:2px 6px}

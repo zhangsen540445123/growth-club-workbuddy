@@ -17,10 +17,10 @@ public interface IdentityMapper {
   @Select("SELECT id,contact,status,bound_user_id AS boundUserId FROM gcw_member_invites WHERE contact IS NOT NULL ORDER BY id FOR UPDATE")
   List<Map<String,Object>> lockInviteContacts();
 
-  @Update("UPDATE gcw_profiles SET member_year=#{year},updated_at=NOW(3) WHERE user_id=#{userId} AND status='active' AND (member_year IS NULL OR member_year<>#{year})")
+  @Update("UPDATE gcw_profiles SET member_year=#{year},updated_at=NOW(3) WHERE user_id=#{userId} AND role='member' AND status='active' AND (member_year IS NULL OR member_year<>#{year})")
   int rollMembershipYear(@Param("userId") String userId,@Param("year") int year);
 
-  @Update("UPDATE gcw_profiles SET member_year=#{year},updated_at=NOW(3) WHERE status='active' AND (member_year IS NULL OR member_year<>#{year})")
+  @Update("UPDATE gcw_profiles SET member_year=#{year},updated_at=NOW(3) WHERE role='member' AND status='active' AND (member_year IS NULL OR member_year<>#{year})")
   int rollAllMembershipYears(@Param("year") int year);
 
   @Update("UPDATE gcw_profiles SET custom_tag=#{tag},updated_at=NOW(3) WHERE user_id=#{userId} AND role IN ('admin','operator','assistant')")

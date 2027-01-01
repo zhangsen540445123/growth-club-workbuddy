@@ -21,13 +21,13 @@
 </view>
 </view>
 <button class="ui-button link" bindtap="goCourses">查看本月学习安排</button>
-<view class="hero-arrow">
+<button class="ui-button hero-arrow" bindtap="goCourses" aria-label="查看本月课程和作业">
 <ui-icon name="arrow" role="link"/>
+</button>
 </view>
-</view>
-<button class="ui-button card row announcement" bindtap="openNotifications">
+<button wx:if="{{notices.length&&notices[0].title}}" class="ui-button card row announcement" bindtap="openNotifications">
 <ui-icon name="bell" role="title"/>
-<text class="grow">{{notices[0].title||'暂无新通知'}}</text>
+<text class="grow">{{notices[0].title}}</text>
 <ui-icon name="arrow" role="title"/>
 </button>
 <view class="service-links">

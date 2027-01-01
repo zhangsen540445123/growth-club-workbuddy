@@ -3,14 +3,15 @@ const {playback}=require('../../services/media-playback');
 function videoTime(value){value=Math.max(0,Math.floor(Number(value)||0));return Math.floor(value/60)+':'+String(value%60).padStart(2,'0');}
 function videoSourceKey(course){const c=course||{},source=c.sourceType||'EXTERNAL';return JSON.stringify([Number(c.id)||0,source,source==='VOD'?c.vodAssetId||'':source==='UPLOAD'?c.mediaAssetId||'':c.url||c.videoUrl||'']);}
 Page({behaviors:[require('../../behaviors/appearance'),memberUi],
+  onShareAppMessage:function(e){const share=require('../../utils/native-share');return share.postEvent(e,this.data)||share.home();},
   data:{pageKey:'detail',id:0,course:{},assignmentText:'',done:false,myPostId:0,workFilter:'伙伴作业',workTabs:['伙伴作业','精选作业','我的作业'],visiblePosts:[],workCounts:{},videoShow:false,videoPosition:0,videoHeight:150,videoPlaying:false,videoMuted:false,videoFailed:false,videoControlsVisible:true,videoCurrentText:'0:00',videoDurationText:'0:00',videoSeekValue:0,videoMenu:'',videoRate:1,videoRates:[0.25,0.5,0.75,1,1.25,1.5,1.75,2],videoRateScroll:48},
   onLoad:function(q){const postId=Number(q.postId)||0;this.notificationPostId=postId;this.autoPlay=q.play==='1';this.setData({id:Number(q.id)||0,workFilter:postId?'我的作业':'伙伴作业'});},
   onShow:function(){const that=this,turn=this.videoShowTurn=(this.videoShowTurn||0)+1;this.videoPageHidden=false;return Promise.resolve(this.loadMember()).then(function(){if(turn===that.videoShowTurn&&!that.videoPageHidden&&that.data.videoShow)return that.refreshVideoAddress(false);});},
   applyState:function(st){
     const config=st.config||{},c=(config.courses||[]).find((c)=>Number(c.id)===this.data.id)||{},mine=(st.posts||[]).find((p)=>p.name==='我'&&Number(p.task)===this.data.id);
-    const templates=(config.templatesByCourse||{})[String(c.id)]||[],assignment=[c.assignment||c.requirement||''].concat(templates.map(function(t){return (t.title||'')+(t.prompt?'：'+t.prompt:'');})).filter(Boolean).join(' ');
+    const templates=(config.templatesByCourse||{})[String(c.id)]||[],extra=templates.map(function(t){return (t.title||'')+(t.prompt?'：'+t.prompt:'');}).filter(Boolean).join('\n\n'),assignment=[c.assignment||c.requirement||'',extra].filter(Boolean).join('\n\n');
     if(videoSourceKey(this.data.course)!==videoSourceKey(c))this.closeVideo();
-    this.setData({course:c,assignmentText:assignment||'记录本节课的真实思考与行动。',done:!!this.data.doneMap[c.id],myPostId:mine?mine.id:0});
+    this.setData({course:c,assignmentExtra:extra,assignmentText:assignment||'记录本节课的真实思考与行动。',done:!!this.data.doneMap[c.id],myPostId:mine?mine.id:0});
     if((!c.id||c.hasVideo===false||c.sourceType==='NONE'||c.sourceType==='VOD'&&c.videoAvailable===false)&&(this.data.videoShow||this.videoOpening))this.closeVideo();
     this.updatePosts();if(c.id&&this.autoPlay){this.autoPlay=false;this.playVideo();}
   },
@@ -103,6 +104,7 @@ Page({behaviors:[require('../../behaviors/appearance'),memberUi],
   onHide:function(){this.videoPageHidden=true;this.videoShowTurn=(this.videoShowTurn||0)+1;this.videoGeneration=(this.videoGeneration||0)+1;this.videoOpening=false;this.videoRenewing=null;clearTimeout(this.videoControlsTimer);clearTimeout(this.videoRenewTimer);if(this.data.videoShow){wx.createVideoContext('course-video',this).pause();if(!this.videoCompleted)this.reportVideo(false);}},
   onUnload:function(){this.videoPageHidden=true;this.videoShowTurn=(this.videoShowTurn||0)+1;this.closeVideo();},
   toggleDone:function(){const that=this;request('/member/courses/mark',{method:'POST',data:{courseId:this.data.id,completed:!this.data.done}}).then(function(r){that.showReward(r);that.refresh();}).catch(toast);},
+  openAttachment:function(e){if(this.attachmentBusy)return;const file=(this.data.course.attachments||[]).find(f=>String(f.id)===String(e.currentTarget.dataset.id));this.attachmentBusy=true;return require('../../services/course-attachments').open(this.data.id,file,false).catch(toast).finally(()=>{this.attachmentBusy=false;});},
   submitAssignment:function(){this.setData({uiPanel:'assignment',uiCourseId:this.data.id});},
   uiDone:function(e){const r=e.detail||{};this.setData({uiPanel:'',workFilter:'我的作业'});this.showReward(r);return this.refresh({afterSubmission:!!r.celebrate});},
   noop:function(){}

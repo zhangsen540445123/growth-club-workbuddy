@@ -2,4 +2,12 @@
   <view wx:if="{{loading}}" class="empty">正在加载…</view>
   <view wx:if="{{error}}" class="empty public-error" role="alert"><text>{{error}}</text><button class="ui-button link" bindtap="load">重新加载</button></view>
   <view wx:if="{{item}}"><view class="ui-small">{{item.type==='course'?'公开课程':'公开答疑'}}</view><view class="ui-h2 public-title">{{item.title}}</view><view class="ui-p muted prose">{{item.summary}}</view><image wx:if="{{item.coverUrl}}" class="body-image" src="{{item.coverUrl}}" mode="widthFix" binderror="imageError"/><block wx:for="{{item.blocks}}" wx:key="index"><view wx:if="{{item.type==='text'}}" class="ui-p prose">{{item.text}}</view><view wx:else class="image-block"><image src="{{item.url}}" mode="widthFix" class="body-image" binderror="imageError"/><view wx:if="{{item.caption}}" class="ui-small prose">{{item.caption}}</view></view></block><view wx:if="{{imageFailed}}" class="ui-small">图片暂不可用，请下拉刷新重试。</view></view>
+  <block wx:if="{{item.courseId}}">
+    <button wx:if="{{item.hasVideo&&!videoUrl}}" class="ui-button primary full" bindtap="playVideo">观看课程</button>
+    <video wx:if="{{videoUrl}}" id="public-course-video" class="public-course-video" src="{{videoUrl}}" controls="{{true}}" autoplay="{{true}}" binderror="videoError" bindtimeupdate="videoProgress" bindloadedmetadata="videoMetadata"/>
+    <view wx:if="{{item.assignmentHtml||item.assignment||item.attachments.length}}" class="ui-h3">课后作业</view>
+    <rich-text wx:if="{{item.assignmentHtml}}" class="ui-p" nodes="{{item.assignmentHtml}}"/>
+    <view wx:else class="ui-p prose">{{item.assignment}}</view>
+    <button wx:for="{{item.attachments}}" wx:key="id" class="ui-button menuitem" data-id="{{item.id}}" bindtap="openAttachment"><ui-icon name="clip"/><text class="grow">{{item.name}}</text><ui-icon name="arrow"/></button>
+  </block>
 </view>

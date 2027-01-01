@@ -186,6 +186,14 @@ public class VodService {
   }
   public Map<String,Object> playback(String assetId,boolean admin,boolean canDownload,boolean downloadPurpose){
     if(admin)member.requirePermission("manage_courses");else member.requireActiveMember();
+    return playbackDescriptor(assetId,admin,canDownload,downloadPurpose);
+  }
+  public Map<String,Object> publicCoursePlayback(long courseId){
+    var rows=jdbc.queryForList("SELECT vod_asset_id FROM gcw_courses WHERE id=? AND published=1 AND public_access=1 AND deleted_at IS NULL AND source_type='VOD'",courseId);
+    if(rows.isEmpty())throw ApiException.notFound("course_unpublished","课程未公开或已下架。");
+    return playbackDescriptor(Maps.text(rows.getFirst().get("vod_asset_id")),false,false,false);
+  }
+  private Map<String,Object> playbackDescriptor(String assetId,boolean admin,boolean canDownload,boolean downloadPurpose){
     if(downloadPurpose&&!canDownload&&!admin)throw ApiException.forbidden("vod_download_disabled","该课程未开放视频下载。");
     var a=asset(assetId,false);VodAvailability.requireAvailable(a);
     String videoId=Maps.text(a.get("video_id"));var info=cloud.info(videoId,null);

@@ -35,7 +35,9 @@
 <view class="lesson-divider">
 </view>
 <view class="ui-h3">课后作业</view>
-<view class="ui-p">{{assignmentText}}</view>
+<block wx:if="{{course.assignmentHtml}}"><rich-text class="ui-p" nodes="{{course.assignmentHtml}}"/><view wx:if="{{assignmentExtra}}" class="ui-p preserve-lines">{{assignmentExtra}}</view></block>
+<view wx:else class="ui-p preserve-lines">{{assignmentText}}</view>
+<button wx:for="{{course.attachments}}" wx:key="id" class="ui-button menuitem" data-id="{{item.id}}" bindtap="openAttachment"><ui-icon name="clip"/><text class="grow">{{item.name}}</text><ui-icon name="arrow"/></button>
 <button class="ui-button primary full" bindtap="submitAssignment">{{myPostId?'查看 / 编辑我的作业':'提交我的作业'}}</button>
 </view>
 <view class="tabs">

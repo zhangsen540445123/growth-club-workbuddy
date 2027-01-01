@@ -133,8 +133,17 @@ test('unloading clears article metadata and invalid public responses do not enab
   h.page.shareArticle={id:'42',title:'old'};h.page.onUnload();assert.equal(h.page.shareArticle,null);
 });
 
-test('private detail, profile, video and verification pages remain outside native sharing',()=>{
-  for(const name of ['course-detail','qa-detail','profile','video','member-verify']){
+test('private QA, profile, video and verification pages remain outside native sharing',()=>{
+  for(const name of ['qa-detail','profile','video','member-verify']){
     assert.doesNotMatch(source('pages/'+name+'/'+name+'.js'),/onShareAppMessage|onShareTimeline|native-share/);
   }
+});
+test('course pages share only an explicitly selected visible post, never course details',()=>{
+  const share=sharing(),data={uiPost:{id:5,private:false},state:{posts:[{id:6,private:true},{id:7,hidden:true}]}};
+  const event=id=>({from:'button',target:{dataset:{postId:id}}});
+  assert.equal(share.postEvent(event(5),data).path,'/pages/index/index?post=5');
+  for(const id of [6,7,8,'5&token=secret'])assert.equal(share.postEvent(event(id),data),null);
+  assert.equal(share.postEvent({from:'menu'},data),null);
+  assert.match(source('pages/course-detail/course-detail.js'),/onShareAppMessage/);
+  assert.doesNotMatch(source('pages/course-detail/course-detail.js'),/onShareTimeline/);
 });

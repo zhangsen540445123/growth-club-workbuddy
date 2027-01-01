@@ -23,4 +23,11 @@ function enable(timeline){
   if(typeof wx.showShareMenu==='function')wx.showShareMenu({menus:timeline?['shareAppMessage','shareTimeline']:['shareAppMessage']});
 }
 function disable(){if(typeof wx.hideShareMenu==='function')wx.hideShareMenu({menus:['shareAppMessage','shareTimeline']});}
-module.exports={home,list,listTimeline,article,detail,detailTimeline,enable,disable};
+function postEvent(event,data){
+  const id=event&&event.from==='button'&&contentId((event.target&&event.target.dataset||{}).postId);
+  if(!id)return null;
+  const st=data||{},post=[st.uiPost].concat((st.state||{}).posts||[]).find(p=>p&&String(p.id)===id&&!p.private&&!p.hidden);
+  return post?{title:BRAND+' · 伙伴动态',path:HOME+'?post='+id,imageUrl:COVER}:null;
+}
+function publicCourse(item){const c=article(item);return c?{title:c.title,path:'/pages/public-detail/public-detail?courseId='+c.id,imageUrl:COVER}:home();}
+module.exports={publicCourse,postEvent,home,list,listTimeline,article,detail,detailTimeline,enable,disable};

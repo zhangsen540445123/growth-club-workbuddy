@@ -16,7 +16,7 @@ Component({behaviors:[require('../../behaviors/appearance')],
   observers:{'show,mode,post,state':function(show,mode,post,state){
     if(!show){this.opened=false;this.generation=(this.generation||0)+1;return;}
     const p=post||{},reset=!this.opened||this.postId!==p.id||this.openMode!==mode;this.opened=true;this.postId=p.id;this.openMode=mode;
-    const data={items:moreItems(p,state),hint:p.private?'私人记录仅自己可见，不提供分享和外链。':p.name==='我'?'这是你自己的记录，可二次编辑或删除。对外分享请生成图片。':'对外分享请用图片；链接只有成长会内部成员能打开。'};
+    const data={items:moreItems(p,state),hint:p.private?'私人记录，仅自己可见':'成长会伙伴动态'};
     if(reset)Object.assign(data,{screen:mode,title:mode==='share'?'分享':'更多',saving:false,imagePath:''});
     this.setData(data);
   }},

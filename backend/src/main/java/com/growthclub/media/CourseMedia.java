@@ -94,11 +94,24 @@ public class CourseMedia {
     if(resolved.externalUrl()!=null)return descriptor(resolved.externalUrl(),null,Maps.text(course.get("source_type")));
     return grant(asset(resolved.assetId()),courseId,download);
   }
+  public Map<String,Object> publicPlayback(long courseId){
+    uploads.available();
+    var rows=jdbc.queryForList("SELECT source_type,video_url,media_asset_id,vod_asset_id FROM gcw_courses WHERE id=? AND published=1 AND public_access=1 AND deleted_at IS NULL",courseId);
+    if(rows.isEmpty())throw ApiException.notFound("course_unpublished","课程未公开或已下架。");var c=rows.getFirst();
+    if(!hasVideo(Maps.camelMap(c)))throw ApiException.notFound("course_video_not_configured","课程视频待补充。");
+    if("VOD".equals(c.get("source_type")))return vod.publicCoursePlayback(courseId);
+    var resolved=resolve(Maps.text(c.get("source_type")),Maps.text(c.get("video_url")),Maps.text(c.get("media_asset_id")),true);
+    if(resolved.externalUrl()!=null)return descriptor(resolved.externalUrl(),null,"EXTERNAL");
+    return grant(asset(resolved.assetId()),courseId,false,true);
+  }
   private Map<String,Object> grant(Map<String,Object> asset,Long courseId,boolean download){
+    return grant(asset,courseId,download,false);
+  }
+  private Map<String,Object> grant(Map<String,Object> asset,Long courseId,boolean download,boolean publicCourse){
     var provider=locations.get(Maps.text(asset.get("storage_location_id")));
     if(!provider.readable(Maps.text(asset.get("object_key"))))throw ApiException.notFound("media_missing","视频文件暂不可用，请联系管理员。");
-    byte[] value=new byte[32];random.nextBytes(value);String token=Base64.getUrlEncoder().withoutPadding().encodeToString(value);var actor=SecurityUtils.current();
-    jdbc.update("INSERT INTO gcw_media_grants(token_hash,asset_id,course_id,actor_id,actor_type,purpose,expires_at) VALUES(?,?,?,?,?,?,TIMESTAMPADD(SECOND,?,NOW(3)))",MediaDigests.text(token),asset.get("id"),courseId,actor.id(),actor.userType(),download?"download":"play",props.getGrantSeconds());
+    byte[] value=new byte[32];random.nextBytes(value);String token=Base64.getUrlEncoder().withoutPadding().encodeToString(value);var actor=publicCourse?null:SecurityUtils.current();
+    jdbc.update("INSERT INTO gcw_media_grants(token_hash,asset_id,course_id,actor_id,actor_type,purpose,expires_at) VALUES(?,?,?,?,?,?,TIMESTAMPADD(SECOND,?,NOW(3)))",MediaDigests.text(token),asset.get("id"),courseId,publicCourse?"public-course":actor.id(),publicCourse?"guest":actor.userType(),download?"download":"play",props.getGrantSeconds());
     String expiry=MediaUploads.grantExpiry(jdbc,MediaDigests.text(token));
     return descriptor("/api/media/stream/"+token,expiry,"UPLOAD");
   }
@@ -108,10 +121,13 @@ public class CourseMedia {
     uploads.available();
     var grants=jdbc.queryForList("SELECT * FROM gcw_media_grants WHERE token_hash=? AND expires_at>NOW(3)",MediaDigests.text(token));
     if(grants.isEmpty())throw ApiException.unauthorized("media_grant_invalid","播放地址无效或已过期，请重新打开视频。");var grant=grants.getFirst();
-    AuthPrincipal actor=identities.resolve(new AuthPrincipal(Maps.text(grant.get("actor_id")),Maps.text(grant.get("actor_type")),"member",""));
-    if(actor==null)throw ApiException.forbidden("media_access_revoked","账号已停用或无权访问视频。");
+    boolean publicCourse="guest".equals(grant.get("actor_type"))&&"public-course".equals(grant.get("actor_id"));
+    AuthPrincipal actor=publicCourse?null:identities.resolve(new AuthPrincipal(Maps.text(grant.get("actor_id")),Maps.text(grant.get("actor_type")),"member",""));
+    if(!publicCourse&&actor==null)throw ApiException.forbidden("media_access_revoked","账号已停用或无权访问视频。");
     var asset=asset(Maps.text(grant.get("asset_id")));
-    if("qa".equals(grant.get("business_type"))){qaMedia.validate(grant,actor);}
+    if(publicCourse){
+      if(grant.get("course_id")==null||jdbc.queryForObject("SELECT COUNT(*) FROM gcw_courses WHERE id=? AND published=1 AND public_access=1 AND deleted_at IS NULL AND source_type='UPLOAD' AND media_asset_id=?",Integer.class,grant.get("course_id"),asset.get("id"))!=1)throw ApiException.forbidden("media_access_revoked","课程已取消公开或视频已更换。");
+    }else if("qa".equals(grant.get("business_type"))){qaMedia.validate(grant,actor);}
     else if(grant.get("course_id")!=null){
       if(!actor.isMemberAccount()||jdbc.queryForObject("SELECT COUNT(*) FROM gcw_courses WHERE id=? AND published=1 AND deleted_at IS NULL AND source_type='UPLOAD' AND media_asset_id=?",Integer.class,grant.get("course_id"),asset.get("id"))!=1)throw ApiException.forbidden("media_access_revoked","课程已下架、删除或视频已更换。");
     }else if(!canEdit(asset,actor))throw ApiException.forbidden("media_access_revoked","当前账号无权预览此视频。");

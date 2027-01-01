@@ -31,13 +31,15 @@ public class LocalStorageService implements StorageService {
 
   @Override public Map<String,Object> store(String ownerUserId, MultipartFile file, String visibility) {
     if (file == null || file.isEmpty()) throw ApiException.badRequest("invalid_input", "请选择要上传的文件。");
-    String ct = Optional.ofNullable(file.getContentType()).orElse("");
+    String ct = Optional.ofNullable(file.getContentType()).orElse("").split(";",2)[0].trim().toLowerCase(Locale.ROOT);
+    boolean attachment=file instanceof CourseAttachmentFile;
+    if(!attachment&&!ct.startsWith("video/")&&!Set.of("image/jpeg","image/png","image/webp","image/gif").contains(ct))ct=UploadTypes.image(file);
     boolean video = ct.startsWith("video/");
-    String kind = video ? "video" : "image";
+    String kind = video ? "video" : ct.startsWith("image/") ? "image" : "document";
     Set<String> allowed = video ? Set.of("video/mp4", "video/webm", "video/quicktime") : Set.of("image/jpeg", "image/png", "image/webp", "image/gif");
-    if (!allowed.contains(ct)) throw ApiException.badRequest("invalid_input", video ? "仅支持 MP4/WebM/MOV 视频。" : "仅支持 JPG/PNG/WebP/GIF 图片。");
-    long limit = video ? props.storage().maxVideoBytes() : file instanceof com.growthclub.appearance.AppearanceImageFile ? com.growthclub.appearance.ThemeImages.MAX_IMAGE : props.storage().maxImageBytes();
-    if (file.getSize() > limit) throw ApiException.badRequest("invalid_input", "上传文件超出大小限制。");
+    if (!attachment&&!allowed.contains(ct)) throw ApiException.badRequest("invalid_input", video ? "仅支持 MP4/WebM/MOV 视频。" : "仅支持 JPG/PNG/WebP/GIF 图片。");
+    long limit = attachment ? 20L*1024*1024 : video ? props.storage().maxVideoBytes() : file instanceof com.growthclub.appearance.AppearanceImageFile ? com.growthclub.appearance.ThemeImages.MAX_IMAGE : props.storage().maxImageBytes();
+    if (file.getSize() > limit) throw ApiException.badRequest("file_too_large", "上传文件超出大小限制，请压缩后重试。");
     String original = Optional.ofNullable(file.getOriginalFilename()).orElse(kind).replaceAll("[^A-Za-z0-9._-]", "_");
     if (original.length() > 120) original = original.substring(original.length() - 120);
     String key = UUID.randomUUID().toString().replace("-", "");
@@ -55,7 +57,7 @@ public class LocalStorageService implements StorageService {
         int n;
         while ((n = in.read(buffer)) != -1) {
           size += n;
-          if (size > limit) throw ApiException.badRequest("invalid_input", "上传文件超出大小限制。");
+          if (size > limit) throw ApiException.badRequest("file_too_large", "上传文件超出大小限制，请压缩后重试。");
           digest.update(buffer, 0, n);
           out.write(buffer, 0, n);
         }

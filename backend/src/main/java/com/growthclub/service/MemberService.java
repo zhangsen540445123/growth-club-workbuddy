@@ -20,6 +20,7 @@ public class MemberService {
   private final FileMapper fileMapper;
   private final WeChatClient wechatClient;
   private final JsonSupport json;
+  @org.springframework.beans.factory.annotation.Autowired private com.growthclub.publiccontent.CourseMaterials courseMaterials;
   @org.springframework.beans.factory.annotation.Autowired private com.growthclub.badges.BadgeThemeService badgeThemes;
   @org.springframework.beans.factory.annotation.Autowired private org.springframework.jdbc.core.JdbcTemplate qaJdbc;
 
@@ -149,6 +150,7 @@ public class MemberService {
     };
   }
 
+  public List<String> reviewTemplate() { requireActiveMember(); return mapper.listReviewQuestions(); }
   private Map<String,Object> myConfig(String uid,int year,int month) {
     Map<String,Object> out=new LinkedHashMap<>(); Map<String,Object> y=mapper.findYear(year); Map<String,Object> m=mapper.findMonthTheme(year,month);
     out.put("currentYear",year); out.put("currentMonth",month);
@@ -156,7 +158,7 @@ public class MemberService {
     out.put("monthTitle",m==null||!Maps.flag(m.get("published"))?"本月学习主题待发布":Maps.text(m.get("title")));
     out.put("monthEyebrow","学习主题"); out.put("monthDescription",m==null?"":Maps.text(m.get("description")));
     List<Map<String,Object>> courses=new ArrayList<>();
-    for (Map<String,Object> c: mapper.listPublishedCourses()) { Map<String,Object> x=Maps.camelMap(c); x.put("url","UPLOAD".equals(x.get("sourceType"))?"":x.get("videoUrl")); x.put("hasVideo",com.growthclub.media.CourseMedia.hasVideo(x));x.put("videoAvailable",com.growthclub.media.CourseMedia.hasVideo(x)&&Maps.flag(x.get("videoAvailable"))); courses.add(x); }
+    for (Map<String,Object> c: mapper.listPublishedCourses()) { Map<String,Object> x=Maps.camelMap(c); x.put("url","UPLOAD".equals(x.get("sourceType"))?"":x.get("videoUrl")); x.put("hasVideo",com.growthclub.media.CourseMedia.hasVideo(x));x.put("videoAvailable",com.growthclub.media.CourseMedia.hasVideo(x)&&Maps.flag(x.get("videoAvailable"))); if(courseMaterials!=null)courseMaterials.decorate(x);courses.add(x); }
     out.put("courses",courses);
     Map<String,Object> months=new LinkedHashMap<>();
     for (Map<String,Object> t: mapper.listMonthThemes(year)) if (Maps.flag(t.get("published"))) months.put(String.valueOf(t.get("month")),t.get("title"));
