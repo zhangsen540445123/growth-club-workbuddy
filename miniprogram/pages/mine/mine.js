@@ -4,6 +4,7 @@ const {mediaUrl}=require('../../utils/page');
 const {membership}=require('../../utils/membership');
 const {getToken}=require('../../services/request');
 const {loadArchiveImage,invalidateArchiveImage}=require('../../services/archive-image');
+const {openGoalsMiniProgram}=require('../../utils/goal-mini-program');
 Page({behaviors:[require('../../behaviors/appearance'),memberUi],
   data:{pageKey:'mine',profile:{},avatarUrl:'',roleLabel:'会员',myTab:'动态',myTabs:['动态','成就','档案'],myFilter:'我的动态',myFilters:['我的动态','我的作业','我的收藏'],stats:[],achievements:[],visiblePosts:[],archives:[{key:'letter',icon:'mail',name:'五年后的信'},{key:'goals',icon:'grid',name:'年度目标九宫格'},{key:'history',icon:'book',name:'我的周复盘'}]},
   onShow:function(){share.enable(false);const tb=this.getTabBar&&this.getTabBar();if(tb)tb.setData({selected:'mine'});this.loadMember();},
@@ -29,6 +30,6 @@ Page({behaviors:[require('../../behaviors/appearance'),memberUi],
   changeTab:function(e){this.setData({myTab:e.currentTarget.dataset.tab});},
   changeFilter:function(e){this.setData({myFilter:e.currentTarget.dataset.filter});this.updatePosts();},
   openProfile:function(){this.openPanel('profile');},
-  openArchive:function(e){this.openPanel(e.currentTarget.dataset.key);},
+  openArchive:function(e){const key=e.currentTarget.dataset.key;if(key==='goals'&&this.data.bound)return openGoalsMiniProgram();return this.openPanel(key);},
   openAchievement:function(e){this.openPanel(e.currentTarget.dataset.key);}
 });
