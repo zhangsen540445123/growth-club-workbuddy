@@ -119,6 +119,44 @@ function browser(list){
   const page={...definition.methods,data:{...definition.data,mode:'course'},active:true,setData(p){Object.assign(this.data,p);}};
   return {page,definition};
 }
+function publicClient(request){
+  const module={exports:{}};
+  vm.runInNewContext(source('services/public-content.js'),{module,require:name=>name==='./request'?{request}:{currentBaseUrl:()=> 'https://example.test/api'}});
+  return module.exports;
+}
+test('public lists show empty content instead of login errors without sending credentials',async()=>{
+  for(const failure of [{status:401},{status:403},{code:401},{code:403},{code:'login_required'},{code:'forbidden'}]){
+    const client=publicClient(async(url,options)=>{
+      assert.equal(url,'/public/library');assert.equal(options.header.Authorization,'');
+      throw Object.assign(new Error('请先登录后再操作。'),failure);
+    });
+    for(const mode of ['home','course','qa','all']){
+      const h=browser(client.list);h.page.data.mode=mode;await h.page.reload();
+      assert.equal(h.page.data.error,'');assert.equal(h.page.data.loading,false);assert.equal(h.page.data.items.length,0);
+      if(mode==='home'){assert.equal(h.page.data.sections.length,2);assert.equal(h.page.data.sections.every(s=>s.items.length===0),true);}
+      else{assert.equal(h.page.data.total,0);assert.equal(h.page.data.hasMore,false);}
+    }
+  }
+});
+test('unavailable public courses do not hide available QAs on the home page',async()=>{
+  const client=publicClient(async(url,options)=>{
+    if(options.data.type==='course')throw Object.assign(new Error('请先登录后再操作。'),{status:401});
+    return {items:[{id:9,title:'Public QA',type:'qa'}],page:1,total:1,hasMore:false};
+  });
+  const h=browser(client.list);h.page.data.mode='home';await h.page.reload();
+  assert.equal(h.page.data.error,'');assert.equal(h.page.data.sections[0].items.length,0);assert.equal(h.page.data.sections[1].items[0].id,9);
+});
+test('public lists retain network and server errors for retry instead of reporting empty content',async()=>{
+  for(const failure of [{code:'network'},{status:500}]){
+    const error=Object.assign(new Error('暂时无法加载'),failure),client=publicClient(async()=>{throw error;});
+    await assert.rejects(client.list({type:'course'}),e=>e===error);
+    const h=browser(client.list);await h.page.reload();assert.equal(h.page.data.error,'暂时无法加载');assert.equal(h.page.data.loading,false);
+  }
+});
+test('public detail authorization errors are not converted into successful empty records',async()=>{
+  const error=Object.assign(new Error('请先登录后再操作。'),{status:401});
+  await assert.rejects(publicClient(async()=>{throw error;}).detail(9),e=>e===error);
+});
 test('home requests three independent public courses and QAs without member data',async()=>{
   const calls=[],h=browser(async o=>{calls.push(o);return {items:[{id:o.type,title:'Public'}]};});h.page.data.mode='home';await h.page.reload();
   assert.deepEqual(calls.map(c=>c.type),['course','qa']);assert.equal(calls.every(c=>c.size===3),true);assert.equal(h.page.data.sections.length,2);
