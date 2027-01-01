@@ -8,4 +8,5 @@ function fixture(fail=false){
 }
 test('successful partial or skipped import clears pasted CSV and retains identified skipped rows',async()=>{const h=fixture();await h.run();assert.equal(h.csv.value,'');assert.equal(h.panel.value,'result');assert.equal(h.result.value.skipped[0].display_name,'A');assert.match(source,/item\.row/);assert.match(source,/item\.reason/);});
 test('failed import retains pasted data for retry',async()=>{const h=fixture(true);await h.run();assert.equal(h.csv.value,'A,13800138000');assert.equal(h.error.value,'Import failed');assert.equal(h.busy.value,false);});
+test('all-skipped results do not claim the roster was imported',()=>{assert.match(source,/<p v-if="result\.created>0"/);assert.match(source,/<p v-else class="muted">本次未添加用户/);assert.doesNotMatch(source,/名单已导入/);});
 test('staff remain in the roster independently of selected member year',()=>{const source=fs.readFileSync(require.resolve('../../admin-web/src/views/Members.vue'),'utf8');assert.match(source,/item\.role!=='member'\|\|Number\(item\.memberYear\)/);});

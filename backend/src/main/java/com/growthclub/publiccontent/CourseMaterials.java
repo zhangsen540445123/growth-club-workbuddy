@@ -47,8 +47,9 @@ public class CourseMaterials {
     if(type!=null&&!type.isBlank()&&!Set.of("course","qa").contains(type))throw ApiException.badRequest("invalid_input","内容类型无效。");
     if(q!=null&&q.length()>100)throw ApiException.badRequest("invalid_input","搜索词过长。");
     page=Math.min(Math.max(page,1),100000);size=Math.min(Math.max(size,1),50);
-    String courses="SELECT id,id AS courseId,'course' AS type,title,description AS summary,sort_order AS rank_order,NULL AS coverImageId FROM gcw_courses WHERE published=1 AND public_access=1 AND deleted_at IS NULL";
-    String qa="SELECT id,NULL AS courseId,'qa' AS type,published_title AS title,published_summary AS summary,published_sort AS rank_order,JSON_EXTRACT(published,'$.coverImageId') AS coverImageId FROM gcw_public_contents WHERE type='qa' AND published IS NOT NULL";
+    // Historical course and article tables can use different utf8mb4 collations.
+    String courses="SELECT id,id AS courseId,'course' AS type,title COLLATE utf8mb4_unicode_ci AS title,description COLLATE utf8mb4_unicode_ci AS summary,sort_order AS rank_order,NULL AS coverImageId FROM gcw_courses WHERE published=1 AND public_access=1 AND deleted_at IS NULL";
+    String qa="SELECT id,NULL AS courseId,'qa' AS type,published_title COLLATE utf8mb4_unicode_ci AS title,published_summary COLLATE utf8mb4_unicode_ci AS summary,published_sort AS rank_order,JSON_EXTRACT(published,'$.coverImageId') AS coverImageId FROM gcw_public_contents WHERE type='qa' AND published IS NOT NULL";
     String source="course".equals(type)?courses:"qa".equals(type)?qa:courses+" UNION ALL "+qa;
     String query=" FROM ("+source+") catalog WHERE (?='' OR title LIKE CONCAT('%',?,'%') OR summary LIKE CONCAT('%',?,'%'))";String term=q==null?"":q;
     long count=db.queryForObject("SELECT COUNT(*)"+query,Long.class,term,term,term);

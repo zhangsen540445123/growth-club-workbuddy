@@ -32,7 +32,8 @@
       <div class="table-scroll" tabindex="0" role="region" aria-label="导入结果"><table><tr><th>会员编号</th><th>昵称</th><th>手机号</th><th>年度</th></tr><tr v-for="item in result.items" :key="item.id||item.member_no"><td>{{item.member_no}}</td><td>{{item.display_name}}</td><td>{{item.contact}}</td><td>{{item.member_year||batchYear}}</td></tr></table></div>
       <p v-if="result.skipped.length" class="muted">跳过：<span v-for="(item,index) in result.skipped" :key="index">{{index?'；':''}}第 {{item.row||index+1}} 条 · {{item.display_name||'未填写姓名'}} · {{item.contact||'空手机号'}}（{{item.reason}}）</span></p>
       <div class="row" style="margin-top:16px"><button class="primary" @click="downloadImport">导出名册 CSV</button><button @click="copyImport">复制清单</button></div>
-      <p class="muted">名单已导入，本人用登记的手机号完成微信授权登录即自动成为会员。</p>
+      <p v-if="result.created>0" class="muted">已添加的用户用登记的手机号完成微信授权登录即自动成为会员。</p>
+      <p v-else class="muted">本次未添加用户，请查看上方跳过原因并核对名单。</p>
     </template>
     <template v-else><textarea readonly rows="12" :value="importText" @focus="$event.target.select()"></textarea></template>
     <p v-if="error" class="notice" role="alert">{{error}}</p>
