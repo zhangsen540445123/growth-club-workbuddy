@@ -2,7 +2,7 @@
 // AppID lives in project.config.json / project.private.config.json (WeChat DevTools).
 // The backend API origin must be an HTTPS domain allowlisted in the WeChat console.
 // Selected explicitly before committing/building; WeChat package type does not override it.
-const CURRENT_ENV = 'prod';
+const CURRENT_ENV = 'test';
 const ENV_CONFIG = {
   test: { origin: 'https://growth-club.940819.xyz' },
   prod: { origin: 'https://zgqzczh.com' }
