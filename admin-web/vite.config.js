@@ -1,1 +1,1 @@
-import { defineConfig } from 'vite';import vue from '@vitejs/plugin-vue';export default defineConfig({base:'/admin/',plugins:[vue()],server:{proxy:{'/api':{target:process.env.API_PROXY_TARGET||'https://zgqzczh.com',changeOrigin:true}}}});
+import { defineConfig } from 'vite';import vue from '@vitejs/plugin-vue';export default defineConfig({base:'/admin/',plugins:[vue()],server:{proxy:{'/api':{target:process.env.API_PROXY_TARGET||'https://growth-club.940819.xyz',changeOrigin:true}}}});
