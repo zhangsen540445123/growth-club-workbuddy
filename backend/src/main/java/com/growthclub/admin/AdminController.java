@@ -30,6 +30,7 @@ public class AdminController {
   @DeleteMapping("/tags/{key}") public ApiResponse<Map<String,Object>> deleteTag(@PathVariable String key){return ApiResponse.success(admin.deleteTag(key));}
   @PostMapping("/tags/{key}/delete") public ApiResponse<Map<String,Object>> deleteTagPost(@PathVariable String key){return ApiResponse.success(admin.deleteTag(key));}
   @PostMapping("/invites") public ApiResponse<Map<String,Object>> invite(@RequestBody Map<String,Object> p){return ApiResponse.success(admin.createInvite(p));}
+  @PostMapping("/invites/{id}") public ApiResponse<Map<String,Object>> updateInvite(@PathVariable long id,@RequestBody Map<String,Object> p){return ApiResponse.success(admin.updateInvite(id,p));}
   @DeleteMapping("/invites/{id}") public ApiResponse<Map<String,Object>> deleteInvite(@PathVariable long id,@RequestParam(defaultValue="false") boolean force){return ApiResponse.success(admin.deleteInvite(id,force));}
   @PostMapping("/members/import") public ApiResponse<Map<String,Object>> importMembers(@RequestBody Map<String,Object> p){@SuppressWarnings("unchecked") List<Map<String,Object>> members=(List<Map<String,Object>>)p.getOrDefault("members",List.of());return ApiResponse.success(admin.importMembers(members,com.growthclub.common.MembershipLabels.year(p.get("year"),com.growthclub.common.MembershipLabels.calendarYear())));}
   @PostMapping("/members") public ApiResponse<Map<String,Object>> saveMember(@RequestBody Map<String,Object> p){return ApiResponse.success(admin.saveMember(p));}
@@ -42,7 +43,7 @@ public class AdminController {
   }
   @PostMapping("/posts/{id}") public ApiResponse<Map<String,Object>> setPost(@PathVariable long id,@RequestBody Map<String,Object> p){Map<String,Object> patch=p.get("patch") instanceof Map<?,?> m?cast(m):p;return ApiResponse.success(admin.setPost(id,patch));}
   @PostMapping("/posts/{id}/feedback") public ApiResponse<Map<String,Object>> feedback(@PathVariable long id,@RequestBody Map<String,Object> p){return ApiResponse.success(admin.commentPost(id,str(p.get("body"))));}
-  @PostMapping("/team-posts") public ApiResponse<Map<String,Object>> teamPost(@RequestBody Map<String,Object> p){return ApiResponse.success(admin.teamPost(str(p.get("title")),str(p.get("body")),bool(p.get("pinned"))));}
+  @PostMapping("/team-posts") public ApiResponse<Map<String,Object>> teamPost(@RequestBody Map<String,Object> p){return ApiResponse.success(admin.teamPost(str(p.get("title")),str(p.get("body")),str(p.get("bodyHtml")),bool(p.get("pinned"))));}
   @PostMapping("/questions/{id}/answers") public ApiResponse<Map<String,Object>> answer(@PathVariable long id,@RequestBody Map<String,Object> p){return ApiResponse.success(admin.answerQuestion(id,str(p.get("body"))));}
   @PostMapping("/questions/{id}/status") public ApiResponse<Map<String,Object>> qstatus(@PathVariable long id,@RequestBody Map<String,Object> p){return ApiResponse.success(admin.setQuestionStatus(id,str(p.get("status"))));}
   @PostMapping("/logs/query") public ApiResponse<Map<String,Object>> logs(@RequestBody Map<String,Object> p){return ApiResponse.success(admin.logs(intval(p.get("page")),intval(p.get("size")),str(p.get("action")),str(p.containsKey("search")?p.get("search"):p.get("q")),str(p.get("actor")),str(p.get("from")),str(p.get("to"))));}

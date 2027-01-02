@@ -1,0 +1,3 @@
+@import "../../styles/base.wxss";
+:host{display:block;min-width:0}
+.post-rich-body{font-size:calc(var(--gcw-member-bodyFontSize,16px) - 1px);line-height:calc(var(--gcw-member-bodyLineHeight,1.6) + .15);color:var(--gcw-body,#293a2a);overflow-wrap:anywhere;max-width:100%}

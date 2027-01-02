@@ -203,6 +203,7 @@ public class MemberService {
     for (Map<String,Object> p: rows) {
       Map<String,Object> x=new LinkedHashMap<>(); long pid=Maps.longValue(p.get("id"));
       x.put("id",pid); x.put("name",uid.equals(p.get("userId"))?"我":Maps.keep(p.get("ownerName"),"会员")); x.put("owner_name",Maps.keep(p.get("ownerName"),"会员")); x.put("tag",p.get("tag")); x.put("title",p.get("title")); x.put("body",p.get("body"));
+      if("official".equals(p.get("kind"))&&!Maps.text(p.get("bodyHtml")).isBlank())x.put("bodyNodes",PostRichText.nodes(p.get("bodyHtml")));
       x.put("likes",mapper.countLikesByPost(pid)); List<Map<String,Object>> replies=new ArrayList<>();
       for (Map<String,Object> c: mapper.listCommentsByPost(pid)) { Map<String,Object> r=new LinkedHashMap<>(); r.put("id",c.get("id")); r.put("owner",c.get("userId")); r.put("name",Maps.keep(c.get("authorName"),"伙伴")); r.put("text",c.get("body")); r.put("to",c.get("toName")); replies.add(r); }
       Map<String,Object> author=authors.computeIfAbsent(Maps.text(p.get("userId")),key->{

@@ -1,0 +1,1 @@
+<view style="{{themeStyle}}" class="post-rich-body"><rich-text nodes="{{renderNodes}}" selectable="{{true}}"/></view>

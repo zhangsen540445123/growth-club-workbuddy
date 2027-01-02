@@ -1,0 +1,1 @@
+ALTER TABLE gcw_posts ADD COLUMN body_html MEDIUMTEXT NULL;

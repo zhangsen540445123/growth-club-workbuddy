@@ -4,14 +4,19 @@
     <p class="muted">已登记手机号、本人还没登录过的用户。对方用这个手机号完成微信授权登录即自动认领，无需注册；认领后自动出现在上面的会员名册里。</p>
     <div v-if="pending.length" class="table-scroll" tabindex="0" role="region" aria-label="待认领名单"><table>
       <tr><th>会员编号</th><th>姓名 / 角色</th><th>年度</th><th>手机号</th><th>操作</th></tr>
-      <tr v-for="item in pending" :key="item.id"><td>{{item.memberNo||'—'}}</td><td>{{item.displayName}} · {{roles[item.role]||item.role}}</td><td>{{item.memberYear||'—'}}</td><td>{{item.contact||'—'}}</td><td><button class="danger" :disabled="busy" @click="remove(item)">删除</button></td></tr>
+      <tr v-for="item in pending" :key="item.id"><td>{{item.memberNo||'—'}}</td><td>{{item.displayName}} · {{roles[item.role]||item.role}}</td><td>{{item.memberYear||'—'}}</td><td>{{item.contact||'—'}}</td><td><div class="intake-actions"><button :disabled="busy" title="编辑待认领用户" @click="edit(item)"><Pencil :size="14" aria-hidden="true"/>编辑</button><button class="danger" :disabled="busy" @click="remove(item)">删除</button></div></td></tr>
     </table></div>
     <p v-else class="empty">暂无待认领用户</p>
     <p class="muted">共 {{pending.length}} 条待认领；手机号全局唯一，一个号码只能对应一个身份。</p>
   </div>
   <div v-if="panel" class="drawer-mask" @click.self="close"><div class="drawer">
-    <div class="row between"><h2>{{panel==='create'?'添加新用户':panel==='import'?'批量导入会员信息':panel==='copy'?'复制清单':'导入结果'}}</h2><button :disabled="busy" @click="close">关闭</button></div>
-    <form v-if="panel==='create'" @submit.prevent="create">
+    <div class="row between"><h2>{{panel==='edit'?'编辑待认领用户':panel==='create'?'添加新用户':panel==='import'?'批量导入会员信息':panel==='copy'?'复制清单':'导入结果'}}</h2><button :disabled="busy" @click="close">关闭</button></div>
+    <form v-if="panel==='edit'" class="pending-edit" :aria-busy="busy" @submit.prevent="saveEdit">
+      <label for="pending-name">姓名 / 昵称</label><input id="pending-name" v-model="editForm.display_name" maxlength="64" :disabled="busy" required/>
+      <label for="pending-contact">手机号</label><input id="pending-contact" v-model="editForm.contact" type="tel" maxlength="24" :disabled="busy" required/>
+      <button class="primary" :disabled="busy">{{busy?'保存中…':'保存修改'}}</button>
+    </form>
+    <form v-else-if="panel==='create'" @submit.prevent="create">
       <label>姓名 / 昵称</label><input v-model="form.display_name" placeholder="例如：晓曼"/>
       <label>手机号</label><input v-model="form.contact" type="tel" maxlength="24" placeholder="11 位手机号，对方用它登录" required/>
       <label>身份</label><select v-model="form.role"><option v-for="(label,key) in roles" :key="key" :value="key">{{label}}</option></select>
@@ -41,6 +46,7 @@
 </template>
 <script setup>
 import {computed,reactive,ref} from 'vue';
+import {Pencil} from '@lucide/vue';
 import api from '../api';
 import {can} from '../permissions';
 import {roles,yearOptions,parseMemberCsv,toCsv,downloadText,copyText} from '../member-roster';
@@ -48,6 +54,16 @@ const props=defineProps({state:{type:Object,default:()=>({})}}),emit=defineEmits
 const panel=ref(''),busy=ref(false),error=ref(''),csv=ref(''),result=ref({created:0,items:[],skipped:[]});
 const years=computed(()=>yearOptions(props.state)),pending=computed(()=>(props.state.invites||[]).filter(item=>item.status==='pending'));
 const batchYear=ref(new Date().getFullYear()),form=reactive({display_name:'',contact:'',role:'member',member_year:new Date().getFullYear()});
+const editingId=ref(null),editForm=reactive({display_name:'',contact:''});
+function edit(item){if(busy.value)return;editingId.value=item.id;Object.assign(editForm,{display_name:item.displayName||'',contact:item.contact||''});error.value='';panel.value='edit';}
+async function saveEdit(){
+  if(busy.value||editingId.value==null)return;error.value='';
+  const name=editForm.display_name.trim(),contact=editForm.contact.replace(/[\s\u00a0-]+/g,'').replace(/^(?:\+86|0086|86)(?=1\d{10}$)/,'');
+  if(!name||name.length>64){error.value='姓名不能为空，且不能超过 64 个字符。';return;}
+  if(!/^1\d{10}$/.test(contact)){error.value='请填写有效的 11 位手机号。';return;}
+  busy.value=true;
+  try{await api.post('/admin/invites/'+editingId.value,{display_name:name,contact});panel.value='';editingId.value=null;emit('refresh');}catch(e){error.value=e.message;}finally{busy.value=false;}
+}
 function open(mode){error.value='';panel.value=mode;if(mode==='create')Object.assign(form,{display_name:'',contact:'',role:'member',member_year:props.state.meta?.currentYear||new Date().getFullYear()});if(mode==='import')batchYear.value=props.state.meta?.currentYear||new Date().getFullYear();}
 function close(){if(!busy.value){panel.value='';error.value='';}}
 defineExpose({open});
@@ -74,3 +90,8 @@ const importText=computed(()=>importRows.value.map(row=>row.join('  ')).join('\n
 function downloadImport(){downloadText('growth-club-imported-members.csv',toCsv(importRows.value));}
 async function copyImport(){if(!await copyText(importText.value))panel.value='copy';}
 </script>
+<style scoped>
+.intake-actions{display:flex;align-items:center;gap:8px;white-space:nowrap;}
+.intake-actions button{display:inline-flex;align-items:center;justify-content:center;gap:4px;}
+.pending-edit button[type="submit"],.pending-edit>.primary{margin-top:16px;}
+</style>

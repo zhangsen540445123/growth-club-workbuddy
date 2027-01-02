@@ -20,6 +20,7 @@ import org.springframework.web.client.RestClientResponseException;
 import java.time.Duration;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.function.LongSupplier;
 
 @Component
 public class WeChatClient {
@@ -27,7 +28,9 @@ public class WeChatClient {
   private final AppProperties props;
   private final RestTemplate rest;
   private final ObjectMapper mapper;
-  private final Cache<String, String> accessTokenCache = Caffeine.newBuilder().expireAfterWrite(Duration.ofMinutes(100)).build();
+  private record AccessToken(String value, long usableUntil) {}
+  private final LongSupplier nanoTime;
+  private final Cache<String, AccessToken> accessTokenCache = Caffeine.newBuilder().expireAfterWrite(Duration.ofMinutes(100)).build();
   private final Cache<String, String> postLinkCache = Caffeine.newBuilder().maximumSize(5000).expireAfterWrite(Duration.ofDays(20)).build();
 
   @Autowired
@@ -37,9 +40,14 @@ public class WeChatClient {
   }
 
   WeChatClient(AppProperties props, ObjectMapper mapper, RestTemplate rest) {
+    this(props, mapper, rest, System::nanoTime);
+  }
+
+  WeChatClient(AppProperties props, ObjectMapper mapper, RestTemplate rest, LongSupplier nanoTime) {
     this.props = props;
     this.mapper = mapper;
     this.rest = rest;
+    this.nanoTime = nanoTime;
   }
 
   public record Session(String openid, String unionid) {}
@@ -80,14 +88,15 @@ public class WeChatClient {
       throw ApiException.badRequest("wechat_not_configured", "微信登录尚未配置，请配置 WX_APPID 和 WX_APP_SECRET。");
     }
     try {
-      String token = getAccessToken(appId, secret);
       HttpHeaders headers = new HttpHeaders();
       headers.setContentType(MediaType.APPLICATION_JSON);
-      JsonNode n = exchange("phone",
-        "https://api.weixin.qq.com/wxa/business/getuserphonenumber?access_token=" + token,
-        HttpMethod.POST, new HttpEntity<>(Map.of("code", code), headers));
+      JsonNode n = exchangeWithToken("phone", appId, secret,
+        "https://api.weixin.qq.com/wxa/business/getuserphonenumber",
+        new HttpEntity<>(Map.of("code", code), headers));
       if (n.path("errcode").asInt(-1) != 0) {
-        throw ApiException.badRequest("wechat_phone_failed", "获取手机号失败：" + n.path("errmsg").asText());
+        int error = n.path("errcode").asInt(-1);
+        throw ApiException.badRequest("wechat_phone_failed", error == 40029 || error == 40163
+          ? "手机号授权已失效，请重新点击授权。" : "获取手机号失败，请稍后重试。");
       }
       String phone = n.path("phone_info").path("purePhoneNumber").asText(null);
       if (phone == null || phone.isBlank()) {
@@ -113,8 +122,8 @@ public class WeChatClient {
         // The configured default page captures post from launch/show query options.
         var body = Map.of("query", "post=" + postId,
           "env_version", envVersion, "is_expire", true, "expire_type", 1, "expire_interval", 30);
-        JsonNode response = exchange("post_link", "https://api.weixin.qq.com/wxa/generate_urllink?access_token=" + getAccessToken(appId, secret),
-          HttpMethod.POST, new HttpEntity<>(body, headers));
+        JsonNode response = exchangeWithToken("post_link", appId, secret,
+          "https://api.weixin.qq.com/wxa/generate_urllink", new HttpEntity<>(body, headers));
         String link = response.path("url_link").asText("");
         if (response.path("errcode").asInt(0) != 0 || !link.startsWith("https://") || java.net.URI.create(link).getHost() == null)
           throw ApiException.badRequest("wechat_link_failed", "小程序链接生成失败，请稍后重试；也可以生成分享长图。");
@@ -124,26 +133,49 @@ public class WeChatClient {
     });
   }
 
-  private String getAccessToken(String appId, String secret) {
-    String cached = accessTokenCache.getIfPresent(appId);
-    if (cached != null) {
+  private JsonNode exchangeWithToken(String operation, String appId, String secret, String url, HttpEntity<?> entity) throws Exception {
+    AccessToken token = getAccessToken(appId, secret, null);
+    JsonNode response = exchange(operation, url + "?access_token=" + token.value(), HttpMethod.POST, entity);
+    if (!tokenRejected(response)) return response;
+    log.info("wechat_token_retry operation={}", operation);
+    token = getAccessToken(appId, secret, token);
+    response = exchange(operation, url + "?access_token=" + token.value(), HttpMethod.POST, entity);
+    if (tokenRejected(response)) accessTokenCache.asMap().remove(appId, token);
+    return response;
+  }
+
+  private boolean tokenRejected(JsonNode response) {
+    int code = response.path("errcode").asInt(0);
+    return code == 40001 || code == 40014 || code == 42001;
+  }
+
+  // Serialize token loads; a late failure must not discard a newer token from another request.
+  private synchronized AccessToken getAccessToken(String appId, String secret, AccessToken rejected) {
+    AccessToken cached = accessTokenCache.getIfPresent(appId);
+    if (cached != null && cached != rejected && nanoTime.getAsLong() - cached.usableUntil() < 0) {
       log.info("wechat_token_cache result=hit");
       return cached;
     }
+    accessTokenCache.invalidate(appId);
     log.info("wechat_token_cache result=miss");
     try {
       HttpHeaders headers = new HttpHeaders();
       headers.setContentType(MediaType.APPLICATION_JSON);
-      Map<String,Object> body = Map.of("grant_type","client_credential","appid",appId,"secret",secret);
+      // Normal stable-token retrieval avoids invalidating tokens used by other deployments.
+      Map<String,Object> body = Map.of("grant_type","client_credential","appid",appId,"secret",secret,"force_refresh",false);
+      long started = nanoTime.getAsLong();
       JsonNode n = exchange("stable_token", "https://api.weixin.qq.com/cgi-bin/stable_token",
         HttpMethod.POST, new HttpEntity<>(body, headers));
       String token = n.path("access_token").asText(null);
-      if (token == null || token.isBlank()) {
+      if (n.path("errcode").asInt(0) != 0 || token == null || token.isBlank()) {
         log.warn("wechat_response_invalid operation=stable_token reason=missing_access_token");
         throw new IllegalStateException("missing access token");
       }
-      accessTokenCache.put(appId, token);
-      return token;
+      long lifetime = Math.max(0, Math.min(7200, n.path("expires_in").asLong(7200)));
+      long usableSeconds = Math.max(0, lifetime - Math.min(120, Math.max(1, lifetime / 10)));
+      AccessToken fresh = new AccessToken(token, started + TimeUnit.SECONDS.toNanos(usableSeconds));
+      if (nanoTime.getAsLong() - fresh.usableUntil() < 0) accessTokenCache.put(appId, fresh);
+      return fresh;
     } catch (Exception e) { throw new IllegalStateException("Cannot get WeChat access token", e); }
   }
 

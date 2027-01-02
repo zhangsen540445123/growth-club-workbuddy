@@ -58,7 +58,7 @@ class WeChatClientLoggingTest {
     server.expect(once(), requestTo(PHONE_URL)).andRespond(withSuccess(
       "{\"errcode\":40029,\"errmsg\":\"invalid code\"}", MediaType.APPLICATION_JSON));
     ApiException error = assertThrows(ApiException.class, () -> client.getPhoneNumber("private-phone-code"));
-    assertEquals("获取手机号失败：invalid code", error.getMessage());
+    assertEquals("手机号授权已失效，请重新点击授权。", error.getMessage());
     assertTrue(messages().contains("operation=phone http_status=200 wechat_errcode=40029"));
     assertSecretsAbsent();
   }

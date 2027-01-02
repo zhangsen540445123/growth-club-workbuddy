@@ -150,6 +150,18 @@ class PostDiscoveryIntegrationTest {
     assertEquals("private",mapper.findPost(id).get("visibility"));
     assertEquals("Before",mapper.findPost(id).get("body"));
   }
+  @Test @SuppressWarnings("unchecked") void richTeamNotesRoundTripThroughAdminSearchAndMemberProjection(){
+    SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(new AuthPrincipal("1","admin","admin","Admin"),null,List.of()));
+    long id=((Number)admin.teamPost("rich-discovery-note","ignored","<h1>今日思考</h1><p><strong>行动胜过空想</strong></p><ul><li>先做一小步</li></ul>",false).get("id")).longValue();
+    assertTrue(mapper.findPost(id).get("bodyHtml").toString().contains("<h1>"));
+    assertTrue(admin.adminPostProjection(100,false).stream().anyMatch(p->Objects.equals(p.get("id"),id)&&p.get("bodyHtml")!=null));
+    admin.setPost(id,Map.of("bodyHtml","<h2>新的标题</h2><p><strong>新的重点</strong></p>"));
+    SecurityContextHolder.getContext().setAuthentication(new UsernamePasswordAuthenticationToken(new AuthPrincipal(USER,"member","member","Fixture"),null,List.of()));
+    var detail=service.postById(id);assertEquals("新的标题\n新的重点",detail.get("body"));assertNotNull(detail.get("bodyNodes"));
+    assertEquals("h2",((List<Map<String,Object>>)detail.get("bodyNodes")).getFirst().get("name"));
+    assertTrue(search("新的重点",20).stream().anyMatch(p->Objects.equals(p.get("id"),id)&&p.get("bodyNodes")!=null));
+    assertTrue(service.postProjection(mapper.listMemberPosts(USER,100,0),USER).stream().anyMatch(p->Objects.equals(p.get("id"),id)&&p.get("bodyNodes")!=null));
+  }
   @Test @SuppressWarnings("unchecked") void authoredNoticesFeedbackAndQuestionsUseIdentityTags(){
     jdbc.update("UPDATE gcw_profiles SET role='operator',custom_tag='Fixture coach' WHERE user_id=?",OTHER);
     jdbc.update("INSERT INTO gcw_announcements(title,body,published,created_by) VALUES('discovery-notice','notice',1,?)",OTHER);

@@ -67,6 +67,25 @@ class PhoneContactIntegrationTest {
     var result=admin.importMembers(List.of(invite("13900009501"),invite("13900009502"),invite("+86 139-0000-9502")),2026);
     assertEquals(1,result.get("created"));assertEquals(2,((List<?>)result.get("skipped")).size());
   }
+  @Test void pendingEditPreservesIdentityAndReleasesOnlyTheOldPhone() {
+    long id=Maps.longValue(admin.createInvite(invite("13900009502")).get("id"));
+    var before=identity.findInviteById(id);
+    admin.updateInvite(id,Map.of("display_name","Phone fixture","contact","+86 139-0000-9503"));
+    var after=identity.findInviteById(id);
+    assertEquals("13900009503",after.get("contact"));
+    for(String key:List.of("id","code","memberNo","role","memberYear","status"))assertEquals(before.get(key),after.get(key),key);
+    assertNotNull(admin.createInvite(invite("13900009502")).get("id"));
+    assertEquals("duplicate_contact_phone",assertThrows(ApiException.class,()->admin.updateInvite(id,Map.of("contact","13900009501"))).getErrorCode());
+    assertEquals("13900009503",identity.findInviteById(id).get("contact"));
+    assertEquals(1,jdbc.queryForObject("SELECT COUNT(*) FROM gcw_audit_logs WHERE action='update_invite' AND actor_name='Phone fixture'",Integer.class));
+  }
+  @Test void claimedInviteCannotBeEditedAndDoesNotChangeBoundProfile() {
+    long id=Maps.longValue(admin.createInvite(invite("13900009502")).get("id"));
+    new TransactionTemplate(manager).executeWithoutResult(status->{PhoneContacts.lock(identity);assertEquals(1,identity.bindInvite(id,USER));});
+    assertEquals("invite_not_pending",assertThrows(ApiException.class,()->admin.updateInvite(id,Map.of("contact","13900009503"))).getErrorCode());
+    assertEquals("13900009502",identity.findInviteById(id).get("contact"));
+    assertEquals("+86 139-0000-9501",identity.findProfileByUserId(USER).get("contact"));
+  }
   @Test void concurrentWritesSeeCommittedOwnerEvenAfterAnOlderSnapshot() throws Exception {
     var ready=new CountDownLatch(2);var start=new CountDownLatch(1);
     try(var executor=Executors.newFixedThreadPool(2)) {

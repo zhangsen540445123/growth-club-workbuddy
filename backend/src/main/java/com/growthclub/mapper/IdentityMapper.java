@@ -95,6 +95,13 @@ public interface IdentityMapper {
   @Select("SELECT id, code, member_no AS memberNo, display_name AS displayName, role, group_no AS groupNo, rights, valid_from AS validFrom, valid_until AS validUntil, contact, member_year AS memberYear, custom_tag AS customTag, status, bound_user_id AS boundUserId, bound_at AS boundAt, created_at AS createdAt FROM gcw_member_invites WHERE id=#{id}")
   Map<String,Object> findInviteById(@Param("id") long id);
 
+  @Select("SELECT id,display_name AS displayName,contact,status,bound_user_id AS boundUserId,bound_at AS boundAt FROM gcw_member_invites WHERE id=#{id} FOR UPDATE")
+  @Options(flushCache=Options.FlushCachePolicy.TRUE,useCache=false)
+  Map<String,Object> lockInviteById(@Param("id") long id);
+
+  @Update("UPDATE gcw_member_invites SET display_name=#{name},contact=#{contact} WHERE id=#{id} AND status='pending' AND bound_user_id IS NULL AND bound_at IS NULL")
+  int updatePendingInvite(@Param("id") long id,@Param("name") String name,@Param("contact") String contact);
+
   @Update("UPDATE gcw_member_invites SET status='bound', bound_user_id=#{userId}, bound_at=NOW(3) WHERE id=#{id} AND status='pending'")
   int bindInvite(@Param("id") long id, @Param("userId") String userId);
 

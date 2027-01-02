@@ -24,6 +24,7 @@ public class AdminService {
   private final JsonSupport json;
   private final JdbcTemplate jdbc;
   private final AppProperties props;
+  @org.springframework.beans.factory.annotation.Autowired private FileMapper postFiles;
   @org.springframework.beans.factory.annotation.Autowired private com.growthclub.publiccontent.CourseMaterials courseMaterials;
   @org.springframework.beans.factory.annotation.Autowired private CourseMedia courseMedia; @org.springframework.beans.factory.annotation.Autowired private com.growthclub.media.ContentDeletionService deletions;
   @org.springframework.beans.factory.annotation.Autowired private com.growthclub.media.MediaRestoreGuard mediaRestore;
@@ -130,7 +131,7 @@ public class AdminService {
     for (Map<String,Object> p: rows) {
       long pid=Maps.longValue(p.get("id")); Map<String,Object> x=new LinkedHashMap<>();
       x.put("id",pid); x.put("name",Maps.keep(p.get("ownerName"),"会员")); x.put("user_id",p.get("userId")); x.put("tag",p.get("tag"));
-      x.put("title",p.get("title")); x.put("body",p.get("body")); x.put("private","private".equals(p.get("visibility"))); x.put("visibility",p.get("visibility"));
+      x.put("title",p.get("title")); x.put("body",p.get("body")); x.put("bodyHtml",p.get("bodyHtml")); x.put("private","private".equals(p.get("visibility"))); x.put("visibility",p.get("visibility"));
       x.put("kind",p.get("kind")); x.put("featured",Maps.flag(p.get("featured"))); x.put("pinned",Maps.flag(p.get("pinned"))); x.put("hidden",Maps.flag(p.get("hidden")));
       x.put("task",p.get("courseId")); x.put("image_path",p.get("imagePath")); x.put("feedback",p.get("feedback"));
       x.put("feedbackName",Maps.text(p.get("feedback")).isBlank()?null:Maps.keep(displayNameByUserId(Maps.text(p.get("feedbackBy"))),"成长会团队"));
@@ -247,6 +248,25 @@ public class AdminService {
     audit.log(actor().id(),actorName(),"create_invite","gcw_member_invites",String.valueOf(invite.get("id")),Maps.map("code",invite.get("code"),"member_no",invite.get("member_no"),"role",role,"contact",contact,"member_year",year));
     invite.putAll(Maps.map("ok",true,"role",role,"contact",contact,"member_year",year));return invite;
   }
+  @Transactional public Map<String,Object> updateInvite(long id,Map<String,Object> p) {
+    member.requirePermission("manage_invites");
+    if(p==null||p.isEmpty()||p.keySet().stream().anyMatch(k->!List.of("display_name","contact").contains(k)))
+      throw ApiException.badRequest("invalid_input","仅支持修改待认领用户的姓名和手机号。");
+    var registry=PhoneContacts.lock(identityMapper);
+    var invite=identityMapper.lockInviteById(id);
+    if(invite==null)throw ApiException.notFound("not_found",ErrorMessages.of("not_found"));
+    if(!"pending".equals(invite.get("status"))||invite.get("boundUserId")!=null||invite.get("boundAt")!=null)
+      throw ApiException.badRequest("invite_not_pending","该用户已认领或名单状态已变化，请刷新后在会员名册中处理。");
+    String name=p.containsKey("display_name")?trim(p.get("display_name")):Maps.text(invite.get("displayName"));
+    if(name.isEmpty()||name.length()>64)throw ApiException.badRequest("invalid_input","姓名不能为空，且不能超过 64 个字符。");
+    String contact=PhoneContacts.validate(p.containsKey("contact")?p.get("contact"):invite.get("contact"),true);
+    registry.requireAvailable(contact,null,id);
+    if(identityMapper.updatePendingInvite(id,name,contact)!=1)
+      throw ApiException.badRequest("invite_not_pending","名单状态已变化，请刷新后重试。");
+    audit.log(actor().id(),actorName(),"update_invite","gcw_member_invites",String.valueOf(id),
+      Maps.map("before",Maps.map("display_name",invite.get("displayName"),"contact",invite.get("contact")),"after",Maps.map("display_name",name,"contact",contact)));
+    return Maps.map("ok",true,"id",id,"display_name",name,"contact",contact);
+  }
   @Transactional public Map<String,Object> deleteInvite(long id,boolean force) {
     member.requirePermission("manage_invites"); Map<String,Object> inv=identityMapper.findInviteById(id); if (inv==null) throw ApiException.notFound("not_found",ErrorMessages.of("not_found"));
     if (!force && "bound".equals(inv.get("status"))) throw ApiException.badRequest("bound_requires_force",ErrorMessages.of("bound_requires_force"));
@@ -330,17 +350,23 @@ public class AdminService {
   @Transactional public Map<String,Object> setPost(long id,Map<String,Object> patch) {
     member.requireStaff(); boolean canPin=hasPerm("pin_post"),canFeat=hasPerm("feature_post"),canMod=hasPerm("moderate_post");
     if(actor().isMemberAccount())member.requireActiveMember();
-    if(patch==null||patch.isEmpty()||patch.keySet().stream().anyMatch(k->!List.of("pinned","featured","hidden","visibility","tag","title","body").contains(k)))
+    if(patch==null||patch.isEmpty()||patch.keySet().stream().anyMatch(k->!List.of("pinned","featured","hidden","visibility","tag","title","body","bodyHtml").contains(k)))
       throw ApiException.badRequest("invalid_input",ErrorMessages.of("invalid_input"));
     if(patch.containsKey("visibility")&&!List.of("public","private").contains(Maps.text(patch.get("visibility"))))throw ApiException.badRequest("invalid_input",ErrorMessages.of("invalid_input"));
     if (patch.containsKey("pinned")&&!canPin) throw ApiException.forbidden("forbidden_pin",ErrorMessages.of("forbidden_pin"));
     if (patch.containsKey("featured")&&!canFeat) throw ApiException.forbidden("forbidden_feature",ErrorMessages.of("forbidden_feature"));
-    boolean mod=patch.keySet().stream().anyMatch(k->List.of("hidden","visibility","tag","title","body").contains(k)); if (mod&&!canMod) throw ApiException.forbidden("forbidden_moderate",ErrorMessages.of("forbidden_moderate"));
+    boolean mod=patch.keySet().stream().anyMatch(k->List.of("hidden","visibility","tag","title","body","bodyHtml").contains(k)); if (mod&&!canMod) throw ApiException.forbidden("forbidden_moderate",ErrorMessages.of("forbidden_moderate"));
     Map<String,Object> p=mapper.lockPost(id); if (p==null) throw ApiException.notFound("not_found",ErrorMessages.of("not_found"));
     if(jdbc.queryForObject("SELECT COUNT(*) FROM gcw_qa_feed WHERE post_id=?",Long.class,id)>0&&patch.keySet().stream().anyMatch(k->!List.of("pinned","featured").contains(k)))throw ApiException.badRequest("qa_review_required","请在答疑管理修改或撤下关联回答。");
     String tag=patch.containsKey("tag")?trim(patch.get("tag")):Maps.text(p.get("tag")); if (patch.containsKey("tag")&&!Maps.flag(Optional.ofNullable(mapper.findTagByLabel(tag)).map(x->x.get("enabled")).orElse(0))) throw ApiException.badRequest("invalid_tag",ErrorMessages.of("invalid_tag"));
-    jdbc.update("UPDATE gcw_posts SET featured=?,pinned=?,hidden=?,tag=?,title=?,body=?,visibility=?,updated_at=NOW(3) WHERE id=?",
-      patch.containsKey("featured")?(Maps.flag(patch.get("featured"))?1:0):(Maps.flag(p.get("featured"))?1:0),patch.containsKey("pinned")?(Maps.flag(patch.get("pinned"))?1:0):(Maps.flag(p.get("pinned"))?1:0),patch.containsKey("hidden")?(Maps.flag(patch.get("hidden"))?1:0):(Maps.flag(p.get("hidden"))?1:0),tag,patch.containsKey("title")?trim(patch.get("title")):p.get("title"),patch.containsKey("body")?trim(patch.get("body")):p.get("body"),patch.containsKey("visibility")?trim(patch.get("visibility")):p.get("visibility"),id);
+    Object html=p.get("bodyHtml"),body=patch.containsKey("body")?trim(patch.get("body")):p.get("body");
+    if(patch.containsKey("bodyHtml")){
+      if(!"official".equals(p.get("kind")))throw ApiException.badRequest("invalid_post_content","仅团队笔记支持富文本编辑。");
+      html=cleanPostHtml(patch.get("bodyHtml"),p.get("bodyHtml"));body=PostRichText.plain(Maps.text(html));
+      requirePostBody(Maps.text(body),Maps.text(html));
+    }else if(patch.containsKey("body"))html=null;
+    jdbc.update("UPDATE gcw_posts SET featured=?,pinned=?,hidden=?,tag=?,title=?,body=?,visibility=?,body_html=?,updated_at=NOW(3) WHERE id=?",
+      patch.containsKey("featured")?(Maps.flag(patch.get("featured"))?1:0):(Maps.flag(p.get("featured"))?1:0),patch.containsKey("pinned")?(Maps.flag(patch.get("pinned"))?1:0):(Maps.flag(p.get("pinned"))?1:0),patch.containsKey("hidden")?(Maps.flag(patch.get("hidden"))?1:0):(Maps.flag(p.get("hidden"))?1:0),tag,patch.containsKey("title")?trim(patch.get("title")):p.get("title"),body,patch.containsKey("visibility")?trim(patch.get("visibility")):p.get("visibility"),html,id);
     audit.log(actor().id(),actorName(),"set_post","gcw_posts",String.valueOf(id),patch); return Maps.map("ok",true);
   }
   @Transactional public Map<String,Object> commentPost(long postId,String body) {
@@ -350,10 +376,28 @@ public class AdminService {
     audit.log(actor().id(),actorName(),"comment_assignment","gcw_posts",String.valueOf(postId),Maps.map("body",body.trim())); return Maps.map("ok",true,"notified",true);
   }
   @Transactional public Map<String,Object> teamPost(String title,String body,boolean pinned) {
-    member.requirePermission("publish_team_post"); if (title==null||title.trim().isEmpty()||body==null||body.trim().isEmpty()) throw ApiException.badRequest("title_and_body_required",ErrorMessages.of("title_and_body_required"));
+    return teamPost(title,body,null,pinned);
+  }
+  @Transactional public Map<String,Object> teamPost(String title,String body,String bodyHtml,boolean pinned) {
+    member.requirePermission("publish_team_post");
+    String html=bodyHtml==null?null:cleanPostHtml(bodyHtml,null);
+    if(html!=null)body=PostRichText.plain(html);
+    if (title==null||title.trim().isEmpty()) throw ApiException.badRequest("title_and_body_required",ErrorMessages.of("title_and_body_required"));
+    requirePostBody(body,html);final String text=body==null?"":body.trim();
     String official="强哥思考笔记"; var k=new org.springframework.jdbc.support.GeneratedKeyHolder();
-    jdbc.update(con->{var ps=con.prepareStatement("INSERT INTO gcw_posts(user_id,owner_name,tag,title,body,visibility,kind,pinned) VALUES('official_team','邹小强',?,?,?,'public','official',?)",java.sql.Statement.RETURN_GENERATED_KEYS);ps.setString(1,official);ps.setString(2,title.trim());ps.setString(3,body.trim());ps.setInt(4,pinned?1:0);return ps;},k);
+    jdbc.update(con->{var ps=con.prepareStatement("INSERT INTO gcw_posts(user_id,owner_name,tag,title,body,body_html,visibility,kind,pinned) VALUES('official_team','邹小强',?,?,?,?,'public','official',?)",java.sql.Statement.RETURN_GENERATED_KEYS);ps.setString(1,official);ps.setString(2,title.trim());ps.setString(3,text);ps.setString(4,html);ps.setInt(5,pinned?1:0);return ps;},k);
     long id=Objects.requireNonNull(k.getKey()).longValue(); audit.log(actor().id(),actorName(),"publish_team_post","gcw_posts",String.valueOf(id),Maps.map("title",title)); return Maps.map("ok",true,"id",id);
+  }
+  private String cleanPostHtml(Object value,Object old){
+    Set<String> existing=PostRichText.imageKeys(old);
+    return PostRichText.clean(value,key->{
+      var file=postFiles.findByAccessKey(key);
+      return file!=null&&"image".equals(file.get("kind"))&&"public".equals(file.get("visibility"))&&(existing.contains(key)||actor().id().equals(file.get("ownerUserId")));
+    });
+  }
+  private void requirePostBody(String body,String html){
+    if((body==null||body.isBlank())&&PostRichText.imageKeys(html).isEmpty())throw ApiException.badRequest("empty_body",ErrorMessages.of("empty_body"));
+    if(body!=null&&body.getBytes(java.nio.charset.StandardCharsets.UTF_8).length>65535)throw ApiException.badRequest("invalid_post_content","笔记内容过长，请分篇发布。");
   }
   @Transactional public Map<String,Object> setQuestionStatus(long id,String status) {
     member.requirePermission("manage_questions"); if (status==null||!List.of("已提交","待筛选","已入选","暂缓","已回答").contains(status)) throw ApiException.badRequest("invalid_status",ErrorMessages.of("invalid_status"));
